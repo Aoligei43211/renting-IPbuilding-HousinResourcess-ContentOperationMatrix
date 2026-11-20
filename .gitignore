@@ -1,0 +1,22 @@
+# 依赖包（体积大，且含 SDK，用 package.json 恢复）
+node_modules/
+
+# WorkBuddy 内部数据（含应用配置、工作日志，日志中记录了云 key）
+.workbuddy/
+
+# WorkBuddy 应用卡标记文件（运行时生成）
+*.genie
+
+# 隐私清单（含应用 ID，随应用卡管理，不入代码仓）
+.wbapp_*.privacy.json
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.log
+
+# 临时测试脚本
+_test*.cjs
+_test*.mjs
+_diag*.mjs
+_listmodels*.mjs

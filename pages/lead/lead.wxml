@@ -1,0 +1,78 @@
+<view class="page">
+  <view wx:if="{{!submitted}}">
+    <view class="hero">
+      <text class="eyebrow">RENTAL CONSULT</text>
+      <text class="title">{{ownerName ? ownerName + ' · 租房咨询' : '租房咨询登记'}}</text>
+      <text class="subtitle">留下你的需求和联系方式，房东会尽快联系你</text>
+    </view>
+
+    <view class="notice">
+      <text class="notice-text">信息仅用于房东与你联系看房事宜。请勿填写无关内容，带 * 为必填项。</text>
+    </view>
+
+    <view class="card">
+      <text class="section-title">* 怎么称呼你</text>
+      <input class="input" placeholder="例如：小李" value="{{name}}" data-field="name" bindinput="onInput" />
+    </view>
+
+    <view class="card">
+      <text class="section-title">* 联系方式</text>
+      <text class="hint">手机号或邮箱，房东通过这个联系你</text>
+      <input class="input" type="text" placeholder="手机号 / 邮箱" value="{{phone}}" data-field="phone" bindinput="onInput" />
+    </view>
+
+    <view class="card">
+      <text class="section-title">租房需求</text>
+      <picker mode="selector" range="{{demandTypes}}" value="{{demandTypeIndex}}" data-field="demandType" bindchange="onPicker">
+        <view class="picker">{{demandType || '请选择需求类型'}}</view>
+      </picker>
+    </view>
+
+    <view class="card">
+      <text class="section-title">预算区间</text>
+      <picker mode="selector" range="{{budgets}}" value="{{budgetIndex}}" data-field="budget" bindchange="onPicker">
+        <view class="picker">{{budget || '请选择月预算'}}</view>
+      </picker>
+    </view>
+
+    <view class="card">
+      <text class="section-title">意向区域</text>
+      <input class="input" placeholder="例如：朝阳、地铁10号线沿线" value="{{area}}" data-field="area" bindinput="onInput" />
+    </view>
+
+    <view class="card">
+      <text class="section-title">入住时间</text>
+      <picker mode="selector" range="{{moveInOptions}}" value="{{moveInIndex}}" data-field="moveIn" bindchange="onPicker">
+        <view class="picker">{{moveIn || '请选择入住时间'}}</view>
+      </picker>
+    </view>
+
+    <view class="card">
+      <text class="section-title">补充说明（可选）</text>
+      <textarea class="textarea" placeholder="例如：养宠物、需要电梯、几人合住等" value="{{note}}" data-field="note" bindinput="onInput" maxlength="-1" />
+    </view>
+
+    <view class="card">
+      <text class="section-title">你从哪里看到</text>
+      <picker mode="selector" range="{{sources}}" value="{{sourceIndex}}" data-field="source" bindchange="onPicker">
+        <view class="picker">{{source || '请选择来源'}}</view>
+      </picker>
+    </view>
+
+    <view class="agree-row" bindtap="toggleAgree">
+      <view class="checkbox {{agreed ? 'checked' : ''}}">{{agreed ? '✓' : ''}}</view>
+      <text class="agree-text">我同意房东使用以上信息与我联系</text>
+    </view>
+
+    <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
+
+    <button class="primary-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">提交咨询</button>
+  </view>
+
+  <view wx:else class="success-view">
+    <view class="success-icon">✓</view>
+    <text class="success-title">提交成功</text>
+    <text class="success-desc">房东会尽快与你联系，请留意来电</text>
+    <button class="secondary-button" bindtap="fillAgain">再填一份</button>
+  </view>
+</view>
