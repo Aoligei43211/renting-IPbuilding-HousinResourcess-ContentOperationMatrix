@@ -1,12 +1,21 @@
 <view class="page">
   <view class="hero">
-    <text class="eyebrow">RENTAL · IP GROWTH SYSTEM</text>
-    <text class="title">租房IP增长作战台</text>
-    <text class="subtitle">四维框架批量出片 · 爆款蒸馏翻拍 · 客户留资获客</text>
+    <text class="eyebrow">{{ui.eyebrow}}</text>
+    <text class="title">{{ui.title}}</text>
+    <text class="subtitle">{{ui.subtitle}}</text>
+  </view>
+
+  <view class="vertical-switch">
+    <view class="vertical-pill {{vertical === 'rental' ? 'on' : ''}}" data-vertical="rental" bindtap="switchVertical">
+      <text>租房</text>
+    </view>
+    <view class="vertical-pill {{vertical === 'property' ? 'on' : ''}}" data-vertical="property" bindtap="switchVertical">
+      <text>房产买卖</text>
+    </view>
   </view>
 
   <view class="notice">
-    <text class="notice-text">云端 AI 实时生成，每次调用消耗算力（产生模型用量）。本工具只生成文案供手动发布，不提供自动私信或批量骚扰功能。</text>
+    <text class="notice-text">当前赛道：{{ui.field}} · 云端 AI 实时生成，每次调用消耗算力（产生模型用量）。本工具只生成文案供手动发布，不提供自动私信或批量骚扰功能。</text>
   </view>
 
   <view class="leads-entry" bindtap="goLeads">
@@ -102,7 +111,7 @@
           <text>{{item.name}}</text>
         </view>
       </view>
-      <input class="input" placeholder="具体切入点（可选，如：租房贷套路）" value="{{ipSubtopic}}" data-field="ipSubtopic" bindinput="onInput" />
+      <input class="input" placeholder="{{ui.placeholderSubtopic}}" value="{{ipSubtopic}}" data-field="ipSubtopic" bindinput="onInput" />
     </view>
 
     <view class="card">
@@ -118,7 +127,7 @@
   <view wx:if="{{tab === 'topic'}}">
     <view class="card">
       <text class="section-title">① 输入选题</text>
-      <input class="input" placeholder="例如：毕业季第一次租房怎么避坑" value="{{topic}}" data-field="topic" bindinput="onInput" />
+      <input class="input" placeholder="{{ui.placeholderTopic}}" value="{{topic}}" data-field="topic" bindinput="onInput" />
     </view>
 
     <view class="card">
@@ -156,15 +165,15 @@
 
     <view class="card">
       <text class="section-title">② 翻拍主题（可选）</text>
-      <input class="input" placeholder="例如：押一付一、地铁房，留空则自动匹配" value="{{distillTopic}}" data-field="distillTopic" bindinput="onInput" />
+      <input class="input" placeholder="{{ui.placeholderDistill}}" value="{{distillTopic}}" data-field="distillTopic" bindinput="onInput" />
     </view>
 
-    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="distillText">蒸馏骨架并翻拍租房文案</button>
+    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="distillText">{{ui.distillButton}}</button>
   </view>
 
   <view wx:if="{{tab === 'video'}}">
     <view class="notice soft">
-      <text class="notice-text">上传爆款视频，AI 自动看画面中的字幕和场景，提炼爆款骨架后翻拍成租房文案。首次使用视频解析需微信一键登录；只读取烧录字幕，读不到纯音频口播。</text>
+      <text class="notice-text">{{ui.videoNotice}}</text>
     </view>
 
     <view class="card">
@@ -207,7 +216,7 @@
 
     <view class="card">
       <text class="section-title">③ 翻拍主题（可选）</text>
-      <input class="input" placeholder="例如：押一付一、地铁房，留空则自动匹配" value="{{distillTopic}}" data-field="distillTopic" bindinput="onInput" />
+      <input class="input" placeholder="{{ui.placeholderDistill}}" value="{{distillTopic}}" data-field="distillTopic" bindinput="onInput" />
     </view>
 
     <view wx:if="{{!loggedIn && videoMode !== 'manual'}}" class="login-row">
@@ -243,6 +252,6 @@
   </view>
 
   <view class="footer-note">
-    <text>租房爆款文案工作台 · 云端 AI 生成</text>
+    <text>{{ui.footer}}</text>
   </view>
 </view>

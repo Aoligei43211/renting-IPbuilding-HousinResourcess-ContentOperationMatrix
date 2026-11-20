@@ -340,3 +340,29 @@
 .combo-info { flex: 1; display: flex; flex-direction: column; }
 .combo-title { font-size: 26rpx; font-weight: 500; color: #1f2937; }
 .combo-desc { font-size: 23rpx; color: #6b7280; margin-top: 6rpx; }
+
+/* 赛道切换器：租房 / 房产买卖 */
+.vertical-switch {
+  display: flex;
+  margin-top: 28rpx;
+  padding: 6rpx;
+  border-radius: 16rpx;
+  background: #eef2f8;
+}
+.vertical-pill {
+  flex: 1;
+  padding: 20rpx 0;
+  border-radius: 12rpx;
+  text-align: center;
+  color: #5b6472;
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: all .2s;
+}
+.vertical-pill.on {
+  background: #1769e0;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 4rpx 12rpx rgba(23,105,224,.25);
+}

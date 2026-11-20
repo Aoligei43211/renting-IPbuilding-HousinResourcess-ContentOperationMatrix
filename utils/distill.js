@@ -3,7 +3,40 @@
 
 const { cloud } = require('./cloud.js');
 const RENTAL = require('../data/rental.js');
-const IP = require('../data/ip-framework.js');
+const IP_RENTAL = require('../data/ip-framework.js');
+const PROPERTY = require('../data/property.js');
+const IP_PROPERTY = require('../data/ip-framework-property.js');
+
+// ===== 赛道上下文：租房 / 房产买卖 =====
+// 所有函数都接受 params.vertical（'rental' | 'property'），默认租房，向后兼容
+const VERTICALS = {
+  rental: {
+    key: 'rental',
+    label: '租房',
+    industry: RENTAL,
+    ip: IP_RENTAL,
+    role: '租房博主/房东/租房中介',
+    roleShort: '租房',
+    painLabel: '租客痛点',
+    sellLabel: '房源/服务卖点',
+    field: '租房',
+  },
+  property: {
+    key: 'property',
+    label: '房产买卖',
+    industry: PROPERTY,
+    ip: IP_PROPERTY,
+    role: '房产经纪/置业顾问/买房卖房博主',
+    roleShort: '房产买卖',
+    painLabel: '买房/卖房痛点',
+    sellLabel: '房源/服务卖点',
+    field: '房产买卖',
+  },
+};
+
+function getCtx(vertical) {
+  return VERTICALS[vertical] || VERTICALS.rental;
+}
 
 let cachedModelId = '';
 
@@ -73,9 +106,10 @@ function pick(arr, n) {
   return out;
 }
 
-function buildSystemPrompt() {
+function buildSystemPrompt(ctx) {
+  const c = ctx || getCtx('rental');
   return [
-    '你是深耕租房行业的爆款短视频文案策划专家，服务的是租房博主/房东/租房中介打造个人IP。',
+    '你是深耕' + c.field + '行业的爆款短视频文案策划专家，服务的是' + c.role + '打造个人IP。',
     '你精通小红书、抖音、微信视频号、快手四个平台的内容调性和爆款逻辑。',
     '你的产出必须是真实、口语化、可直接拍摄口播的文案，不夸大不虚假，不承诺违规内容。',
     '严格按用户要求的结构输出，不要输出结构以外的解释说明。',
@@ -84,6 +118,7 @@ function buildSystemPrompt() {
 
 // ① 选题 + 热点 → 四平台文案
 async function generateFromTopic(params) {
+  const ctx = getCtx(params.vertical);
   const topic = (params.topic || '').trim();
   const platformKeys = params.platformKeys && params.platformKeys.length ? params.platformKeys : ['xhs', 'douyin', 'sph', 'kuaishou'];
   const hotKeywords = params.hotKeywords || [];
@@ -91,25 +126,25 @@ async function generateFromTopic(params) {
 
   if (!topic) throw new Error('请输入选题');
 
-  const pains = pick(RENTAL.PAIN_POINTS, 4).join('、');
-  const sells = pick(RENTAL.SELLING_POINTS, 4).join('、');
-  const audience = pick(RENTAL.AUDIENCES, 2).join('、');
+  const pains = pick(ctx.industry.PAIN_POINTS, 4).join('、');
+  const sells = pick(ctx.industry.SELLING_POINTS, 4).join('、');
+  const audience = pick(ctx.industry.AUDIENCES, 2).join('、');
   const toneLines = platformKeys
     .map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return t ? `- ${t.name}：${t.traits}；开头用${t.hookStyle}；篇幅${t.length}` : '';
     })
     .filter(Boolean)
     .join('\n');
-  const hotLine = hotKeywords.length ? '当日热点方向：' + hotKeywords.join('、') : '可参考热点方向：' + pick(RENTAL.HOT_TOPIC_SEEDS, 3).join('、');
+  const hotLine = hotKeywords.length ? '当日热点方向：' + hotKeywords.join('、') : '可参考热点方向：' + pick(ctx.industry.HOT_TOPIC_SEEDS, 3).join('、');
 
-  const system = buildSystemPrompt();
+  const system = buildSystemPrompt(ctx);
   const user = [
-    '请围绕选题「' + topic + '」，为以下平台各写一条租房行业爆款短视频文案。',
+    '请围绕选题「' + topic + '」，为以下平台各写一条' + ctx.field + '行业爆款短视频文案。',
     '',
     '【当日热点】' + hotLine,
     '【目标人群】' + audience,
-    '【可结合的租客痛点】' + pains,
+    '【可结合的' + ctx.painLabel + '】' + pains,
     '【可结合的卖点/正向价值】' + sells,
     '【指定爆款骨架】' + style,
     '',
@@ -117,20 +152,21 @@ async function generateFromTopic(params) {
     '',
     '请严格按下面格式输出，每个平台一段，段与段之间用「|||」分隔，不要有其他文字：',
     platformKeys.map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return (t ? t.name : k) + '：钩子文案 + 正文口播 + 结尾引导 + 话题标签';
     }).join(' ||| '),
   ].join('\n');
 
   const raw = await callLLM(system, user);
-  return parseMultiPlatform(raw, platformKeys);
+  return parseMultiPlatform(raw, platformKeys, ctx);
 }
 
-function parseMultiPlatform(raw, platformKeys) {
+function parseMultiPlatform(raw, platformKeys, ctx) {
+  const c = ctx || getCtx('rental');
   const parts = raw.split('|||').map((s) => s.trim()).filter(Boolean);
   return parts.map((text, i) => {
     const key = platformKeys[i] || platformKeys[0];
-    const tone = RENTAL.PLATFORM_TONE[key] || { name: key };
+    const tone = c.industry.PLATFORM_TONE[key] || { name: key };
     return {
       platformKey: key,
       platformName: tone.name || key,
@@ -142,60 +178,62 @@ function parseMultiPlatform(raw, platformKeys) {
 
 // ② 爆款文案 → 蒸馏骨架 → 租房翻拍
 async function distillFromText(params) {
+  const ctx = getCtx(params.vertical);
   const sourceText = (params.sourceText || '').trim();
   const targetTopic = (params.topic || '').trim();
   const platformKeys = params.platformKeys && params.platformKeys.length ? params.platformKeys : ['xhs', 'douyin', 'sph', 'kuaishou'];
 
   if (!sourceText) throw new Error('请粘贴爆款文案');
 
-  const skeletons = RENTAL.SKELETON_TYPES.join('\n');
-  const pains = pick(RENTAL.PAIN_POINTS, 5).join('、');
-  const sells = pick(RENTAL.SELLING_POINTS, 5).join('、');
+  const skeletons = ctx.industry.SKELETON_TYPES.join('\n');
+  const pains = pick(ctx.industry.PAIN_POINTS, 5).join('、');
+  const sells = pick(ctx.industry.SELLING_POINTS, 5).join('、');
   const toneLines = platformKeys
     .map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return t ? '- ' + t.name + '：' + t.traits : '';
     })
     .filter(Boolean)
     .join('\n');
 
-  const system = buildSystemPrompt() + '\n你的核心能力是「蒸馏翻拍」：先提炼参考文案的爆款骨架，再用租房行业素材重新填充，产出同款结构但完全不同的原创文案。';
+  const system = buildSystemPrompt(ctx) + '\n你的核心能力是「蒸馏翻拍」：先提炼参考文案的爆款骨架，再用' + ctx.field + '行业素材重新填充，产出同款结构但完全不同的原创文案。';
   const user = [
     '【参考爆款文案】',
     sourceText,
     '',
     '【可选的爆款骨架类型】\n' + skeletons,
     '',
-    '【租房行业素材】\n痛点：' + pains + '\n卖点/正向价值：' + sells,
+    '【' + ctx.field + '行业素材】\n痛点：' + pains + '\n卖点/正向价值：' + sells,
     targetTopic ? '\n【本次翻拍主题】' + targetTopic : '',
     '',
     '【目标平台调性】\n' + toneLines,
     '',
     '请按两步完成：',
     '第一步：用一句话说明你从参考文案中提炼出的爆款骨架（钩子类型、叙事节奏、情绪触发点）。',
-    '第二步：套用这个骨架，用租房行业素材，为目标平台各写一条全新的爆款文案。',
+    '第二步：套用这个骨架，用' + ctx.field + '行业素材，为目标平台各写一条全新的爆款文案。',
     '',
     '输出格式：',
     '骨架提炼：<一句话>',
     '---',
     platformKeys.map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return (t ? t.name : k) + '：<文案>';
     }).join('\n---\n'),
   ].join('\n');
 
   const raw = await callLLM(system, user);
-  return parseDistillResult(raw, platformKeys);
+  return parseDistillResult(raw, platformKeys, ctx);
 }
 
-function parseDistillResult(raw, platformKeys) {
+function parseDistillResult(raw, platformKeys, ctx) {
+  const c = ctx || getCtx('rental');
   const skeletonMatch = raw.match(/(?:骨架提炼|画面蒸馏)[：:]\s*([^\n]+)/);
   const skeleton = skeletonMatch ? skeletonMatch[1].trim() : '已提炼参考内容的爆款结构';
   const segments = raw.split('---').map((s) => s.trim()).filter(Boolean);
   const results = [];
   segments.forEach((seg) => {
     platformKeys.forEach((k) => {
-      const t = RENTAL.PLATFORM_TONE[k] || { name: k };
+      const t = c.industry.PLATFORM_TONE[k] || { name: k };
       if (seg.indexOf(t.name) === 0 || seg.toLowerCase().indexOf(String(k).toLowerCase()) === 0) {
         const text = seg.replace(/^[^：:]{1,12}[：:]\s*/, '').trim();
         if (text) results.push({ platformKey: k, platformName: t.name, text: text });
@@ -203,7 +241,7 @@ function parseDistillResult(raw, platformKeys) {
     });
   });
   if (!results.length) {
-    results.push({ platformKey: platformKeys[0], platformName: (RENTAL.PLATFORM_TONE[platformKeys[0]] || {}).name || '文案', text: raw });
+    results.push({ platformKey: platformKeys[0], platformName: (c.industry.PLATFORM_TONE[platformKeys[0]] || {}).name || '文案', text: raw });
   }
   return { skeleton: skeleton, results: results };
 }
@@ -212,23 +250,24 @@ function parseDistillResult(raw, platformKeys) {
 // 说明：BaaS 不提供视频逐帧理解，也不提供免登录的公开图片 URL。
 // 因此采用「画面描述 + 字幕文案」的文本蒸馏路径，稳定且无需登录。
 async function distillFromVideo(params) {
+  const ctx = getCtx(params.vertical);
   const sceneDesc = (params.sceneDesc || '').trim();
   const subtitle = (params.subtitle || '').trim();
   const platformKeys = params.platformKeys && params.platformKeys.length ? params.platformKeys : ['xhs', 'douyin', 'sph', 'kuaishou'];
 
   if (!sceneDesc && !subtitle) throw new Error('请描述视频画面或填写字幕文案');
 
-  const pains = pick(RENTAL.PAIN_POINTS, 5).join('、');
-  const sells = pick(RENTAL.SELLING_POINTS, 5).join('、');
+  const pains = pick(ctx.industry.PAIN_POINTS, 5).join('、');
+  const sells = pick(ctx.industry.SELLING_POINTS, 5).join('、');
   const toneLines = platformKeys
     .map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return t ? '- ' + t.name + '：' + t.traits : '';
     })
     .filter(Boolean)
     .join('\n');
 
-  const system = buildSystemPrompt() + '\n你会参考爆款视频的画面描述和字幕内容，分析其爆款气质与叙事结构，再翻拍成租房行业文案。';
+  const system = buildSystemPrompt(ctx) + '\n你会参考爆款视频的画面描述和字幕内容，分析其爆款气质与叙事结构，再翻拍成' + ctx.field + '行业文案。';
   const user = [
     '【爆款视频画面描述】',
     sceneDesc || '（未提供）',
@@ -236,9 +275,9 @@ async function distillFromVideo(params) {
     '【视频字幕/口播文案】',
     subtitle || '（未提供）',
     '',
-    '请先分析这条视频的爆款钩子、节奏和情绪触发点，再用租房行业素材翻拍成同款结构的新文案。',
+    '请先分析这条视频的爆款钩子、节奏和情绪触发点，再用' + ctx.field + '行业素材翻拍成同款结构的新文案。',
     '',
-    '【租房行业素材】痛点：' + pains + '\n卖点/正向价值：' + sells,
+    '【' + ctx.field + '行业素材】痛点：' + pains + '\n卖点/正向价值：' + sells,
     '',
     '【目标平台】\n' + toneLines,
     '',
@@ -246,19 +285,20 @@ async function distillFromVideo(params) {
     '画面蒸馏：<一句话分析该视频的爆款气质>',
     '---',
     platformKeys.map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return (t ? t.name : k) + '：<文案>';
     }).join('\n---\n'),
   ].join('\n');
 
   const raw = await callLLM(system, user);
-  const parsed = parseDistillResult(raw, platformKeys);
+  const parsed = parseDistillResult(raw, platformKeys, ctx);
   return { skeleton: parsed.skeleton, results: parsed.results };
 }
 
 // ③-b 视频画面自动蒸馏：视觉模型直接观看抽帧图片 → 读字幕/场景 → 提骨架 → 租房翻拍
 // imageUrls 来自 utils/video.js（视频帧上传云存储后的临时公网地址）
 async function distillFromFrames(params) {
+  const ctx = getCtx(params.vertical);
   const imageUrls = params.imageUrls || [];
   const subtitle = (params.subtitle || '').trim();
   const targetTopic = (params.topic || '').trim();
@@ -266,21 +306,21 @@ async function distillFromFrames(params) {
 
   if (!imageUrls.length && !subtitle) throw new Error('未获取到视频画面，请重试或改用手动描述');
 
-  const pains = pick(RENTAL.PAIN_POINTS, 5).join('、');
-  const sells = pick(RENTAL.SELLING_POINTS, 5).join('、');
-  const skeletons = RENTAL.SKELETON_TYPES.join('\n');
+  const pains = pick(ctx.industry.PAIN_POINTS, 5).join('、');
+  const sells = pick(ctx.industry.SELLING_POINTS, 5).join('、');
+  const skeletons = ctx.industry.SKELETON_TYPES.join('\n');
   const toneLines = platformKeys
     .map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return t ? '- ' + t.name + '：' + t.traits : '';
     })
     .filter(Boolean)
     .join('\n');
 
   const system = [
-    buildSystemPrompt(),
+    buildSystemPrompt(ctx),
     '你能看懂短视频画面：画面中若有字幕/文字，请准确读出并利用；同时分析场景、人物、节奏和情绪基调。',
-    '你的核心能力是「蒸馏翻拍」：先提炼这条视频的爆款骨架，再用租房行业素材重新填充，产出同结构但完全原创的文案。',
+    '你的核心能力是「蒸馏翻拍」：先提炼这条视频的爆款骨架，再用' + ctx.field + '行业素材重新填充，产出同结构但完全原创的文案。',
     '若画面文字无法辨认，不要臆造，基于可见场景合理推断。',
   ].join('\n');
 
@@ -291,23 +331,23 @@ async function distillFromFrames(params) {
     '',
     '【可选的爆款骨架类型】\n' + skeletons,
     '',
-    '【租房行业素材】\n痛点：' + pains + '\n卖点/正向价值：' + sells,
+    '【' + ctx.field + '行业素材】\n痛点：' + pains + '\n卖点/正向价值：' + sells,
     '',
     '【目标平台调性】\n' + toneLines,
     '',
-    '请先提炼这条视频的爆款骨架（钩子类型、叙事节奏、情绪触发点、画面/字幕传达的核心信息），再套用该骨架为各平台写全新租房文案。',
+    '请先提炼这条视频的爆款骨架（钩子类型、叙事节奏、情绪触发点、画面/字幕传达的核心信息），再套用该骨架为各平台写全新' + ctx.field + '文案。',
     '',
     '输出格式：',
     '画面蒸馏：<一句话分析该视频的爆款气质与骨架>',
     '---',
     platformKeys.map((k) => {
-      const t = RENTAL.PLATFORM_TONE[k];
+      const t = ctx.industry.PLATFORM_TONE[k];
       return (t ? t.name : k) + '：<文案>';
     }).join('\n---\n'),
   ].join('\n');
 
   const raw = await callLLM(system, user, { imageUrls: imageUrls });
-  const parsed = parseDistillResult(raw, platformKeys);
+  const parsed = parseDistillResult(raw, platformKeys, ctx);
   return { skeleton: parsed.skeleton, results: parsed.results };
 }
 
@@ -318,19 +358,21 @@ function findByKey(arr, key, fallbackIndex) {
   return hit || arr[fallbackIndex || 0];
 }
 
-function buildFrameworkUserPrompt(params) {
-  const direction = findByKey(IP.CONTENT_DIRECTIONS, params.directionKey, 0);
-  const model = findByKey(IP.MODELS, params.modelKey, 0);
-  const hook = findByKey(IP.HOOKS, params.hookKey, 0);
-  const topic = findByKey(IP.TOPIC_BANK, params.topicKey, 0);
+function buildFrameworkUserPrompt(params, ctx) {
+  const c = ctx || getCtx('rental');
+  const ip = c.ip;
+  const direction = findByKey(ip.CONTENT_DIRECTIONS, params.directionKey, 0);
+  const model = findByKey(ip.MODELS, params.modelKey, 0);
+  const hook = findByKey(ip.HOOKS, params.hookKey, 0);
+  const topic = findByKey(ip.TOPIC_BANK, params.topicKey, 0);
   const subtopic = params.subtopic || (topic.subtopics && pick(topic.subtopics, 1)[0]) || topic.name;
 
-  const pains = pick(RENTAL.PAIN_POINTS, 4).join('、');
-  const sells = pick(RENTAL.SELLING_POINTS, 4).join('、');
-  const audience = pick(RENTAL.AUDIENCES, 2).join('、');
+  const pains = pick(c.industry.PAIN_POINTS, 4).join('、');
+  const sells = pick(c.industry.SELLING_POINTS, 4).join('、');
+  const audience = pick(c.industry.AUDIENCES, 2).join('、');
 
   return [
-    '请为租房IP博主写一条爆款短视频文案。严格按下面四维框架创作：',
+    '请为' + c.field + 'IP博主写一条爆款短视频文案。严格按下面四维框架创作：',
     '',
     '【内容方向】' + direction.name + '（' + direction.purpose + '）：' + direction.desc,
     '方向落地角度：' + direction.rentalAngle,
@@ -344,12 +386,12 @@ function buildFrameworkUserPrompt(params) {
     '',
     '【爆款钩子】' + hook.name + '：' + hook.pattern,
     '钩子内核：' + hook.essence,
-    '租房示例（务必化用，不要照抄）：' + hook.rentalExample,
+    c.field + '示例（务必化用，不要照抄）：' + hook.rentalExample,
     '',
     '【垂直选题】' + topic.name + ' → 本次具体切入点：' + subtopic,
     topic.summary ? '处理原则：' + topic.summary : '',
     '',
-    '【本次可用素材】目标人群：' + audience + '\n租客痛点：' + pains + '\n房源/服务卖点：' + sells,
+    '【本次可用素材】目标人群：' + audience + '\n' + c.painLabel + '：' + pains + '\n' + c.sellLabel + '：' + sells,
     params.extra ? '\n【博主补充要求】' + params.extra : '',
     '',
     '要求：开头必须体现「' + hook.name + '」钩子的内核；整体结构严格遵循「' + model.structure + '」；',
@@ -361,17 +403,20 @@ function buildFrameworkUserPrompt(params) {
 
 // 框架化单条生成
 async function generateByFramework(params) {
-  const system = buildSystemPrompt();
-  const user = buildFrameworkUserPrompt(params);
+  const ctx = getCtx(params.vertical);
+  const system = buildSystemPrompt(ctx);
+  const user = buildFrameworkUserPrompt(params, ctx);
   const raw = await callLLM(system, user);
   return raw.trim();
 }
 
 // 框架化批量生成：同一框架下换角度出多条，保证每条切入点不同
 async function generateFrameworkBatch(params) {
+  const ctx = getCtx(params.vertical);
+  const ip = ctx.ip;
   const count = Math.max(1, Math.min(20, parseInt(params.count, 10) || 5));
-  const direction = findByKey(IP.CONTENT_DIRECTIONS, params.directionKey, 0);
-  const topic = findByKey(IP.TOPIC_BANK, params.topicKey, 0);
+  const direction = findByKey(ip.CONTENT_DIRECTIONS, params.directionKey, 0);
+  const topic = findByKey(ip.TOPIC_BANK, params.topicKey, 0);
   const subtopics = topic.subtopics && topic.subtopics.length ? topic.subtopics : [topic.name];
 
   const tasks = [];
@@ -383,6 +428,7 @@ async function generateFrameworkBatch(params) {
       : '';
     tasks.push(
       generateByFramework({
+        vertical: params.vertical,
         directionKey: direction.key,
         modelKey: params.modelKey,
         hookKey: params.hookKey,
@@ -401,12 +447,14 @@ async function generateFrameworkBatch(params) {
 }
 
 // 生成 90 天作战计划：按 6 方向 × 8 钩子 × 选题库组合成排期建议
-function getGrowthPlan() {
-  const phases = IP.GROWTH_PHASES.map((p) => ({ ...p }));
+function getGrowthPlan(vertical) {
+  const ctx = getCtx(vertical);
+  const ip = ctx.ip;
+  const phases = ip.GROWTH_PHASES.map((p) => ({ ...p }));
   const combos = [];
-  const directions = IP.CONTENT_DIRECTIONS;
-  const hooks = IP.HOOKS;
-  const topics = IP.TOPIC_BANK;
+  const directions = ip.CONTENT_DIRECTIONS;
+  const hooks = ip.HOOKS;
+  const topics = ip.TOPIC_BANK;
   for (let d = 0; d < directions.length; d++) {
     for (let h = 0; h < hooks.length; h += 2) {
       const topic = topics[(d * 3 + h) % topics.length];
@@ -422,25 +470,27 @@ function getGrowthPlan() {
       });
     }
   }
-  return { phases: phases, rhythm: IP.DAILY_RHYTHM, combos: combos };
+  return { phases: phases, rhythm: ip.DAILY_RHYTHM, combos: combos };
 }
 
-function getIPFramework() {
+function getIPFramework(vertical) {
+  const ctx = getCtx(vertical);
   return {
-    directions: IP.CONTENT_DIRECTIONS,
-    hooks: IP.HOOKS,
-    models: IP.MODELS,
-    topics: IP.TOPIC_BANK,
+    directions: ctx.ip.CONTENT_DIRECTIONS,
+    hooks: ctx.ip.HOOKS,
+    models: ctx.ip.MODELS,
+    topics: ctx.ip.TOPIC_BANK,
   };
 }
 
-// ④ 租房垂类热点榜（开发期种子 + 用户可叠加当日热词）
-function getHotTopics(customKeywords) {
-  const seeds = RENTAL.HOT_TOPIC_SEEDS.map((name, i) => ({
+// 垂类热点榜（开发期种子 + 用户可叠加当日热词）
+function getHotTopics(customKeywords, vertical) {
+  const ctx = getCtx(vertical);
+  const seeds = ctx.industry.HOT_TOPIC_SEEDS.map((name, i) => ({
     rank: i + 1,
     name: name,
     heat: Math.floor(Math.random() * 40 + 60) + '万',
-    source: '租房垂类',
+    source: ctx.label + '垂类',
   }));
   const customs = (customKeywords || []).map((name, i) => ({
     rank: seeds.length + i + 1,
@@ -451,15 +501,26 @@ function getHotTopics(customKeywords) {
   return seeds.concat(customs);
 }
 
-function getSkeletonTypes() {
-  return RENTAL.SKELETON_TYPES;
+function getSkeletonTypes(vertical) {
+  return getCtx(vertical).industry.SKELETON_TYPES;
 }
 
-function getPlatformList() {
-  return Object.keys(RENTAL.PLATFORM_TONE).map((k) => ({
-    key: k,
-    name: RENTAL.PLATFORM_TONE[k].name,
-  }));
+function getPlatformList(vertical) {
+  const tone = getCtx(vertical).industry.PLATFORM_TONE;
+  return Object.keys(tone).map((k) => ({ key: k, name: tone[k].name }));
+}
+
+// 获取赛道元信息（供前端切换界面使用）
+function getVerticalInfo(vertical) {
+  const ctx = getCtx(vertical);
+  return {
+    key: ctx.key,
+    label: ctx.label,
+    role: ctx.role,
+    painLabel: ctx.painLabel,
+    sellLabel: ctx.sellLabel,
+    field: ctx.field,
+  };
 }
 
 module.exports = {
@@ -475,4 +536,5 @@ module.exports = {
   getHotTopics,
   getSkeletonTypes,
   getPlatformList,
+  getVerticalInfo,
 };

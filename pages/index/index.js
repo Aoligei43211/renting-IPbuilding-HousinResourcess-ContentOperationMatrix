@@ -1,8 +1,38 @@
 const distill = require('../../utils/distill.js');
 const video = require('../../utils/video.js');
 
+// 赛道展示文案：切换时统一更新 hero/占位符/按钮文案
+const VERTICAL_UI = {
+  rental: {
+    eyebrow: 'RENTAL · IP GROWTH SYSTEM',
+    title: '租房IP增长作战台',
+    subtitle: '四维框架批量出片 · 爆款蒸馏翻拍 · 客户留资获客',
+    field: '租房',
+    placeholderTopic: '例如：毕业季第一次租房怎么避坑',
+    placeholderDistill: '例如：押一付一、地铁房，留空则自动匹配',
+    placeholderSubtopic: '具体切入点（可选，如：租房贷套路）',
+    distillButton: '蒸馏骨架并翻拍租房文案',
+    videoNotice: '上传爆款视频，AI 自动看画面中的字幕和场景，提炼爆款骨架后翻拍成租房文案。首次使用视频解析需微信一键登录；只读取烧录字幕，读不到纯音频口播。',
+    footer: '租房爆款文案工作台 · 云端 AI 生成',
+  },
+  property: {
+    eyebrow: 'PROPERTY · IP GROWTH SYSTEM',
+    title: '房产买卖IP增长作战台',
+    subtitle: '买房卖房爆款文案 · 四维框架批量出片 · 客户留资获客',
+    field: '房产买卖',
+    placeholderTopic: '例如：首次买房怎么避开烂尾楼',
+    placeholderDistill: '例如：定金陷阱、学区房，留空则自动匹配',
+    placeholderSubtopic: '具体切入点（可选，如：二手房砍价）',
+    distillButton: '蒸馏骨架并翻拍房产文案',
+    videoNotice: '上传爆款视频，AI 自动看画面中的字幕和场景，提炼爆款骨架后翻拍成房产买卖文案。首次使用视频解析需微信一键登录；只读取烧录字幕，读不到纯音频口播。',
+    footer: '房产买卖IP增长作战台 · 云端 AI 生成',
+  },
+};
+
 Page({
   data: {
+    vertical: 'rental',
+    ui: VERTICAL_UI.rental,
     tab: 'topic',
     loading: false,
     loadingText: '',
@@ -52,21 +82,49 @@ Page({
   },
 
   onLoad() {
-    const platforms = distill.getPlatformList().map((p) => ({ ...p, checked: true }));
-    const skeletons = distill.getSkeletonTypes();
-    const fw = distill.getIPFramework();
+    this.loadVerticalData('rental');
+    this.checkLogin();
+  },
+
+  // 按赛道加载选题库/热点/平台，并重置选择态
+  loadVerticalData(vertical) {
+    const platforms = distill.getPlatformList(vertical).map((p) => ({ ...p, checked: true }));
+    const skeletons = distill.getSkeletonTypes(vertical);
+    const fw = distill.getIPFramework(vertical);
     this.setData({
+      vertical: vertical,
+      ui: VERTICAL_UI[vertical],
       platforms,
       skeletons,
       topicStyle: skeletons[0] || '',
-      hotTopics: distill.getHotTopics([]),
+      hotTopics: distill.getHotTopics([], vertical),
+      selectedHot: [],
       ipDirections: fw.directions,
       ipDirectionDesc: fw.directions[0].purpose + ' · ' + fw.directions[0].desc,
       ipHooks: fw.hooks,
       ipModels: fw.models,
       ipTopics: fw.topics,
+      ipDirectionKey: 'story',
+      ipModelKey: 'story',
+      ipHookKey: 'cost',
+      ipTopicKey: fw.topics[0] ? fw.topics[0].key : '',
+      ipSubtopic: '',
+      growthPlan: null,
+      showPlan: false,
+      error: '',
+      notice: '',
+      hasResult: false,
+      results: [],
+      skeletonSummary: '',
     });
-    this.checkLogin();
+  },
+
+  // 顶部赛道切换
+  switchVertical(event) {
+    const v = event.currentTarget.dataset.vertical;
+    if (!v || v === this.data.vertical) return;
+    this.loadVerticalData(v);
+    wx.showToast({ title: '已切换到' + (v === 'property' ? '房产买卖' : '租房') + '赛道', icon: 'success' });
   },
 
   async checkLogin() {
@@ -137,7 +195,7 @@ Page({
   addCustomHot() {
     const custom = (this.data.customHot || '').trim();
     if (!custom) return;
-    const hotTopics = distill.getHotTopics([custom]);
+    const hotTopics = distill.getHotTopics([custom], this.data.vertical);
     this.setData({
       hotTopics,
       customHot: '',
@@ -222,7 +280,7 @@ Page({
       this.setData({ showPlan: !this.data.showPlan });
       return;
     }
-    this.setData({ growthPlan: distill.getGrowthPlan(), showPlan: true });
+    this.setData({ growthPlan: distill.getGrowthPlan(this.data.vertical), showPlan: true });
   },
 
   // 框架化批量生成
@@ -230,6 +288,7 @@ Page({
     this.beginLoading('AI 按IP框架批量生成中…');
     try {
       const batch = await distill.generateFrameworkBatch({
+        vertical: this.data.vertical,
         directionKey: this.data.ipDirectionKey,
         modelKey: this.data.ipModelKey,
         hookKey: this.data.ipHookKey,
@@ -257,6 +316,7 @@ Page({
     this.beginLoading('AI 结合热点生成四平台文案…');
     try {
       const results = await distill.generateFromTopic({
+        vertical: this.data.vertical,
         topic: this.data.topic,
         platformKeys: this.selectedPlatformKeys(),
         hotKeywords: this.data.selectedHot,
@@ -276,6 +336,7 @@ Page({
     this.beginLoading('正在蒸馏爆款骨架并翻拍…');
     try {
       const res = await distill.distillFromText({
+        vertical: this.data.vertical,
         sourceText: this.data.sourceText,
         topic: this.data.distillTopic,
         platformKeys: this.selectedPlatformKeys(),
@@ -303,6 +364,7 @@ Page({
       this.beginLoading('AI 正在理解视频并蒸馏翻拍…');
       try {
         const res = await distill.distillFromVideo({
+          vertical: this.data.vertical,
           sceneDesc: this.data.sceneDesc,
           subtitle: this.data.subtitle,
           platformKeys: this.selectedPlatformKeys(),
@@ -338,6 +400,7 @@ Page({
       );
       cloudPaths = parsed.cloudPaths || [];
       const res = await distill.distillFromFrames({
+        vertical: this.data.vertical,
         imageUrls: parsed.imageUrls,
         subtitle: this.data.subtitle,
         topic: this.data.distillTopic,
