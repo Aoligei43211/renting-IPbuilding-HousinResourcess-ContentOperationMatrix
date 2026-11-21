@@ -87,15 +87,24 @@ function fill(template, ctx) {
     .replace(/\{tail\}/g, ctx.tail);
 }
 
-function choose(stage, ctx, session) {
+function choose(stage, ctx, session, seed) {
   var arr = TEMPLATES[stage] || TEMPLATES.greet;
   var candidates = [];
   for (var i = 0; i < arr.length; i++) {
     var text = fill(arr[i], ctx);
     candidates.push({ text: text, fingerprint: fingerprint(text) });
   }
-  var fresh = candidates.filter(function (c) { return session.fingerprints.indexOf(c.fingerprint) < 0; });
-  return fresh.length ? fresh[0] : candidates[0];
+  // seed（如会话ID）决定起始变体：不同用户即使说同样的话也从不同模板开始，
+  // 进一步降低"群发同一句"的特征。不传 seed 时从 0 开始，保持旧行为完全不变。
+  var start = 0;
+  if (seed && candidates.length > 1) {
+    var h = 0, s = String(seed);
+    for (var j = 0; j < s.length; j++) h = (h * 31 + s.charCodeAt(j)) >>> 0;
+    start = h % candidates.length;
+  }
+  var ordered = candidates.slice(start).concat(candidates.slice(0, start));
+  var fresh = ordered.filter(function (c) { return session.fingerprints.indexOf(c.fingerprint) < 0; });
+  return fresh.length ? fresh[0] : ordered[0];
 }
 
 function decide(text, score, demand, catalog, cfg) {
@@ -118,7 +127,8 @@ function compose(input) {
   var catalog = input.catalog || [];
   var isBuy = cfg.vertical === 'property';
 
-  var score = input.score || intentScore.scoreText(text, { vertical: cfg.vertical, source: 'douyin' });
+  var source = input.source || cfg.platform || 'douyin';
+  var score = input.score || intentScore.scoreText(text, { vertical: cfg.vertical, source: source });
   var demand = demandUtil.extract(text, cfg.vertical, session.demand);
   session.demand = demand.fields;
 
@@ -148,7 +158,7 @@ function compose(input) {
     tail: tail,
   };
 
-  var chosen = choose(plan.stage, ctx, session);
+  var chosen = choose(plan.stage, ctx, session, input.seed);
   var raw = chosen.text;
 
   // 确定性合规后置层：命中硬红线一律换保守话术，不让违规文本出网

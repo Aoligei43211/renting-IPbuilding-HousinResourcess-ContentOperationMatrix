@@ -1,0 +1,5 @@
+[
+  { "vertical": "rental", "city": "北京", "district": "朝阳", "community_name": "国贸公寓", "title": "两室一厅朝南", "price": 3200, "price_unit": "元/月", "area": 60, "area_type": "建筑面积", "rooms": "两室一厅", "orientation": "朝南", "source_type": "owner", "verify_code": "BJ-CY-00123", "status": "published" },
+  { "vertical": "rental", "city": "北京", "district": "朝阳", "community_name": "望京花园", "title": "一居精装", "price": 2800, "price_unit": "元/月", "area": 45, "area_type": "建筑面积", "rooms": "一室一厅", "source_type": "agent", "verify_code": "BJ-CY-00456", "status": "published" },
+  { "vertical": "property", "city": "北京", "district": "海淀", "community_name": "中关村小区", "title": "两居满五唯一", "price": 288, "price_unit": "万", "area": 89, "area_type": "建筑面积", "rooms": "两室一厅", "source_type": "owner", "verify_code": "BJ-HD-00789", "status": "published" }
+]
