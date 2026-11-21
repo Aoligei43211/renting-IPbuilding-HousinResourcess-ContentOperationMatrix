@@ -1,0 +1,72 @@
+<view class="page">
+  <view class="head">
+    <text class="title">管理员后台</text>
+    <text class="sub">短视频文案工作台、客户线索与归因都在这里，不在首页露出</text>
+  </view>
+
+  <view wx:if="{{error}}" class="notice danger"><text class="notice-text">{{error}}</text></view>
+  <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
+
+  <view class="card identity">
+    <text class="section-title">当前身份</text>
+    <text class="identity-line">{{roleText}} · {{scopeText}}</text>
+    <text wx:if="{{loggedIn}}" class="hint">发布者编码：{{ownerCode}}</text>
+    <button wx:if="{{loggedIn}}" class="mini-button" bindtap="copyOwnerCode">复制编码</button>
+  </view>
+
+  <view wx:if="{{!isAdmin}}" class="card">
+    <text class="section-title">开通管理身份</text>
+    <text class="hint">首次使用：主管理员输入一次性激活码开通；城市管理员、房东、经纪人输入对应邀请码。</text>
+    <input class="input" placeholder="主管理员激活码" value="{{claimCode}}" bindinput="onClaimInput" />
+    <button class="primary-button" bindtap="claim">开通主管理员</button>
+    <input class="input invite" placeholder="城市管理员 / 房东邀请码" value="{{inviteCode}}" bindinput="onInviteInput" />
+    <button class="secondary-button" bindtap="redeem">兑换邀请码</button>
+  </view>
+
+  <view wx:if="{{isAdmin}}" class="card">
+    <text class="section-title">数据概览</text>
+    <view class="stat-grid">
+      <view class="stat"><text class="stat-num">{{stats.listings}}</text><text class="stat-label">房源</text></view>
+      <view class="stat"><text class="stat-num">{{stats.published}}</text><text class="stat-label">在架</text></view>
+      <view class="stat"><text class="stat-num">{{stats.leads}}</text><text class="stat-label">线索</text></view>
+      <view class="stat"><text class="stat-num">{{stats.attributed}}</text><text class="stat-label">已归因</text></view>
+      <view class="stat"><text class="stat-num">{{stats.records}}</text><text class="stat-label">文案</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{isAdmin}}">
+    <view class="entry" bindtap="goManage">
+      <view class="entry-left">
+        <text class="entry-title">房源管理</text>
+        <text class="entry-desc">语音或文字说一句，即可上下架、改价，执行前确认</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+
+    <view class="entry" bindtap="goStudio">
+      <view class="entry-left">
+        <text class="entry-title">短视频文案工作台</text>
+        <text class="entry-desc">生成即落库、带归因码，看得到哪条文案带来了留资客户</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+
+    <view class="entry" bindtap="goLeads">
+      <view class="entry-left">
+        <text class="entry-title">客户线索与归因</text>
+        <text class="entry-desc">详细档案、状态机、跟进话术、文案效果总结与升级建议</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+
+    <view wx:if="{{isOwner}}" class="entry" bindtap="goTeam">
+      <view class="entry-left">
+        <text class="entry-title">团队与权限</text>
+        <text class="entry-desc">生成邀请码、分配城市、启停账号、转让主管理员</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+  </view>
+
+  <button class="primary-button" bindtap="goHome">返回首页</button>
+</view>

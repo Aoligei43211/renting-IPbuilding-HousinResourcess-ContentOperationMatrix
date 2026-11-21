@@ -1,257 +1,97 @@
-<view class="page">
-  <view class="hero">
-    <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}</text>
-    <text class="subtitle">{{ui.subtitle}}</text>
+<view class="page chat-page">
+  <view class="chat-head">
+    <text class="chat-title">说一句需求，找到具体的房</text>
+    <text class="chat-sub">本地垂直找房 · 目标不是涨粉，是让意向客户愿意留资</text>
   </view>
 
-  <view class="vertical-switch">
-    <view class="vertical-pill {{vertical === 'rental' ? 'on' : ''}}" data-vertical="rental" bindtap="switchVertical">
-      <text>租房</text>
+  <view class="filter-row">
+    <picker mode="selector" range="{{cityNames}}" value="{{cityIndex}}" bindchange="onCityChange">
+      <view class="picker-box">城市：{{cityNames[cityIndex]}} ▾</view>
+    </picker>
+    <view class="seg">
+      <view class="seg-item {{vertical === 'rental' ? 'on' : ''}}" data-v="rental" bindtap="switchVertical"><text>租房</text></view>
+      <view class="seg-item {{vertical === 'property' ? 'on' : ''}}" data-v="property" bindtap="switchVertical"><text>买房</text></view>
     </view>
-    <view class="vertical-pill {{vertical === 'property' ? 'on' : ''}}" data-vertical="property" bindtap="switchVertical">
-      <text>房产买卖</text>
+  </view>
+
+  <view class="auto-row">
+    <view class="auto-left">
+      <text class="auto-title">自动追问</text>
+      <text class="auto-desc">缺哪项就问哪项，可跳过</text>
     </view>
+    <switch checked="{{autoFollow}}" bindchange="toggleAutoFollow" color="#1769e0" />
   </view>
 
-  <view class="notice">
-    <text class="notice-text">当前赛道：{{ui.field}} · 云端 AI 实时生成，每次调用消耗算力（产生模型用量）。本工具只生成文案供手动发布，不提供自动私信或批量骚扰功能。</text>
-  </view>
-
-  <view class="leads-entry" bindtap="goLeads">
-    <view class="leads-entry-left">
-      <text class="leads-entry-title">客户留资 · 线索管理</text>
-      <text class="leads-entry-desc">生成专属留资入口，客户填的需求和联系方式自动汇总到这里</text>
+  <scroll-view class="chat-scroll" scroll-y scroll-into-view="chat-{{messages.length - 1}}">
+    <view wx:for="{{messages}}" wx:key="id" id="chat-{{index}}" class="bubble {{item.role === 'me' ? 'me' : 'ai'}}">
+      <text>{{item.text}}</text>
     </view>
-    <text class="leads-entry-arrow">›</text>
-  </view>
+    <view wx:if="{{loading}}" class="bubble ai"><text>正在理解你的需求…</text></view>
+  </scroll-view>
 
-  <view class="tabbar">
-    <view class="tab-item {{tab === 'ip' ? 'active' : ''}}" data-tab="ip" bindtap="switchTab"><text>IP矩阵</text></view>
-    <view class="tab-item {{tab === 'topic' ? 'active' : ''}}" data-tab="topic" bindtap="switchTab"><text>选题生成</text></view>
-    <view class="tab-item {{tab === 'text' ? 'active' : ''}}" data-tab="text" bindtap="switchTab"><text>文案蒸馏</text></view>
-    <view class="tab-item {{tab === 'video' ? 'active' : ''}}" data-tab="video" bindtap="switchTab"><text>视频蒸馏</text></view>
-  </view>
-
-  <view wx:if="{{tab !== 'ip'}}" class="card">
-    <text class="section-title">生成平台（可多选）</text>
+  <view wx:if="{{askVisible}}" class="card follow-card">
+    <text class="section-title">正在追问：{{pendingLabel}}</text>
+    <text class="hint">点一下直接回答，或自己打字都行</text>
     <view class="chips">
-      <view wx:for="{{platforms}}" wx:key="key" class="chip {{item.checked ? 'on' : ''}}" data-key="{{item.key}}" bindtap="togglePlatform">
-        <text>{{item.name}}</text>
-      </view>
+      <view wx:for="{{followOptions}}" wx:key="*this" class="chip" data-text="{{item}}" bindtap="useFollowOption"><text>{{item}}</text></view>
+    </view>
+    <view class="follow-actions">
+      <button class="mini-button" bindtap="askNext">问下一项</button>
+      <button class="mini-button gray" bindtap="skipField">这项不限</button>
     </view>
   </view>
 
-  <!-- ============ IP 矩阵：增长作战系统 ============ -->
-  <view wx:if="{{tab === 'ip'}}">
-    <view class="notice soft">
-      <text class="notice-text">按「内容方向 × 创作模型 × 爆款钩子 × 垂直选题」四维组合批量出片，支撑同一账号 90 天稳定日更。粉丝量取决于内容与运营，工具帮你把"每天有高质量内容可发"变成机器。</text>
-    </view>
-
-    <view class="card plan-entry" bindtap="toggleGrowthPlan">
-      <view class="leads-entry-left">
-        <text class="leads-entry-title">90 天 IP 增长作战计划</text>
-        <text class="leads-entry-desc">{{showPlan ? '点击收起' : '起号期 → 放大期 → 收割期 · 附24组选题组合'}}</text>
-      </view>
-      <text class="leads-entry-arrow">{{showPlan ? '⌃' : '›'}}</text>
-    </view>
-
-    <view wx:if="{{showPlan && growthPlan}}" class="card">
-      <view wx:for="{{growthPlan.phases}}" wx:key="phase" class="plan-phase">
-        <text class="plan-phase-title">{{item.phase}}</text>
-        <text class="plan-phase-line">目标：{{item.goal}}</text>
-        <text class="plan-phase-line">节奏：{{item.daily}}</text>
-        <text class="plan-phase-line">配比：{{item.mix}}</text>
-        <text class="plan-phase-note">{{item.note}}</text>
-      </view>
-      <text class="section-title plan-subtitle">日常执行铁律</text>
-      <text wx:for="{{growthPlan.rhythm}}" wx:key="*this" class="plan-rhythm">· {{item}}</text>
-      <text class="section-title plan-subtitle">24 组即用选题（点"用这组"一键带入）</text>
-      <view wx:for="{{growthPlan.combos}}" wx:key="index" class="combo-item">
-        <view class="combo-info">
-          <text class="combo-title">{{item.direction}} × {{item.hook}}</text>
-          <text class="combo-desc">{{item.topic}} · {{item.subtopic}}</text>
-        </view>
-        <button class="mini-button" data-field="ipDirectionKey" data-key="{{item.directionKey}}" data-hook="{{item.hookKey}}" data-topic="{{item.topicKey}}" bindtap="applyCombo">用这组</button>
-      </view>
-    </view>
-
-    <view class="card">
-      <text class="section-title">① 内容方向（6 大方向）</text>
-      <view class="chips">
-        <view wx:for="{{ipDirections}}" wx:key="key" class="chip {{ipDirectionKey === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="selectIPDirection">
-          <text>{{item.name}}</text>
-        </view>
-      </view>
-      <text class="hint">{{ipDirectionDesc}}</text>
-    </view>
-
-    <view class="card">
-      <text class="section-title">② 创作模型（4 大模型）</text>
-      <view class="chips">
-        <view wx:for="{{ipModels}}" wx:key="key" class="chip {{ipModelKey === item.key ? 'on' : ''}}" data-field="ipModelKey" data-key="{{item.key}}" bindtap="selectIP">
-          <text>{{item.name}}</text>
-        </view>
-      </view>
-    </view>
-
-    <view class="card">
-      <text class="section-title">③ 爆款钩子（8 大选题）</text>
-      <view class="chips">
-        <view wx:for="{{ipHooks}}" wx:key="key" class="chip {{ipHookKey === item.key ? 'on' : ''}}" data-field="ipHookKey" data-key="{{item.key}}" bindtap="selectIP">
-          <text>{{item.name}}</text>
-        </view>
-      </view>
-    </view>
-
-    <view class="card">
-      <text class="section-title">④ 垂直选题（5 组）</text>
-      <view class="chips">
-        <view wx:for="{{ipTopics}}" wx:key="key" class="chip {{ipTopicKey === item.key ? 'on' : ''}}" data-field="ipTopicKey" data-key="{{item.key}}" bindtap="selectIP">
-          <text>{{item.name}}</text>
-        </view>
-      </view>
-      <input class="input" placeholder="{{ui.placeholderSubtopic}}" value="{{ipSubtopic}}" data-field="ipSubtopic" bindinput="onInput" />
-    </view>
-
-    <view class="card">
-      <text class="section-title">生成数量（1-20 条）</text>
-      <input class="input" type="number" value="{{ipCount}}" data-field="ipCount" bindinput="onInput" />
-      <text class="hint">批量生成时自动轮换不同切入点，避免内容重复</text>
-      <input class="input" placeholder="补充要求（可选）" value="{{ipExtra}}" data-field="ipExtra" bindinput="onInput" />
-    </view>
-
-    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="generateIP">按四维框架批量生成</button>
+  <view class="card quick-card">
+    <text class="section-title">可以这样说</text>
+    <view wx:for="{{examples}}" wx:key="*this" class="quick-item" data-text="{{item}}" bindtap="useExample"><text>{{item}}</text></view>
   </view>
 
-  <view wx:if="{{tab === 'topic'}}">
-    <view class="card">
-      <text class="section-title">① 输入选题</text>
-      <input class="input" placeholder="{{ui.placeholderTopic}}" value="{{topic}}" data-field="topic" bindinput="onInput" />
+  <view class="card">
+    <text class="section-title">我理解到的需求</text>
+    <text class="hint">识别不准可以直接改，改完点「在地图上找房」</text>
+    <view wx:for="{{reqFields}}" wx:key="key" class="req-row">
+      <text class="req-label">{{item.label}}</text>
+      <input class="req-input" placeholder="{{item.hint}}" value="{{item.value}}" data-key="{{item.key}}" bindinput="onFieldInput" />
     </view>
-
-    <view class="card">
-      <text class="section-title">② 热点方向（可勾选）</text>
-      <text class="hint">勾选的结合进文案，也可自定义当日热点词</text>
-      <view class="chips">
-        <view wx:for="{{hotTopics}}" wx:key="name" class="chip {{selectedHot.indexOf(item.name) >= 0 ? 'on' : ''}}" data-name="{{item.name}}" bindtap="toggleHot">
-          <text>{{item.name}}</text>
-        </view>
-      </view>
-      <view class="custom-hot">
-        <input class="input inline" placeholder="输入自定义热点词" value="{{customHot}}" data-field="customHot" bindinput="onInput" />
-        <button class="mini-button" bindtap="addCustomHot">添加</button>
-      </view>
-    </view>
-
-    <view class="card">
-      <text class="section-title">③ 爆款骨架</text>
-      <view class="chips">
-        <view wx:for="{{skeletons}}" wx:key="*this" class="chip {{topicStyle === item ? 'on' : ''}}" data-skeleton="{{item}}" bindtap="onTopicStyle">
-          <text>{{item}}</text>
-        </view>
-      </view>
-    </view>
-
-    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="generateTopic">生成四平台爆款文案</button>
+    <view wx:if="{{summary}}" class="req-summary"><text>{{summary}}</text></view>
   </view>
 
-  <view wx:if="{{tab === 'text'}}">
-    <view class="card">
-      <text class="section-title">① 粘贴爆款文案</text>
-      <text class="hint">把你在小红书/抖音看到的爆款文案粘贴进来</text>
-      <textarea class="textarea" placeholder="粘贴爆款文案全文…" value="{{sourceText}}" data-field="sourceText" bindinput="onInput" maxlength="-1" />
-    </view>
+  <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
 
-    <view class="card">
-      <text class="section-title">② 翻拍主题（可选）</text>
-      <input class="input" placeholder="{{ui.placeholderDistill}}" value="{{distillTopic}}" data-field="distillTopic" bindinput="onInput" />
-    </view>
+  <view class="input-bar">
+    <input class="chat-input" placeholder="说说你的预算、位置、租期…" value="{{inputText}}" bindinput="onInput" confirm-type="send" bindconfirm="send" />
+    <view class="voice-btn {{asrOn ? 'on' : ''}}" bindtap="toggleVoice"><text>{{asrOn ? '停止' : '语音'}}</text></view>
+    <button class="send-btn" bindtap="send" disabled="{{loading}}">发送</button>
+  </view>
+  <view wx:if="{{asrText}}" class="notice soft"><text class="notice-text">识别中：{{asrText}}</text></view>
 
-    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="distillText">{{ui.distillButton}}</button>
+  <button class="primary-button" bindtap="goMap">在地图上找房</button>
+
+  <view class="entry" bindtap="goPublish">
+    <view class="entry-left">
+      <text class="entry-title">发布房源到具体小区</text>
+      <text class="entry-desc">图片 / 视频 / 文字 / 语音直接上传到小区，发布前自动过合规扫描</text>
+    </view>
+    <text class="entry-arrow">›</text>
   </view>
 
-  <view wx:if="{{tab === 'video'}}">
-    <view class="notice soft">
-      <text class="notice-text">{{ui.videoNotice}}</text>
+  <view wx:if="{{canManage}}" class="entry" bindtap="goManage">
+    <view class="entry-left">
+      <text class="entry-title">房源管理（语音 / 文字上下架）</text>
+      <text class="entry-desc">说一句「把国贸那套下架」即可操作，执行前会让你确认</text>
     </view>
-
-    <view class="card">
-      <text class="section-title">解析方式</text>
-      <view class="chips">
-        <view class="chip {{videoMode === 'file' ? 'on' : ''}}" data-mode="file" bindtap="switchVideoMode"><text>上传视频</text></view>
-        <view class="chip {{videoMode === 'link' ? 'on' : ''}}" data-mode="link" bindtap="switchVideoMode"><text>视频直链</text></view>
-        <view class="chip {{videoMode === 'manual' ? 'on' : ''}}" data-mode="manual" bindtap="switchVideoMode"><text>手动描述</text></view>
-      </view>
-    </view>
-
-    <!-- 模式一：上传本地视频 -->
-    <view wx:if="{{videoMode === 'file'}}" class="card">
-      <text class="section-title">① 选择爆款视频</text>
-      <text class="hint">从相册选一段短视频，自动抽取关键画面</text>
-      <button class="choose-button" bindtap="chooseVideo">{{videoName ? '重新选择视频' : '选择视频'}}</button>
-      <text wx:if="{{videoName}}" class="file-name">已选：{{videoName}}</text>
-    </view>
-
-    <!-- 模式二：视频直链 -->
-    <view wx:if="{{videoMode === 'link'}}" class="card">
-      <text class="section-title">① 视频文件直链</text>
-      <text class="hint">填写 .mp4 等视频文件的下载地址；抖音/小红书的分享网页链接无法解析，请用「上传视频」或「手动描述」</text>
-      <input class="input" placeholder="https://example.com/video.mp4" value="{{videoLink}}" data-field="videoLink" bindinput="onInput" />
-    </view>
-
-    <!-- 模式三：手动兜底 -->
-    <view wx:if="{{videoMode === 'manual'}}">
-      <view class="card">
-        <text class="section-title">① 视频画面描述</text>
-        <textarea class="textarea short" placeholder="例如：一个人推开门前后对比，从破旧到精致改造，节奏快" value="{{sceneDesc}}" data-field="sceneDesc" bindinput="onInput" maxlength="-1" />
-      </view>
-    </view>
-
-    <view class="card">
-      <text class="section-title">{{videoMode === 'manual' ? '② 字幕 / 口播文案' : '② 补充字幕（可选）'}}</text>
-      <text class="hint">视频里的字幕可直接贴进来，AI 读得更准</text>
-      <textarea class="textarea" placeholder="把视频里的字幕文字贴进来…" value="{{subtitle}}" data-field="subtitle" bindinput="onInput" maxlength="-1" />
-    </view>
-
-    <view class="card">
-      <text class="section-title">③ 翻拍主题（可选）</text>
-      <input class="input" placeholder="{{ui.placeholderDistill}}" value="{{distillTopic}}" data-field="distillTopic" bindinput="onInput" />
-    </view>
-
-    <view wx:if="{{!loggedIn && videoMode !== 'manual'}}" class="login-row">
-      <button class="login-button" bindtap="doLogin" disabled="{{loading}}">微信一键登录（视频解析需登录）</button>
-    </view>
-
-    <view wx:if="{{notice}}" class="progress-note"><text>{{notice}}</text></view>
-
-    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="distillVideo">蒸馏视频爆款并翻拍</button>
+    <text class="entry-arrow">›</text>
   </view>
 
-  <view wx:if="{{error}}" class="error-card">
-    <text class="error-text">{{error}}</text>
-  </view>
-
-  <view wx:if="{{hasResult && skeletonSummary}}" class="card skeleton-card">
-    <text class="section-title">爆款骨架提炼</text>
-    <text class="result-text">{{skeletonSummary}}</text>
-  </view>
-
-  <view wx:if="{{hasResult}}" class="result-head">
-    <text class="result-title">生成结果（{{results.length}} 条）</text>
-    <text class="result-clear" bindtap="clearResult">清空</text>
-  </view>
-
-  <view wx:for="{{results}}" wx:key="platformKey" class="card result-card">
-    <view class="result-top">
-      <text class="platform-badge">{{item.platformName}}</text>
-      <text class="result-index">文案 {{index + 1}}</text>
+  <view wx:if="{{isAdminUser}}" class="entry" bindtap="goAdmin">
+    <view class="entry-left">
+      <text class="entry-title">管理员后台</text>
+      <text class="entry-desc">当前身份：{{roleText}} · 文案工作台、线索归因、团队权限都在后台</text>
     </view>
-    <text class="result-text">{{item.text}}</text>
-    <button class="copy-button" data-text="{{item.text}}" bindtap="copyText">复制文案</button>
+    <text class="entry-arrow">›</text>
   </view>
 
-  <view class="footer-note">
-    <text>{{ui.footer}}</text>
-  </view>
+  <view class="admin-link" bindtap="goAdmin"><text>管理员入口 / 主管理员激活</text></view>
+
+  <view class="footer-note"><text>位置仅用于本地地图视野，不上传、不保存</text></view>
 </view>

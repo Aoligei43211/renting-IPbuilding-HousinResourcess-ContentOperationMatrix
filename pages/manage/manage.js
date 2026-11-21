@@ -1,0 +1,215 @@
+const listings = require('../../utils/listings.js');
+const roles = require('../../utils/roles.js');
+const cities = require('../../data/cities.js');
+const speech = require('../../utils/speech.js');
+const command = require('../../utils/listing-command.js');
+
+const CITY_NAMES = ['全部城市'].concat(cities.CITIES.map(function (c) { return c.name; }));
+
+Page({
+  data: {
+    cityNames: CITY_NAMES,
+    cityIndex: 0,
+    verticalNames: ['全部', '租房', '买房'],
+    verticalIndex: 0,
+    allRows: [],
+    list: [],
+    commandText: '',
+    asrOn: false,
+    asrText: '',
+    parsing: false,
+    preview: null,
+    selectedId: null,
+    roleText: '',
+    scopeText: '',
+    loading: false,
+    error: '',
+    success: '',
+  },
+
+  onLoad() { this.load(); },
+
+  async load() {
+    this.setData({ loading: true, error: '' });
+    try {
+      var p = await roles.getProfile();
+      if (!roles.canManageListings(p)) {
+        this.setData({ loading: false, error: '当前账号没有房源管理权限。请联系主管理员开通房东或管理员角色。' });
+        return;
+      }
+      var rows = await listings.listManaged(p);
+      var decorated = (rows || []).map(function (l) {
+        return {
+          id: l.id,
+          title: l.title || '未命名房源',
+          community: l.community_name || l.city || '',
+          city: l.city || '',
+          vertical: l.vertical,
+          verticalName: l.vertical === 'property' ? '买房' : '租房',
+          price: l.price,
+          priceUnit: l.price_unit || '',
+          status: l.status || 'published',
+          statusName: l.status === 'published' ? '在架' : '已下架',
+          priceText: l.price ? (l.price + (l.price_unit || '')) : '价格待填',
+        };
+      });
+      this.setData({
+        allRows: decorated,
+        roleText: roles.roleName(p),
+        scopeText: roles.scopeText(p),
+        loading: false,
+      });
+      this.applyFilter();
+    } catch (e) {
+      this.setData({ loading: false, error: (e && e.message) || '房源加载失败' });
+    }
+  },
+
+  onCity(e) { this.setData({ cityIndex: Number(e.detail.value) }); this.applyFilter(); },
+  onVertical(e) { this.setData({ verticalIndex: Number(e.detail.value) }); this.applyFilter(); },
+
+  applyFilter() {
+    var city = this.data.cityNames[this.data.cityIndex];
+    var v = this.data.verticalNames[this.data.verticalIndex];
+    var list = this.data.allRows.filter(function (l) {
+      if (city !== '全部城市' && l.city !== city) return false;
+      if (v !== '全部' && l.verticalName !== v) return false;
+      return true;
+    });
+    this.setData({ list: list });
+  },
+
+  onCommandInput(e) { this.setData({ commandText: e.detail.value }); },
+
+  toggleVoice() {
+    if (this.data.asrOn) {
+      speech.stopASR();
+      this.setData({ asrOn: false });
+      return;
+    }
+    var self = this;
+    var ok = speech.startASR({
+      onStart: function () { self.setData({ asrOn: true, asrText: '' }); },
+      onPartial: function (t) { self.setData({ asrText: t }); },
+      onFinal: function (t) {
+        self.setData({ asrOn: false, asrText: '', commandText: t }, function () { self.parseCommand(); });
+      },
+      onFallback: function (msg) {
+        self.setData({ asrOn: false, asrText: '' });
+        wx.showToast({ title: msg, icon: 'none', duration: 2500 });
+      },
+    });
+    if (!ok) wx.showToast({ title: '请改用文字输入', icon: 'none' });
+  },
+
+  useTemplate(e) {
+    var self = this;
+    var text = e.currentTarget.dataset.text || '';
+    this.setData({ commandText: text }, function () { self.parseCommand(); });
+  },
+
+  selectListing(e) {
+    var id = Number(e.currentTarget.dataset.id);
+    var row = this.data.allRows.find(function (l) { return Number(l.id) === id; });
+    if (!row) return;
+    var action = row.status === 'published' ? 'offline' : 'online';
+    this.setData({
+      selectedId: id,
+      preview: {
+        ok: true,
+        action: action,
+        listing: row,
+        price: null,
+        reply: action === 'offline'
+          ? '把【' + row.community + ' · ' + row.title + '】下架，客户将不再看到这套房源'
+          : '把【' + row.community + ' · ' + row.title + '】重新上架发布',
+        source: 'manual',
+      },
+      error: '',
+    });
+  },
+
+  chooseCandidate(e) {
+    var id = Number(e.currentTarget.dataset.id);
+    var row = this.data.allRows.find(function (l) { return Number(l.id) === id; });
+    var preview = this.data.preview || {};
+    if (!row) return;
+    var action = preview.action || 'offline';
+    this.setData({
+      selectedId: id,
+      preview: {
+        ok: true,
+        action: action,
+        listing: row,
+        price: preview.price || null,
+        reply: action === 'price'
+          ? '把【' + row.community + ' · ' + row.title + '】价格改为 ' + (preview.price || '')
+          : (action === 'online' ? '把【' + row.community + ' · ' + row.title + '】重新上架发布' : '把【' + row.community + ' · ' + row.title + '】下架，客户将不再看到这套房源'),
+        source: 'choice',
+      },
+    });
+  },
+
+  async parseCommand() {
+    var text = (this.data.commandText || '').trim();
+    if (!text) { wx.showToast({ title: '先说一句要做什么', icon: 'none' }); return; }
+    this.setData({ parsing: true, error: '', success: '' });
+    try {
+      var r = await command.parse(text, this.data.allRows);
+      this.setData({ parsing: false, preview: r });
+      if (r.ok) this.setData({ selectedId: Number(r.listing.id) });
+    } catch (e) {
+      this.setData({ parsing: false, error: (e && e.message) || '指令解析失败' });
+    }
+  },
+
+  confirmCommand() {
+    var p = this.data.preview;
+    if (!p || !p.ok) return;
+    var self = this;
+    wx.showModal({
+      title: '确认执行',
+      content: p.reply + '\n\n执行前请再次确认，房源上下架会立即影响客户能否看到。',
+      success: async function (res) {
+        if (!res.confirm) return;
+        try {
+          if (p.action === 'price') {
+            await listings.updatePrice(p.listing.id, p.price, p.listing.priceUnit);
+          } else {
+            await listings.setListingStatus(p.listing.id, p.action === 'online' ? 'published' : 'offline');
+          }
+          self.setData({ preview: null, selectedId: null, commandText: '', success: '已执行：' + p.reply });
+          await self.load();
+        } catch (e) {
+          self.setData({ error: (e && e.message) || '执行失败' });
+        }
+      },
+    });
+  },
+
+  cancelPreview() { this.setData({ preview: null, selectedId: null }); },
+
+  toggleStatus(e) {
+    var id = Number(e.currentTarget.dataset.id);
+    var to = e.currentTarget.dataset.to;
+    var name = e.currentTarget.dataset.name || '';
+    var self = this;
+    wx.showModal({
+      title: '确认' + (to === 'published' ? '上架' : '下架'),
+      content: '确认把【' + name + '】' + (to === 'published' ? '重新上架' : '下架') + '？',
+      success: async function (res) {
+        if (!res.confirm) return;
+        try {
+          await listings.setListingStatus(id, to);
+          self.setData({ success: '操作成功' });
+          await self.load();
+        } catch (err) {
+          self.setData({ error: (err && err.message) || '操作失败' });
+        }
+      },
+    });
+  },
+
+  goPublish() { wx.navigateTo({ url: '/pages/publish/publish' }); },
+  goAdmin() { wx.navigateTo({ url: '/pages/admin/admin' }); },
+});

@@ -1,0 +1,244 @@
+const listings = require('../../utils/listings.js');
+const compliance = require('../../utils/compliance.js');
+const speech = require('../../utils/speech.js');
+const cities = require('../../data/cities.js');
+const SCHEMA = require('../../data/listing-schema.js');
+
+const F = SCHEMA.LISTING_FIELDS;
+
+Page({
+  data: {
+    cities: [], cityNames: [], cityIndex: 0,
+    districtNames: [], districtIndex: 0,
+    vertical: 'rental', sourceTypes: [], sourceIndex: 0,
+    communities: [], communityNames: ['＋ 新建小区'], communityIndex: 0,
+    newCommunity: '', address: '', lat: null, lng: null,
+    priceUnit: '元/月',
+    title: '', price: '', area: '', floor: '',
+    priceValidIndex: 0, areaTypeIndex: 0, roomsIndex: 0,
+    orientationIndex: 0, decorationIndex: 0, termIndex: 0, moveInIndex: 0,
+    priceValidOptions: F.priceValidOptions, areaTypeOptions: F.areaType,
+    roomOptions: F.rooms, orientationOptions: F.orientation,
+    decorationOptions: F.decoration, termOptions: F.termOptions, moveInOptions: F.moveInOptions,
+    facilityOptions: [], schoolZone: '', verifyCode: '', licenseNo: '',
+    agencyName: '', agentName: '', businessPhone: '', showPhone: false, description: '',
+    imagePaths: [], videoPaths: [], voicePath: '', recording: false,
+    scan: null, scanSummary: '', agreed: false,
+    loading: false, error: '', success: '', recorder: null,
+  },
+
+  onLoad() {
+    var cs = cities.listCities();
+    this.setData({
+      cities: cs,
+      cityNames: cs.map(function (c) { return c.name; }),
+      districtNames: ['全部区域'].concat(cities.getDistricts(cs[0].key)),
+      facilityOptions: F.facilityOptions.map(function (n) { return { name: n, checked: false }; }),
+      sourceTypes: SCHEMA.getVertical('rental').sourceTypes,
+    });
+    this.loadCommunities();
+  },
+
+  async loadCommunities() {
+    try {
+      var rows = await listings.listCommunities(this.data.cityNames[this.data.cityIndex]);
+      this.setData({
+        communities: rows,
+        communityNames: ['＋ 新建小区'].concat(rows.map(function (r) { return r.name; })),
+        communityIndex: 0,
+      });
+    } catch (e) {
+      this.setData({ error: (e && e.message) || '小区列表加载失败' });
+    }
+  },
+
+  onCity(e) {
+    var i = Number(e.detail.value);
+    this.setData({ cityIndex: i, districtNames: ['全部区域'].concat(cities.getDistricts(this.data.cities[i].key)) });
+    this.loadCommunities();
+  },
+  onDistrict(e) { this.setData({ districtIndex: Number(e.detail.value) }); },
+  onCommunity(e) { this.setData({ communityIndex: Number(e.detail.value) }); },
+
+  switchVertical(e) {
+    var v = e.currentTarget.dataset.v;
+    this.setData({
+      vertical: v,
+      priceUnit: v === 'property' ? '万元' : '元/月',
+      sourceTypes: SCHEMA.getVertical(v).sourceTypes,
+      sourceIndex: 0,
+    });
+  },
+
+  onSource(e) { this.setData({ sourceIndex: Number(e.detail.value) }); },
+  onInput(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value }); },
+  onPicker(e) { this.setData({ [e.currentTarget.dataset.field]: Number(e.detail.value) }); },
+  onPhoneAgree(e) { this.setData({ showPhone: !!e.detail.value }); },
+  onAgree(e) { this.setData({ agreed: !!e.detail.value }); },
+
+  toggleFacility(e) {
+    var name = e.currentTarget.dataset.name;
+    var list = this.data.facilityOptions.map(function (f) {
+      return f.name === name ? { name: f.name, checked: !f.checked } : f;
+    });
+    this.setData({ facilityOptions: list });
+  },
+
+  chooseLocation() {
+    var self = this;
+    wx.chooseLocation({
+      success: function (r) {
+        self.setData({
+          newCommunity: r.name || '',
+          address: r.address || '',
+          lat: r.latitude,
+          lng: r.longitude,
+        });
+      },
+      fail: function () { wx.showToast({ title: '未选择位置', icon: 'none' }); },
+    });
+  },
+
+  chooseImages() {
+    var self = this;
+    wx.chooseMedia({
+      count: 9, mediaType: ['image'], sourceType: ['album'],
+      success: function (r) {
+        var paths = (r.tempFiles || []).map(function (f) { return f.tempFilePath; });
+        self.setData({ imagePaths: self.data.imagePaths.concat(paths).slice(0, 9) });
+      },
+    });
+  },
+
+  chooseVideos() {
+    var self = this;
+    wx.chooseMedia({
+      count: 3, mediaType: ['video'], sourceType: ['album'], maxDuration: 60,
+      success: function (r) {
+        var paths = (r.tempFiles || []).map(function (f) { return f.tempFilePath; });
+        self.setData({ videoPaths: self.data.videoPaths.concat(paths).slice(0, 3) });
+      },
+    });
+  },
+
+  toggleRecord() {
+    if (this.data.recording) this.stopRecord();
+    else this.startRecord();
+  },
+
+  startRecord() {
+    var self = this;
+    var rec = speech.recordVoice({
+      onStop: function (r) { self.setData({ voicePath: r.path, recording: false, recorder: null }); },
+      onError: function (m) { self.setData({ recording: false, recorder: null, error: m }); },
+    });
+    if (rec) this.setData({ recording: true, recorder: rec });
+  },
+
+  stopRecord() {
+    if (this.data.recorder) this.data.recorder.stop();
+    this.setData({ recording: false });
+  },
+
+  selectedFacilities() {
+    return this.data.facilityOptions.filter(function (f) { return f.checked; }).map(function (f) { return f.name; }).join('、');
+  },
+
+  buildPayload(media) {
+    var d = this.data;
+    var m = media || { images: [], videos: [], voice: '' };
+    var sourceType = d.sourceTypes[d.sourceIndex].key;
+    var communityId = null;
+    var communityName = '';
+    if (d.communityIndex > 0 && d.communities[d.communityIndex - 1]) {
+      communityId = d.communities[d.communityIndex - 1].id;
+      communityName = d.communities[d.communityIndex - 1].name;
+    } else {
+      communityName = d.newCommunity || '';
+    }
+    return {
+      city: d.cityNames[d.cityIndex],
+      district: d.districtIndex > 0 ? d.districtNames[d.districtIndex] : '',
+      community_id: communityId,
+      community_name: communityName,
+      lat: d.lat, lng: d.lng,
+      vertical: d.vertical,
+      source_type: sourceType,
+      owner_type: sourceType,
+      title: d.title.trim(),
+      price: d.price ? Number(d.price) : null,
+      price_unit: d.priceUnit,
+      area: d.area ? Number(d.area) : null,
+      area_type: d.areaTypeOptions[d.areaTypeIndex],
+      rooms: d.roomOptions[d.roomsIndex],
+      floor: d.floor.trim(),
+      orientation: d.orientationOptions[d.orientationIndex],
+      decoration: d.decorationOptions[d.decorationIndex],
+      term_months: d.termOptions[d.termIndex],
+      move_in: d.moveInOptions[d.moveInIndex],
+      facilities: this.selectedFacilities(),
+      school_zone: d.schoolZone.trim(),
+      verify_code: d.verifyCode.trim(),
+      license_no: d.licenseNo.trim(),
+      agency_name: d.agencyName.trim(),
+      agent_name: d.agentName.trim(),
+      business_phone: d.businessPhone.trim(),
+      show_phone: d.showPhone,
+      description: d.description.trim(),
+      images: m.images, videos: m.videos, voice: m.voice,
+      price_valid_until: d.priceValidOptions[d.priceValidIndex],
+    };
+  },
+
+  runScan() {
+    var payload = this.buildPayload();
+    var result = compliance.scanListing(payload);
+    var lines = [];
+    (result.missing || []).forEach(function (m) { lines.push('缺少必载事项：' + m.label); });
+    if (result.textScan && result.textScan.hits && result.textScan.hits.length) {
+      lines.push(compliance.summarize(result.textScan));
+    }
+    if (!lines.length) lines.push('合规自检通过，未发现违禁表述，必载事项齐全。');
+    this.setData({ scan: result, scanSummary: lines.join('\n'), error: '' });
+  },
+
+  async submit() {
+    if (this.data.loading) return;
+    if (!this.data.title.trim()) { this.setData({ error: '请填写房源标题' }); return; }
+    if (!this.data.agreed) { this.setData({ error: '请先确认已取得业主书面委托并核验房源信息' }); return; }
+    var check = compliance.scanListing(this.buildPayload());
+    if (!check.passed) {
+      this.setData({ scan: check, error: '合规自检未通过，请先按提示修改后再发布。' });
+      return;
+    }
+    this.setData({ loading: true, error: '' });
+    try {
+      var imgs = await listings.uploadMedia(this.data.imagePaths, 'image');
+      var vids = await listings.uploadMedia(this.data.videoPaths, 'video');
+      var voice = this.data.voicePath ? (await listings.uploadMedia([this.data.voicePath], 'voice'))[0] : '';
+      if (this.data.communityIndex === 0 && this.data.newCommunity && this.data.lat) {
+        var c = await listings.createCommunity({
+          city: this.data.cityNames[this.data.cityIndex],
+          district: this.data.districtIndex > 0 ? this.data.districtNames[this.data.districtIndex] : '',
+          name: this.data.newCommunity,
+          address: this.data.address,
+          lat: this.data.lat, lng: this.data.lng,
+        });
+        this.data.communities.unshift(c);
+        this.setData({
+          communities: this.data.communities,
+          communityNames: ['＋ 新建小区'].concat(this.data.communities.map(function (x) { return x.name; })),
+          communityIndex: 1,
+        });
+      }
+      var payload = this.buildPayload({ images: imgs, videos: vids, voice: voice });
+      var row = await listings.createListing(payload);
+      this.setData({ loading: false, success: '房源已发布到 ' + (payload.community_name || payload.city) + '（编号 ' + row.id + '）' });
+      wx.showToast({ title: '发布成功', icon: 'success' });
+    } catch (e) {
+      this.setData({ loading: false, error: (e && e.message) || '发布失败' });
+    }
+  },
+
+  goMap() { wx.navigateTo({ url: '/pages/map/map' }); },
+});

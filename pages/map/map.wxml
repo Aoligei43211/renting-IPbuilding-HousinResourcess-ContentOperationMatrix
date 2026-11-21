@@ -1,0 +1,50 @@
+<view class="page map-page">
+  <view class="map-head">
+    <text class="map-title">{{cityName}} · {{vertical === 'property' ? '买房' : '租房'}}</text>
+    <text class="map-sub">{{summary}}</text>
+  </view>
+
+  <view class="filter-grid">
+    <picker mode="selector" range="{{districtNames}}" value="{{districtIndex}}" bindchange="onDistrict">
+      <view class="picker-box">{{districtNames[districtIndex]}} ▾</view>
+    </picker>
+    <picker mode="selector" range="{{sourceTypes}}" range-key="name" value="{{sourceIndex}}" bindchange="onSource">
+      <view class="picker-box">{{sourceTypes[sourceIndex].name}} ▾</view>
+    </picker>
+    <view class="switch-box" bindtap="toggleView"><text>{{viewMode === 'map' ? '看列表' : '看地图'}}</text></view>
+    <view class="switch-box" bindtap="locate"><text>定位</text></view>
+  </view>
+
+  <view class="card filter-more">
+    <input class="input" placeholder="关键词：地铁 / 小区 / 配套" value="{{keyword}}" bindinput="onKeyword" bindconfirm="applyFilter" />
+    <input class="input" type="number" placeholder="预算上限（选填）" value="{{maxPrice}}" bindinput="onPrice" bindconfirm="applyFilter" />
+    <button class="mini-button inline-btn" bindtap="applyFilter">筛选</button>
+  </view>
+
+  <map wx:if="{{viewMode === 'map'}}" id="houseMap" class="house-map"
+       latitude="{{center.latitude}}" longitude="{{center.longitude}}" scale="{{scale}}"
+       markers="{{markers}}" show-location enable-zoom enable-scroll
+       bindmarkertap="onMarkerTap"></map>
+
+  <view wx:if="{{viewMode === 'list'}}" class="list-wrap">
+    <view wx:for="{{list}}" wx:key="id" class="card house-card" data-id="{{item.id}}" bindtap="goDetail">
+      <view class="row">
+        <text class="house-title">{{item.title}}</text>
+        <text class="badge {{item.compliance_passed ? 'green' : 'amber'}}">{{item.compliance_passed ? '已核验' : '待核验'}}</text>
+      </view>
+      <text class="house-line">{{item.community_name}} · {{item.district}} · {{item.rooms || '户型待填'}} · {{item.area || '—'}}㎡（{{item.area_type || '建筑面积'}}）</text>
+      <view class="row house-bottom">
+        <text class="house-price">{{item.price || '面议'}}{{item.price_unit}}</text>
+        <text class="house-source">{{item.source_type === 'agent' ? '中介房源' : (item.source_type === 'owner' ? '房东直售' : '房东直租')}}</text>
+      </view>
+      <text wx:if="{{item.facilities}}" class="house-line">配套：{{item.facilities}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{viewMode === 'map' && list.length}}" class="map-tip">点地图上的气泡查看房源详情（{{list.length}} 套）</view>
+  <view wx:if="{{loading}}" class="notice soft"><text class="notice-text">正在加载房源…</text></view>
+  <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
+
+  <button class="primary-button" bindtap="goPublish">我也要发布房源</button>
+  <view class="footer-note"><text>底图为微信小程序原生地图（腾讯地图，GCJ-02）</text></view>
+</view>

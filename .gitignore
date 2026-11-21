@@ -15,6 +15,9 @@ node_modules/
 Thumbs.db
 *.log
 
+# 主管理员一次性激活码（仅本地保存，禁止入库）
+BOOTSTRAP-CODE.txt
+
 # 临时测试脚本
 _test*.cjs
 _test*.mjs

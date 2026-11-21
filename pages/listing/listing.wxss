@@ -1,0 +1,19 @@
+.detail-page { padding-bottom: 60rpx; }
+.media-swiper { width: 100%; height: 420rpx; border-radius: 20rpx; }
+.media-image { width: 100%; height: 100%; }
+.detail-title { font-size: 32rpx; font-weight: 600; flex: 1; }
+.detail-price { display: block; margin: 16rpx 0; color: #d4380d; font-size: 42rpx; font-weight: 700; }
+.detail-line { display: block; margin-top: 10rpx; color: #4e5359; font-size: 25rpx; line-height: 1.6; }
+.inline-btn { margin: 16rpx 0 0; width: 100%; }
+.detail-video { width: 100%; height: 360rpx; margin-top: 12rpx; border-radius: 12rpx; }
+.contact-grid { display: flex; flex-wrap: wrap; }
+.contact-btn {
+  flex: 1;
+  min-width: 200rpx;
+  margin: 0 12rpx 12rpx 0;
+  background: #1769e0;
+  color: #fff;
+  font-size: 27rpx;
+}
+.contact-btn.green { background: #07c160; }
+.form-card .input { margin-bottom: 14rpx; }

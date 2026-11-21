@@ -1,13 +1,13 @@
 <view class="page">
   <view wx:if="{{!submitted}}">
     <view class="hero">
-      <text class="eyebrow">RENTAL CONSULT</text>
-      <text class="title">{{ownerName ? ownerName + ' · 租房咨询' : '租房咨询登记'}}</text>
-      <text class="subtitle">留下你的需求和联系方式，房东会尽快联系你</text>
+      <text class="eyebrow">LOCAL HOUSING · CONSULT</text>
+      <text class="title">{{ownerName ? ownerName + ' · ' + verticalLabel + '咨询' : verticalLabel + '咨询登记'}}</text>
+      <text class="subtitle">留下你的需求和联系方式，房源发布者会尽快联系你</text>
     </view>
 
-    <view class="notice">
-      <text class="notice-text">信息仅用于房东与你联系看房事宜。请勿填写无关内容，带 * 为必填项。</text>
+    <view wx:if="{{trackCode}}" class="notice">
+      <text class="notice-text">你来自一条具体的短视频文案，提交后会自动归因到该文案，帮助发布者改进内容。</text>
     </view>
 
     <view class="card">
@@ -17,21 +17,21 @@
 
     <view class="card">
       <text class="section-title">* 联系方式</text>
-      <text class="hint">手机号或邮箱，房东通过这个联系你</text>
+      <text class="hint">手机号或邮箱，发布者通过这个联系你</text>
       <input class="input" type="text" placeholder="手机号 / 邮箱" value="{{phone}}" data-field="phone" bindinput="onInput" />
     </view>
 
     <view class="card">
-      <text class="section-title">租房需求</text>
+      <text class="section-title">{{verticalLabel}}需求</text>
       <picker mode="selector" range="{{demandTypes}}" value="{{demandTypeIndex}}" data-field="demandType" bindchange="onPicker">
         <view class="picker">{{demandType || '请选择需求类型'}}</view>
       </picker>
     </view>
 
     <view class="card">
-      <text class="section-title">预算区间</text>
+      <text class="section-title">{{vertical === 'property' ? '总价 / 首付预算' : '月租预算'}}</text>
       <picker mode="selector" range="{{budgets}}" value="{{budgetIndex}}" data-field="budget" bindchange="onPicker">
-        <view class="picker">{{budget || '请选择月预算'}}</view>
+        <view class="picker">{{budget || '请选择预算区间'}}</view>
       </picker>
     </view>
 
@@ -41,15 +41,15 @@
     </view>
 
     <view class="card">
-      <text class="section-title">入住时间</text>
+      <text class="section-title">{{vertical === 'property' ? '看房 / 交付时间' : '入住时间'}}</text>
       <picker mode="selector" range="{{moveInOptions}}" value="{{moveInIndex}}" data-field="moveIn" bindchange="onPicker">
-        <view class="picker">{{moveIn || '请选择入住时间'}}</view>
+        <view class="picker">{{moveIn || '请选择时间'}}</view>
       </picker>
     </view>
 
     <view class="card">
       <text class="section-title">补充说明（可选）</text>
-      <textarea class="textarea" placeholder="例如：养宠物、需要电梯、几人合住等" value="{{note}}" data-field="note" bindinput="onInput" maxlength="-1" />
+      <textarea class="textarea" placeholder="例如：养宠物、需要电梯、关注周边学校（不作入学承诺）" value="{{note}}" data-field="note" bindinput="onInput" maxlength="-1" />
     </view>
 
     <view class="card">
@@ -59,9 +59,13 @@
       </picker>
     </view>
 
+    <view class="notice soft">
+      <text class="notice-text">信息处理说明：以上信息仅用于本次{{verticalLabel}}咨询的看房沟通与后续跟进，保存期为 12 个月，不会用于其他营销或向第三方提供。你可随时联系发布者要求查询、更正或删除；删除后线索档案不再展示。</text>
+    </view>
+
     <view class="agree-row" bindtap="toggleAgree">
       <view class="checkbox {{agreed ? 'checked' : ''}}">{{agreed ? '✓' : ''}}</view>
-      <text class="agree-text">我同意房东使用以上信息与我联系</text>
+      <text class="agree-text">我已阅读并同意上述信息处理说明</text>
     </view>
 
     <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
@@ -72,7 +76,7 @@
   <view wx:else class="success-view">
     <view class="success-icon">✓</view>
     <text class="success-title">提交成功</text>
-    <text class="success-desc">房东会尽快与你联系，请留意来电</text>
+    <text class="success-desc">发布者会尽快与你联系，请留意来电</text>
     <button class="secondary-button" bindtap="fillAgain">再填一份</button>
   </view>
 </view>

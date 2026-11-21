@@ -1,27 +1,42 @@
-// 客户线索数据访问层
+// 客户线索数据访问层（v2）
 // 客户匿名提交留资（无需登录）；发布者登录后查看归属自己的线索。
-// 归属机制：发布者的 uid 作为 owner_code，编码进留资入口参数，客户提交时带回。
+// 归属机制：发布者 uid 作为 owner_code，编码进留资入口参数，客户提交时带回。
+// v2 新增：赛道/城市/房源/归因码、状态机、跟进时间线、脱敏、软删除。
 
 const { cloud } = require('./cloud.js');
 
-// 小程序页面路径：客户留资页。code 为发布者 uid（encodeURIComponent 后）
 const LEAD_PAGE = 'pages/lead/lead';
 
-function buildLeadPath(ownerCode, source) {
+function buildLeadPath(ownerCode, source, extra) {
+  var e = extra || {};
   var params = [];
   if (ownerCode) params.push('code=' + encodeURIComponent(ownerCode));
   if (source) params.push('src=' + encodeURIComponent(source));
+  if (e.trackCode) params.push('tk=' + encodeURIComponent(e.trackCode));
+  if (e.listingId) params.push('lid=' + encodeURIComponent(String(e.listingId)));
+  if (e.vertical) params.push('v=' + encodeURIComponent(e.vertical));
+  if (e.city) params.push('city=' + encodeURIComponent(e.city));
   return '/' + LEAD_PAGE + (params.length ? '?' + params.join('&') : '');
 }
 
-// 发布者登录后，获取当前用户的 uid（作为 owner_code）
 async function getMyCode() {
   var r = await cloud.auth.getSession();
   if (!r || !r.data) return null;
   return r.data.user && r.data.user.id ? r.data.user.id : null;
 }
 
-// 匿名提交线索（客户侧，无需登录）
+function unwrap(result) {
+  if (result.error) throw new Error(result.error.message || '数据请求失败');
+  return result.data;
+}
+
+function maskPhone(p) {
+  var s = String(p || '');
+  if (/^1[3-9]\d{9}$/.test(s)) return s.slice(0, 3) + '****' + s.slice(7);
+  if (s.indexOf('@') > 0) return s.replace(/^(.{1,2}).*(@.*)$/, '$1***$2');
+  return s.length > 6 ? s.slice(0, 3) + '***' : s;
+}
+
 async function submitLead(payload) {
   var ownerCode = (payload.ownerCode || '').trim();
   var name = (payload.name || '').trim();
@@ -45,6 +60,13 @@ async function submitLead(payload) {
     move_in: payload.moveIn || null,
     note: payload.note || null,
     source: payload.source || null,
+    vertical: payload.vertical || 'rental',
+    city: payload.city || null,
+    listing_id: payload.listingId || null,
+    track_code: payload.trackCode || null,
+    status: 'new',
+    demand_detail: payload.demandDetail || null,
+    consent_version: payload.consentVersion || 'v2-2026-11-21',
   };
 
   var result = await cloud.database.from('leads').insert(row).select();
@@ -56,24 +78,99 @@ async function submitLead(payload) {
   return result.data && result.data[0];
 }
 
-// 发布者查询自己的线索（登录后，RLS 只返回 owner_code = 自己 uid 的行）
-async function listMyLeads(limit) {
+async function listMyLeads(limit, status) {
   var uid = await getMyCode();
   if (!uid) throw new Error('请先登录后再查看线索');
-  var result = await cloud.database
-    .from('leads')
-    .select('*')
-    .eq('owner_code', uid)
-    .order('created_at', { ascending: false })
-    .limit(limit || 100);
-  if (result.error) throw new Error(result.error.message || '加载线索失败');
-  return result.data || [];
+  var q = cloud.database.from('leads').select('*').eq('owner_code', uid).is('deleted_at', null);
+  if (status && status !== 'all') q = q.eq('status', status);
+  var rows = unwrap(await q.order('created_at', { ascending: false }).limit(limit || 200));
+  return (rows || []).map(function (r) { r.maskedPhone = maskPhone(r.phone); return r; });
+}
+
+// 管理后台视角：RLS 已按角色和城市收窄，这里只补状态过滤
+async function listVisibleLeads(limit, status) {
+  var q = cloud.database.from('leads').select('*').is('deleted_at', null);
+  if (status && status !== 'all') q = q.eq('status', status);
+  var rows = unwrap(await q.order('created_at', { ascending: false }).limit(limit || 200));
+  return rows || [];
+}
+
+async function getLead(id) {
+  var rows = unwrap(await cloud.database.from('leads').select('*').eq('id', id).limit(1));
+  return rows && rows[0];
+}
+
+async function updateLeadStatus(id, status, note) {
+  var patch = { status: status };
+  if (status === 'contacted') patch.first_contact_at = new Date().toISOString();
+  if (note) patch.follow_up_note = note;
+  var rows = unwrap(await cloud.database.from('leads').update(patch).eq('id', id).select());
+  if (!rows || !rows.length) throw new Error('线索不存在或不是你的');
+  await addEvent(id, rows[0].track_code, 'status:' + status, note || '状态更新为 ' + status);
+  return rows[0];
+}
+
+async function saveNote(id, note) {
+  var rows = unwrap(await cloud.database.from('leads').update({ follow_up_note: note }).eq('id', id).select());
+  if (!rows || !rows.length) throw new Error('线索不存在或不是你的');
+  await addEvent(id, rows[0].track_code, 'note', note);
+  return rows[0];
+}
+
+async function addEvent(leadId, trackCode, action, note) {
+  var city = '';
+  try {
+    var rows = unwrap(await cloud.database.from('leads').select('city').eq('id', leadId).limit(1));
+    city = (rows && rows[0] && rows[0].city) || '';
+  } catch (e) {}
+  await cloud.database.from('lead_events').insert({
+    lead_id: leadId,
+    track_code: trackCode || null,
+    action: action,
+    note: note || '',
+    city: city,
+  }).select();
+}
+
+async function listEvents(leadId) {
+  var rows = unwrap(await cloud.database.from('lead_events').select('*').eq('lead_id', leadId).order('created_at', { ascending: false }).limit(100));
+  return rows || [];
+}
+
+async function softDeleteLead(id) {
+  var rows = unwrap(await cloud.database.from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', id).select());
+  return rows && rows.length > 0;
+}
+
+function summarizeStats(items) {
+  var byStatus = {};
+  var byTrack = {};
+  items.forEach(function (l) {
+    byStatus[l.status || 'new'] = (byStatus[l.status || 'new'] || 0) + 1;
+    if (l.track_code) byTrack[l.track_code] = (byTrack[l.track_code] || 0) + 1;
+  });
+  return {
+    total: items.length,
+    byStatus: byStatus,
+    byTrack: byTrack,
+    attributed: items.filter(function (l) { return !!l.track_code; }).length,
+    conversion: items.length ? Math.round(items.filter(function (l) { return l.status === 'toured' || l.status === 'deal'; }).length / items.length * 100) : 0,
+  };
 }
 
 module.exports = {
-  LEAD_PAGE,
-  buildLeadPath,
-  getMyCode,
-  submitLead,
-  listMyLeads,
+  LEAD_PAGE: LEAD_PAGE,
+  buildLeadPath: buildLeadPath,
+  getMyCode: getMyCode,
+  submitLead: submitLead,
+  listMyLeads: listMyLeads,
+  listVisibleLeads: listVisibleLeads,
+  getLead: getLead,
+  updateLeadStatus: updateLeadStatus,
+  saveNote: saveNote,
+  addEvent: addEvent,
+  listEvents: listEvents,
+  softDeleteLead: softDeleteLead,
+  maskPhone: maskPhone,
+  summarizeStats: summarizeStats,
 };

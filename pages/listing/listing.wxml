@@ -1,0 +1,71 @@
+<view class="page detail-page">
+  <view wx:if="{{loading}}" class="notice soft"><text class="notice-text">正在加载房源…</text></view>
+  <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
+
+  <block wx:if="{{item}}">
+    <swiper wx:if="{{images.length}}" class="media-swiper" indicator-dots circular>
+      <swiper-item wx:for="{{images}}" wx:key="*this"><image src="{{item}}" class="media-image" mode="aspectFill" /></swiper-item>
+    </swiper>
+
+    <view class="card">
+      <view class="row">
+        <text class="detail-title">{{item.title}}</text>
+        <text class="badge {{item.compliance_passed ? 'green' : 'amber'}}">{{item.compliance_passed ? '合规已核验' : '待核验'}}</text>
+      </view>
+      <text class="detail-price">{{item.price || '面议'}}{{item.price_unit}}</text>
+      <text class="detail-line">小区：{{item.community_name || '—'}} · {{item.district || '—'}} · {{item.city}}</text>
+      <text class="detail-line">户型：{{item.rooms || '待填'}} · 面积：{{item.area || '—'}}㎡（{{item.area_type || '建筑面积'}}）</text>
+      <text class="detail-line">楼层：{{item.floor || '待填'}} · 朝向：{{item.orientation || '待填'}} · 装修：{{item.decoration || '待填'}}</text>
+      <text wx:if="{{item.term_months}}" class="detail-line">租期：{{item.term_months}} 个月 · 入住：{{item.move_in || '可协商'}}</text>
+      <text wx:if="{{item.facilities}}" class="detail-line">周边配套：{{item.facilities}}</text>
+      <text wx:if="{{item.school_zone}}" class="detail-line">教育配套：{{item.school_zone}}（不作入学承诺）</text>
+      <text wx:if="{{item.price_valid_until}}" class="detail-line">价格有效期：{{item.price_valid_until}}</text>
+      <text wx:if="{{item.verify_code}}" class="detail-line">房源核验码：{{item.verify_code}}</text>
+      <text wx:if="{{item.agency_name}}" class="detail-line">发布机构：{{item.agency_name}} · 从业人员：{{item.agent_name || '—'}}</text>
+    </view>
+
+    <view wx:if="{{item.description}}" class="card">
+      <text class="section-title">房源说明</text>
+      <text class="result-text">{{item.description}}</text>
+    </view>
+
+    <view wx:if="{{voiceUrl}}" class="card">
+      <text class="section-title">语音介绍</text>
+      <button class="mini-button inline-btn" bindtap="playVoice">播放语音</button>
+    </view>
+
+    <view wx:if="{{videos.length}}" class="card">
+      <text class="section-title">视频</text>
+      <video wx:for="{{videos}}" wx:key="*this" src="{{item}}" class="detail-video" controls></video>
+    </view>
+
+    <view class="notice ok">
+      <text class="notice-text">合规说明（随房源一并展示）\n{{disclosure}}</text>
+    </view>
+
+    <view class="card">
+      <text class="section-title">联系房源发布者</text>
+      <text class="hint">全部在小程序站内完成，不引导到站外、不展示联系方式给未主动发起咨询的人</text>
+      <view class="contact-grid">
+        <button class="contact-btn" data-intent="consult" bindtap="openForm">站内咨询</button>
+        <button class="contact-btn" data-intent="tour" bindtap="openForm">预约看房</button>
+        <button wx:if="{{canCall}}" class="contact-btn green" bindtap="callPublisher">拨打电话</button>
+      </view>
+    </view>
+
+    <view wx:if="{{showForm}}" class="card form-card">
+      <text class="section-title">{{intent === 'tour' ? '预约看房' : '咨询这套房'}}</text>
+      <input class="input" placeholder="怎么称呼你" value="{{name}}" data-field="name" bindinput="onInput" />
+      <input class="input" placeholder="手机号或邮箱（发布者用来回复你）" value="{{phone}}" data-field="phone" bindinput="onInput" />
+      <input wx:if="{{intent === 'tour'}}" class="input" placeholder="希望看房时间，如 周六下午" value="{{bookTime}}" data-field="bookTime" bindinput="onInput" />
+      <textarea class="textarea short" placeholder="还想了解什么？例如产权、押付方式、通勤" value="{{message}}" data-field="message" bindinput="onInput" />
+      <view class="notice soft"><text class="notice-text">提交即表示同意发布者就本次咨询与你联系；你可在发布者的线索库中要求删除信息。</text></view>
+      <button class="primary-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submitContact">提交咨询</button>
+      <view wx:if="{{success}}" class="notice ok"><text class="notice-text">已送达发布者。你的需求与联系方式已记入其线索库，会带上来源文案归因码。</text></view>
+      <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
+      <button class="mini-button inline-btn" bindtap="closeForm">收起</button>
+    </view>
+
+    <button class="mini-button inline-btn" bindtap="goBack">返回房源列表</button>
+  </block>
+</view>

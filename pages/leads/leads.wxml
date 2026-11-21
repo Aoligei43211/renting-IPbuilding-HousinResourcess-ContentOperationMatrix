@@ -1,66 +1,133 @@
 <view class="page">
   <view class="hero">
-    <text class="eyebrow">RENTAL · LEADS</text>
-    <text class="title">客户线索</text>
-    <text class="subtitle">客户通过你的留资入口提交的需求，都会出现在这里</text>
+    <text class="eyebrow">LOCAL · LEADS & ATTRIBUTION</text>
+    <text class="title">线索库与文案归因</text>
+    <text class="subtitle">看得到每个客户从哪条文案来，也看得到下一步该说什么</text>
   </view>
 
-  <!-- 未登录 -->
   <view wx:if="{{!loggedIn}}" class="login-panel">
     <text class="login-title">登录查看线索</text>
-    <text class="login-desc">登录后可查看客户提交的咨询，并获取你的专属留资入口</text>
+    <text class="login-desc">登录后可查看客户档案、跟进状态、跟进话术与文案归因</text>
     <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="doLogin">微信一键登录</button>
   </view>
 
   <block wx:else>
-    <!-- 入口工具区 -->
-    <view class="card entry-card">
-      <view class="entry-head">
-        <text class="section-title">我的留资入口</text>
-        <text class="entry-link" bindtap="showMyEntry">获取入口 ›</text>
-      </view>
-      <text class="hint">把入口放到视频号/公众号/微信群，客户点开即可填写咨询</text>
+    <view class="tabbar">
+      <view class="tab-item {{tab === 'leads' ? 'active' : ''}}" data-tab="leads" bindtap="switchTab"><text>线索档案</text></view>
+      <view class="tab-item {{tab === 'attribution' ? 'active' : ''}}" data-tab="attribution" bindtap="switchTab"><text>文案归因</text></view>
     </view>
 
-    <!-- 结果标题 -->
-    <view class="result-head">
-      <text class="result-title">客户咨询（{{total}}）</text>
-      <text class="result-refresh" bindtap="loadLeads">刷新</text>
-    </view>
-
-    <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
-
-    <view wx:if="{{!loading && total === 0}}" class="empty">
-      <text class="empty-title">还没有客户线索</text>
-      <text class="empty-desc">先获取你的留资入口，发布到平台后客户提交的数据会显示在这里</text>
-    </view>
-
-    <view wx:for="{{leadItems}}" wx:key="id" class="card lead-card">
-      <view class="lead-top">
-        <text class="lead-name">{{item.name}}</text>
-        <text class="lead-time">{{item.timeText}}</text>
+    <block wx:if="{{tab === 'leads'}}">
+      <view wx:if="{{stats}}" class="card stat-card">
+        <view class="stat-row">
+          <view class="stat-item"><text class="stat-num">{{stats.total}}</text><text class="stat-label">总线索</text></view>
+          <view class="stat-item"><text class="stat-num">{{stats.attributed}}</text><text class="stat-label">可归因</text></view>
+          <view class="stat-item"><text class="stat-num">{{stats.conversion}}%</text><text class="stat-label">带看/成交率</text></view>
+        </view>
       </view>
 
-      <view class="lead-line"><text class="lead-label">联系方式</text><text class="lead-phone">{{item.phone}}</text></view>
-      <view wx:if="{{item.demandType}}" class="lead-line"><text class="lead-label">需求</text><text class="lead-value">{{item.demandType}}</text></view>
-      <view wx:if="{{item.budget}}" class="lead-line"><text class="lead-label">预算</text><text class="lead-value">{{item.budget}}</text></view>
-      <view wx:if="{{item.area}}" class="lead-line"><text class="lead-label">区域</text><text class="lead-value">{{item.area}}</text></view>
-      <view wx:if="{{item.moveIn}}" class="lead-line"><text class="lead-label">入住</text><text class="lead-value">{{item.moveIn}}</text></view>
-      <view wx:if="{{item.source}}" class="lead-line"><text class="lead-label">来源</text><text class="lead-value">{{item.source}}</text></view>
-      <view wx:if="{{item.note}}" class="lead-note">{{item.note}}</view>
-
-      <view class="lead-actions">
-        <button class="action-button call" data-phone="{{item.phone}}" bindtap="callPhone">拨打电话</button>
-        <button class="action-button" data-phone="{{item.phone}}" bindtap="copyPhone">复制号码</button>
+      <view class="card entry-card">
+        <view class="entry-head">
+          <text class="section-title">我的留资入口</text>
+          <text class="entry-link" bindtap="showMyEntry">获取入口 ›</text>
+        </view>
+        <text class="hint">挂到视频号 / 公众号 / 微信群；客户提交后自动归属到你名下</text>
       </view>
-    </view>
+
+      <view class="result-head">
+        <text class="result-title">客户咨询（{{total}}）</text>
+        <view class="head-actions">
+          <picker mode="selector" range="{{statusOptions}}" range-key="name" value="{{statusIndex}}" bindchange="onStatus">
+            <text class="result-refresh">{{statusOptions[statusIndex].name}} ▾</text>
+          </picker>
+          <text class="result-refresh" bindtap="loadLeads">刷新</text>
+        </view>
+      </view>
+
+      <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
+      <view wx:if="{{!loading && total === 0}}" class="empty">
+        <text class="empty-title">还没有客户线索</text>
+        <text class="empty-desc">先获取留资入口，发布后客户提交的数据会显示在这里</text>
+      </view>
+
+      <view wx:for="{{leadItems}}" wx:key="id" class="card lead-card">
+        <view class="lead-top">
+          <text class="lead-name">{{item.name}}</text>
+          <view class="lead-top-right">
+            <text class="badge {{item.status === 'deal' ? 'green' : (item.status === 'lost' ? 'gray' : 'amber')}}">{{item.statusName}}</text>
+            <text class="lead-time">{{item.timeText}}</text>
+          </view>
+        </view>
+        <view class="lead-line"><text class="lead-label">联系方式</text><text class="lead-phone">{{item.maskedPhone}}</text></view>
+        <view wx:if="{{item.demand_type}}" class="lead-line"><text class="lead-label">需求</text><text class="lead-value">{{item.demand_type}}</text></view>
+        <view wx:if="{{item.budget}}" class="lead-line"><text class="lead-label">预算</text><text class="lead-value">{{item.budget}}</text></view>
+        <view wx:if="{{item.area}}" class="lead-line"><text class="lead-label">区域</text><text class="lead-value">{{item.area}}</text></view>
+        <view wx:if="{{item.source}}" class="lead-line"><text class="lead-label">来源</text><text class="lead-value">{{item.source}}</text></view>
+        <view wx:if="{{item.track_code}}" class="lead-line"><text class="lead-label">来源文案</text><text class="lead-value">{{item.track_code}}</text></view>
+        <view wx:if="{{item.note}}" class="lead-note">{{item.note}}</view>
+
+        <view class="lead-actions">
+          <button class="action-button call" data-phone="{{item.phone}}" bindtap="callPhone">拨打电话</button>
+          <button class="action-button" data-phone="{{item.phone}}" bindtap="copyPhone">复制号码</button>
+          <button class="action-button" data-id="{{item.id}}" bindtap="expandLead">{{expandedId === item.id ? '收起档案' : '展开档案'}}</button>
+        </view>
+
+        <block wx:if="{{expandedId === item.id && detail}}">
+          <view class="detail-box">
+            <text class="detail-title">详细档案</text>
+            <text class="detail-line">需求：{{detail.demand_detail || detail.demand_type || '—'}}</text>
+            <text class="detail-line">赛道：{{detail.vertical === 'property' ? '买房' : '租房'}} · 城市：{{detail.city || '—'}} · 房源编号：{{detail.listing_id || '—'}}</text>
+            <text class="detail-line">来源：{{detail.source || '—'}} · 归因码：{{detail.track_code || '无'}}</text>
+            <text class="detail-line">{{hint}}</text>
+            <textarea class="textarea short" placeholder="跟进备注…" value="{{noteText}}" bindinput="onNote" />
+            <view class="detail-actions">
+              <button class="mini-button inline-btn" data-id="{{detail.id}}" bindtap="saveNote">保存备注</button>
+              <button class="mini-button inline-btn" data-id="{{detail.id}}" bindtap="advanceStatus">推进状态</button>
+              <button class="mini-button inline-btn danger" data-id="{{detail.id}}" bindtap="setLost">标流失</button>
+              <button class="mini-button inline-btn danger" data-id="{{detail.id}}" bindtap="deleteLead">删除</button>
+            </view>
+          </view>
+          <view class="scripts-box">
+            <text class="detail-title">跟进话术（已过合规扫描）</text>
+            <view wx:for="{{scripts}}" wx:key="stage" class="script-item">
+              <text class="script-title">{{item.title}}</text>
+              <text class="script-text">{{item.text}}</text>
+              <button class="mini-button inline-btn" data-text="{{item.text}}" bindtap="copyScript">复制话术</button>
+            </view>
+          </view>
+          <view wx:if="{{events.length}}" class="timeline-box">
+            <text class="detail-title">跟进时间线</text>
+            <view wx:for="{{events}}" wx:key="id" class="timeline-item"><text>{{item.timeText}} · {{item.action}} · {{item.note}}</text></view>
+          </view>
+        </block>
+      </view>
+    </block>
+
+    <block wx:if="{{tab === 'attribution'}}">
+      <view wx:if="{{summary}}" class="card">
+        <text class="section-title">留资转化总览</text>
+        <text class="hint">生成记录 {{summary.totalRecords}} 条 · 已归因线索 {{summary.attributedLeads}} 条 · 有效文案 {{summary.effectiveRecords}} 条</text>
+        <view wx:for="{{advice}}" wx:key="*this" class="advice-item"><text>· {{item}}</text></view>
+      </view>
+      <view wx:for="{{summary ? summary.records : []}}" wx:key="trackCode" class="card record-card">
+        <view class="row">
+          <text class="record-title">{{item.topic || item.trackCode}}</text>
+          <text class="badge {{item.compliancePassed ? 'green' : 'amber'}}">{{item.compliancePassed ? '合规' : '待改'}}</text>
+        </view>
+        <text class="detail-line">{{item.platform}} · {{item.direction}} · {{item.hook}} · {{item.vertical === 'property' ? '买房' : '租房'}}</text>
+        <view class="record-stats">
+          <text>留资 {{item.leads}}</text><text>带看 {{item.tours}}</text><text>成交 {{item.deals}}</text><text>评分 {{item.score}}</text>
+        </view>
+        <text class="record-copy">{{item.copyText}}</text>
+        <button class="mini-button inline-btn" data-tk="{{item.trackCode}}" bindtap="copyTrackEntry">复制带归因码的留资入口</button>
+      </view>
+    </block>
   </block>
 
-  <!-- 入口弹层 -->
   <view wx:if="{{showEntry}}" class="mask" bindtap="hideEntry">
     <view class="sheet" catchtap="">
       <text class="sheet-title">你的专属留资入口</text>
-      <text class="sheet-desc">复制下面的路径，在小程序内通过「分享」发给客户，或配置为视频号/公众号的小程序入口。客户打开后填写的咨询会归属到你名下。</text>
+      <text class="sheet-desc">复制路径，在小程序内通过「分享」发给客户，或配置为视频号 / 公众号的小程序入口。客户提交后自动归属到你名下。</text>
       <view class="path-box"><text class="path-text">{{entryPath}}</text></view>
       <button class="primary-button" bindtap="copyEntry">复制入口路径</button>
       <button class="secondary-button" bindtap="hideEntry">关闭</button>

@@ -1,11 +1,18 @@
 {
   "pages": [
     "pages/index/index",
+    "pages/map/map",
+    "pages/listing/listing",
+    "pages/publish/publish",
+    "pages/manage/manage",
+    "pages/admin/admin",
+    "pages/team/team",
+    "pages/studio/studio",
     "pages/lead/lead",
     "pages/leads/leads"
   ],
   "window": {
-    "navigationBarTitleText": "租房爆款文案",
+    "navigationBarTitleText": "本地找房",
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#f5f7fa",
@@ -13,5 +20,17 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "requiredPrivateInfos": ["getLocation", "chooseLocation"],
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于在地图上展示你附近的房源，位置只在本地用于地图视野，不会上传或保存"
+    }
+  },
+  "plugins": {
+    "WechatSI": {
+      "version": "0.3.5",
+      "provider": "wx069ba97219f66d99"
+    }
+  }
 }

@@ -1,440 +1,258 @@
-const distill = require('../../utils/distill.js');
-const video = require('../../utils/video.js');
+const reqEngine = require('../../utils/requirement.js');
+const speech = require('../../utils/speech.js');
+const cities = require('../../data/cities.js');
+const SCHEMA = require('../../data/listing-schema.js');
+const roles = require('../../utils/roles.js');
 
-// 赛道展示文案：切换时统一更新 hero/占位符/按钮文案
-const VERTICAL_UI = {
-  rental: {
-    eyebrow: 'RENTAL · IP GROWTH SYSTEM',
-    title: '租房IP增长作战台',
-    subtitle: '四维框架批量出片 · 爆款蒸馏翻拍 · 客户留资获客',
-    field: '租房',
-    placeholderTopic: '例如：毕业季第一次租房怎么避坑',
-    placeholderDistill: '例如：押一付一、地铁房，留空则自动匹配',
-    placeholderSubtopic: '具体切入点（可选，如：租房贷套路）',
-    distillButton: '蒸馏骨架并翻拍租房文案',
-    videoNotice: '上传爆款视频，AI 自动看画面中的字幕和场景，提炼爆款骨架后翻拍成租房文案。首次使用视频解析需微信一键登录；只读取烧录字幕，读不到纯音频口播。',
-    footer: '租房爆款文案工作台 · 云端 AI 生成',
-  },
-  property: {
-    eyebrow: 'PROPERTY · IP GROWTH SYSTEM',
-    title: '房产买卖IP增长作战台',
-    subtitle: '买房卖房爆款文案 · 四维框架批量出片 · 客户留资获客',
-    field: '房产买卖',
-    placeholderTopic: '例如：首次买房怎么避开烂尾楼',
-    placeholderDistill: '例如：定金陷阱、学区房，留空则自动匹配',
-    placeholderSubtopic: '具体切入点（可选，如：二手房砍价）',
-    distillButton: '蒸馏骨架并翻拍房产文案',
-    videoNotice: '上传爆款视频，AI 自动看画面中的字幕和场景，提炼爆款骨架后翻拍成房产买卖文案。首次使用视频解析需微信一键登录；只读取烧录字幕，读不到纯音频口播。',
-    footer: '房产买卖IP增长作战台 · 云端 AI 生成',
-  },
+const app = getApp();
+
+const EXAMPLES = {
+  rental: ['国贸附近 3000 以内租一年，下个月入住', '2号线沿线两室，预算 4500，长租', '毕业季短租3个月，靠近地铁，随时入住'],
+  property: ['想看房东直售，总价 300 万以内，靠近公园', '中介房源，首付 80 万，关注周边学校和医院', '预算 500 万，南北通透，地铁沿线'],
 };
 
 Page({
   data: {
+    cities: [],
+    cityNames: [],
+    cityIndex: 0,
     vertical: 'rental',
-    ui: VERTICAL_UI.rental,
-    tab: 'topic',
+    reqFields: [],
+    examples: EXAMPLES.rental,
+    messages: [],
+    inputText: '',
+    asrOn: false,
+    asrText: '',
     loading: false,
-    loadingText: '',
     error: '',
-    notice: '',
-
-    platforms: [],
-    skeletons: [],
-    hotTopics: [],
-    selectedHot: [],
-    customHot: '',
-
-    topic: '',
-    topicStyle: '',
-    sourceText: '',
-    distillTopic: '',
-
-    // 视频蒸馏：三种模式 file / link / manual
-    videoMode: 'file',
-    videoPath: '',
-    videoThumb: '',
-    videoName: '',
-    videoLink: '',
-    subtitle: '',          // 手动兜底的字幕
-    sceneDesc: '',         // 手动兜底的画面描述
-    loggedIn: false,
-
-    results: [],
-    skeletonSummary: '',
-    hasResult: false,
-
-    // IP矩阵（增长作战系统）
-    ipDirections: [],
-    ipHooks: [],
-    ipModels: [],
-    ipTopics: [],
-    ipDirectionKey: 'story',
-    ipDirectionDesc: '',
-    ipModelKey: 'story',
-    ipHookKey: 'cost',
-    ipTopicKey: 'share-avoid',
-    ipSubtopic: '',
-    ipCount: 5,
-    ipExtra: '',
-    growthPlan: null,
-    showPlan: false,
+    requirement: null,
+    summary: '',
+    ready: false,
+    autoFollow: true,
+    askVisible: false,
+    pendingKey: '',
+    pendingLabel: '',
+    followOptions: [],
+    canManage: false,
+    isAdminUser: false,
+    roleText: '',
   },
 
   onLoad() {
-    this.loadVerticalData('rental');
-    this.checkLogin();
-  },
-
-  // 按赛道加载选题库/热点/平台，并重置选择态
-  loadVerticalData(vertical) {
-    const platforms = distill.getPlatformList(vertical).map((p) => ({ ...p, checked: true }));
-    const skeletons = distill.getSkeletonTypes(vertical);
-    const fw = distill.getIPFramework(vertical);
+    var list = cities.listCities();
     this.setData({
-      vertical: vertical,
-      ui: VERTICAL_UI[vertical],
-      platforms,
-      skeletons,
-      topicStyle: skeletons[0] || '',
-      hotTopics: distill.getHotTopics([], vertical),
-      selectedHot: [],
-      ipDirections: fw.directions,
-      ipDirectionDesc: fw.directions[0].purpose + ' · ' + fw.directions[0].desc,
-      ipHooks: fw.hooks,
-      ipModels: fw.models,
-      ipTopics: fw.topics,
-      ipDirectionKey: 'story',
-      ipModelKey: 'story',
-      ipHookKey: 'cost',
-      ipTopicKey: fw.topics[0] ? fw.topics[0].key : '',
-      ipSubtopic: '',
-      growthPlan: null,
-      showPlan: false,
-      error: '',
-      notice: '',
-      hasResult: false,
-      results: [],
-      skeletonSummary: '',
+      cities: list,
+      cityNames: list.map(function (c) { return c.name; }),
+      reqFields: this.fieldsFor('rental'),
     });
+    this.say('ai', '你好，我是本地找房助手。用一句话说清需求就行，例如「国贸附近 3000 以内租一年，下个月入住」。');
+    this.say('ai', '我会自动追问缺的信息：租房问预算、位置、租期；买房问来源、价格、位置。你也可以直接跳过某一项。');
+    this.loadRole();
   },
 
-  // 顶部赛道切换
-  switchVertical(event) {
-    const v = event.currentTarget.dataset.vertical;
-    if (!v || v === this.data.vertical) return;
-    this.loadVerticalData(v);
-    wx.showToast({ title: '已切换到' + (v === 'property' ? '房产买卖' : '租房') + '赛道', icon: 'success' });
+  onShow() {
+    if (!this.data.roleText) this.loadRole();
   },
 
-  async checkLogin() {
-    // 只读当前会话，不主动弹登录
+  async loadRole() {
     try {
-      const { cloud } = require('../../utils/cloud.js');
-      const s = await cloud.auth.getSession();
-      this.setData({ loggedIn: !!(s && s.data) });
+      var p = await roles.getProfile();
+      this.setData({
+        canManage: roles.canManageListings(p),
+        isAdminUser: roles.isAdmin(p),
+        roleText: roles.roleName(p),
+      });
     } catch (e) {
-      this.setData({ loggedIn: false });
+      // 权限信息加载失败不影响找房主链路
     }
   },
 
-  switchTab(event) {
+  fieldsFor(v) {
+    return SCHEMA.getRequirementFields(v).map(function (f) {
+      return { key: f.key, label: f.label, hint: f.hint, value: '' };
+    });
+  },
+
+  say(role, text) {
+    var msgs = this.data.messages.slice();
+    msgs.push({ id: Date.now() + Math.random(), role: role, text: text });
+    this.setData({ messages: msgs });
+  },
+
+  switchVertical(e) {
+    var v = e.currentTarget.dataset.v;
+    if (v === this.data.vertical) return;
     this.setData({
-      tab: event.currentTarget.dataset.tab,
+      vertical: v,
+      reqFields: this.fieldsFor(v),
+      examples: EXAMPLES[v],
+      requirement: null,
+      summary: '',
+      ready: false,
       error: '',
-      hasResult: false,
-      results: [],
-      skeletonSummary: '',
-      notice: '',
+      askVisible: false,
+      pendingKey: '',
+      pendingLabel: '',
+      followOptions: [],
     });
+    this.say('ai', v === 'property'
+      ? '切到买房了。请说清：中介房源还是房东直售、总价或首付、位置、周边配套、是否关注教育配套。'
+      : '切到租房了。请说清：预算、位置、租期、什么时候入住。');
   },
 
-  goLeads() {
-    wx.navigateTo({ url: '/pages/leads/leads' });
+  onCityChange(e) {
+    this.setData({ cityIndex: Number(e.detail.value) });
   },
 
-  switchVideoMode(event) {
-    this.setData({
-      videoMode: event.currentTarget.dataset.mode,
-      error: '',
-      hasResult: false,
-      results: [],
-      skeletonSummary: '',
-      notice: '',
+  onInput(e) {
+    this.setData({ inputText: e.detail.value });
+  },
+
+  onFieldInput(e) {
+    var key = e.currentTarget.dataset.key;
+    var fields = this.data.reqFields.map(function (f) {
+      return f.key === key ? { key: f.key, label: f.label, hint: f.hint, value: e.detail.value } : f;
     });
+    this.setData({ reqFields: fields });
   },
 
-  togglePlatform(event) {
-    const key = event.currentTarget.dataset.key;
-    const platforms = this.data.platforms.map((p) =>
-      p.key === key ? { ...p, checked: !p.checked } : p
-    );
-    this.setData({ platforms });
+  useExample(e) {
+    this.setData({ inputText: e.currentTarget.dataset.text });
   },
 
-  onTopicStyle(event) {
-    this.setData({ topicStyle: event.currentTarget.dataset.skeleton });
+  toggleVoice() {
+    if (this.data.asrOn) this.stopVoice();
+    else this.startVoice();
   },
 
-  onInput(event) {
-    const field = event.currentTarget.dataset.field;
-    this.setData({ [field]: event.detail.value });
-  },
-
-  toggleHot(event) {
-    const name = event.currentTarget.dataset.name;
-    let selected = this.data.selectedHot.slice();
-    if (selected.indexOf(name) >= 0) {
-      selected = selected.filter((x) => x !== name);
-    } else {
-      selected.push(name);
-    }
-    this.setData({ selectedHot: selected });
-  },
-
-  addCustomHot() {
-    const custom = (this.data.customHot || '').trim();
-    if (!custom) return;
-    const hotTopics = distill.getHotTopics([custom], this.data.vertical);
-    this.setData({
-      hotTopics,
-      customHot: '',
-      selectedHot: this.data.selectedHot.concat([custom]),
-    });
-  },
-
-  selectedPlatformKeys() {
-    const keys = this.data.platforms.filter((p) => p.checked).map((p) => p.key);
-    return keys.length ? keys : ['xhs', 'douyin', 'sph', 'kuaishou'];
-  },
-
-  beginLoading(text) {
-    this.setData({ loading: true, loadingText: text || 'AI 正在生成…', error: '', hasResult: false });
-  },
-
-  showError(err) {
-    const msg = err && err.message ? err.message : String(err || '生成失败，请重试');
-    this.setData({ error: msg, loading: false, notice: '' });
-  },
-
-  // 选择本地视频
-  async chooseVideo() {
-    try {
-      const v = await video.chooseVideo();
-      this.setData({
-        videoPath: v.path,
-        videoThumb: v.thumb,
-        videoName: (v.path || '').split('/').pop() || '已选择视频',
-        error: '',
-      });
-      wx.showToast({ title: '视频已选择', icon: 'success' });
-    } catch (e) {
-      if (e && e.cancelled) return;
-      this.showError(e);
-    }
-  },
-
-  // 微信一键登录（用户主动点击）
-  async doLogin() {
-    this.beginLoading('正在微信登录…');
-    try {
-      await video.ensureLogin();
-      this.setData({ loggedIn: true, loading: false, notice: '登录成功，可以使用视频自动解析了' });
-    } catch (err) {
-      this.showError(err);
-    }
-  },
-
-  // ===== IP矩阵：四维框架选择 =====
-  selectIP(event) {
-    const field = event.currentTarget.dataset.field;
-    const key = event.currentTarget.dataset.key;
-    this.setData({ [field]: key });
-  },
-
-  // 切到某方向时，自动推荐匹配的创作模型
-  selectIPDirection(event) {
-    const key = event.currentTarget.dataset.key;
-    const modelMap = { story: 'story', process: 'process', product: 'product', knowledge: 'knowledge', fun: 'story', warmth: 'story' };
-    const dir = this.data.ipDirections.find((d) => d.key === key);
-    this.setData({
-      ipDirectionKey: key,
-      ipModelKey: modelMap[key] || 'story',
-      ipDirectionDesc: dir ? dir.purpose + ' · ' + dir.desc : '',
-    });
-  },
-
-  applyCombo(event) {
-    const d = event.currentTarget.dataset;
-    this.setData({
-      ipDirectionKey: d.field,
-      ipHookKey: d.hook,
-      ipTopicKey: d.topic,
-      ipSubtopic: '',
-    });
-    wx.showToast({ title: '已带入选题组合', icon: 'success' });
-  },
-
-  toggleGrowthPlan() {
-    if (this.data.growthPlan) {
-      this.setData({ showPlan: !this.data.showPlan });
-      return;
-    }
-    this.setData({ growthPlan: distill.getGrowthPlan(this.data.vertical), showPlan: true });
-  },
-
-  // 框架化批量生成
-  async generateIP() {
-    this.beginLoading('AI 按IP框架批量生成中…');
-    try {
-      const batch = await distill.generateFrameworkBatch({
-        vertical: this.data.vertical,
-        directionKey: this.data.ipDirectionKey,
-        modelKey: this.data.ipModelKey,
-        hookKey: this.data.ipHookKey,
-        topicKey: this.data.ipTopicKey,
-        subtopic: this.data.ipSubtopic,
-        count: this.data.ipCount,
-        extra: this.data.ipExtra,
-      });
-      const results = batch.map((b) => ({
-        platformKey: 'ip-' + b.index,
-        platformName: b.subtopic,
-        text: b.text,
-      }));
-      this.setData({ results, hasResult: true, loading: false, skeletonSummary: '' });
-    } catch (err) {
-      this.showError(err);
-    }
-  },
-
-  async generateTopic() {
-    if (!this.data.topic.trim()) {
-      this.setData({ error: '请先输入选题' });
-      return;
-    }
-    this.beginLoading('AI 结合热点生成四平台文案…');
-    try {
-      const results = await distill.generateFromTopic({
-        vertical: this.data.vertical,
-        topic: this.data.topic,
-        platformKeys: this.selectedPlatformKeys(),
-        hotKeywords: this.data.selectedHot,
-        style: this.data.topicStyle,
-      });
-      this.setData({ results, hasResult: true, loading: false, skeletonSummary: '' });
-    } catch (err) {
-      this.showError(err);
-    }
-  },
-
-  async distillText() {
-    if (!this.data.sourceText.trim()) {
-      this.setData({ error: '请粘贴爆款文案' });
-      return;
-    }
-    this.beginLoading('正在蒸馏爆款骨架并翻拍…');
-    try {
-      const res = await distill.distillFromText({
-        vertical: this.data.vertical,
-        sourceText: this.data.sourceText,
-        topic: this.data.distillTopic,
-        platformKeys: this.selectedPlatformKeys(),
-      });
-      this.setData({
-        results: res.results,
-        skeletonSummary: res.skeleton,
-        hasResult: true,
-        loading: false,
-      });
-    } catch (err) {
-      this.showError(err);
-    }
-  },
-
-  // 视频蒸馏统一入口：自动解析（file/link）或手动兜底（manual）
-  async distillVideo() {
-    const mode = this.data.videoMode;
-
-    if (mode === 'manual') {
-      if (!this.data.sceneDesc.trim() && !this.data.subtitle.trim()) {
-        this.setData({ error: '请描述视频画面或填写字幕文案' });
-        return;
-      }
-      this.beginLoading('AI 正在理解视频并蒸馏翻拍…');
-      try {
-        const res = await distill.distillFromVideo({
-          vertical: this.data.vertical,
-          sceneDesc: this.data.sceneDesc,
-          subtitle: this.data.subtitle,
-          platformKeys: this.selectedPlatformKeys(),
-        });
-        this.setData({ results: res.results, skeletonSummary: res.skeleton, hasResult: true, loading: false });
-      } catch (err) {
-        this.showError(err);
-      }
-      return;
-    }
-
-    // 自动解析模式
-    if (mode === 'file' && !this.data.videoPath) {
-      this.setData({ error: '请先选择一个视频文件' });
-      return;
-    }
-    if (mode === 'link' && !this.data.videoLink.trim()) {
-      this.setData({ error: '请填写视频直链' });
-      return;
-    }
-
-    this.beginLoading('准备解析视频…');
-    let cloudPaths = [];
-    try {
-      const parsed = await video.parseVideo(
-        {
-          mode: mode,
-          videoPath: this.data.videoPath,
-          videoThumb: this.data.videoThumb,
-          videoLink: this.data.videoLink,
-        },
-        (text) => this.setData({ notice: text })
-      );
-      cloudPaths = parsed.cloudPaths || [];
-      const res = await distill.distillFromFrames({
-        vertical: this.data.vertical,
-        imageUrls: parsed.imageUrls,
-        subtitle: this.data.subtitle,
-        topic: this.data.distillTopic,
-        platformKeys: this.selectedPlatformKeys(),
-      });
-      this.setData({
-        results: res.results,
-        skeletonSummary: res.skeleton,
-        hasResult: true,
-        loading: false,
-        notice: '已从视频的 ' + parsed.frameCount + ' 帧画面完成解析与翻拍',
-        loggedIn: true,
-      });
-      // 清理云端临时帧，节省存储
-      video.cleanupFrames(cloudPaths);
-    } catch (err) {
-      this.setData({ loading: false });
-      if (cloudPaths.length) video.cleanupFrames(cloudPaths);
-      this.showError(err);
-    }
-  },
-
-  copyText(event) {
-    const text = event.currentTarget.dataset.text;
-    if (!text) return;
-    wx.setClipboardData({
-      data: text,
-      success() {
-        wx.showToast({ title: '已复制', icon: 'success' });
+  startVoice() {
+    var self = this;
+    var ok = speech.startASR({
+      onStart: function () { self.setData({ asrOn: true, asrText: '' }); },
+      onPartial: function (t) { self.setData({ asrText: t }); },
+      onFinal: function (t) {
+        self.setData({ asrOn: false, asrText: '', inputText: t });
+        self.send();
+      },
+      onFallback: function (msg) {
+        self.setData({ asrOn: false, asrText: '' });
+        wx.showToast({ title: msg, icon: 'none', duration: 2500 });
       },
     });
+    if (!ok) wx.showToast({ title: '请改用文字输入', icon: 'none' });
   },
 
-  clearResult() {
-    this.setData({ results: [], skeletonSummary: '', hasResult: false, error: '', notice: '' });
+  stopVoice() {
+    speech.stopASR();
+    this.setData({ asrOn: false });
   },
+
+  toggleAutoFollow(e) {
+    var on = !!e.detail.value;
+    this.setData({ autoFollow: on });
+    if (on && this.data.askVisible) this.askNext();
+  },
+
+  useFollowOption(e) {
+    var text = e.currentTarget.dataset.text || '';
+    var self = this;
+    this.setData({ inputText: text }, function () { self.send(); });
+  },
+
+  collectFields(merged) {
+    // 手动填的需求卡优先于对话抽取结果
+    this.data.reqFields.forEach(function (f) {
+      if (f.value && String(f.value).trim()) merged.fields[f.key] = String(f.value).trim();
+    });
+    merged.missing = [];
+    SCHEMA.getRequirementFields(merged.vertical).forEach(function (f) {
+      if (f.required && !merged.fields[f.key]) merged.missing.push(f.key);
+    });
+    return merged;
+  },
+
+  // 统一落地一次抽取结果：更新需求卡 → 判断缺项 → 自动追问
+  applyRequirement(merged, silentQuestion) {
+    var fields = this.fieldsFor(merged.vertical).map(function (f) {
+      return { key: f.key, label: f.label, hint: f.hint, value: merged.fields[f.key] || '' };
+    });
+    var summary = reqEngine.summarize(merged);
+    var fu = reqEngine.nextFollowUp(merged);
+    this.setData({
+      reqFields: fields,
+      requirement: merged,
+      summary: summary,
+      ready: !fu,
+      loading: false,
+      error: '',
+      askVisible: !!fu,
+      pendingKey: fu ? fu.key : '',
+      pendingLabel: fu ? fu.label : '',
+      followOptions: fu ? fu.options : [],
+    });
+    if (fu) {
+      if (this.data.autoFollow || silentQuestion) this.say('ai', fu.text);
+      else this.say('ai', '还差「' + fu.label + '」，点快捷回答或「问下一项」继续，也可以选「这项不限」。');
+    } else {
+      this.say('ai', '需求齐了：' + summary + '\n点「在地图上找房」，我按这些条件去筛具体房源。');
+    }
+  },
+
+  askNext() {
+    var r = this.data.requirement || { vertical: this.data.vertical, fields: {} };
+    var fu = reqEngine.nextFollowUp(r);
+    if (!fu) return;
+    this.setData({
+      askVisible: true,
+      pendingKey: fu.key,
+      pendingLabel: fu.label,
+      followOptions: fu.options || [],
+    });
+    this.say('ai', fu.text);
+  },
+
+  skipField() {
+    var key = this.data.pendingKey;
+    if (!key) return;
+    var r = JSON.parse(JSON.stringify(this.data.requirement || { vertical: this.data.vertical, fields: {}, missing: [] }));
+    r.fields[key] = '不限';
+    r = this.collectFields(r);
+    this.say('me', '这项不限');
+    this.applyRequirement(r, true);
+  },
+
+  async send() {
+    if (this.data.loading) return;
+    var text = (this.data.inputText || '').trim();
+    if (!text) {
+      wx.showToast({ title: '先说一句你的需求', icon: 'none' });
+      return;
+    }
+    this.say('me', text);
+    this.setData({ inputText: '', loading: true, error: '' });
+    try {
+      var prev = this.data.requirement;
+      var parsed = await reqEngine.extract(text, this.data.vertical, prev ? prev.fields : null);
+      var merged = prev ? reqEngine.merge(prev, parsed) : parsed;
+      merged = this.collectFields(merged);
+      this.applyRequirement(merged, false);
+    } catch (e) {
+      this.setData({ loading: false, error: (e && e.message) || '没听明白，换个说法试试' });
+    }
+  },
+
+  goMap() {
+    var r = this.data.requirement || { vertical: this.data.vertical, fields: {}, district: '', city: '' };
+    r = this.collectFields(r);
+    var cityKey = this.data.cities[this.data.cityIndex].key;
+    var q = reqEngine.toQuery(r, cityKey);
+    app.globalData.city = cityKey;
+    app.globalData.requirement = r;
+    app.globalData.query = q;
+    wx.navigateTo({ url: '/pages/map/map' });
+  },
+
+  goPublish() { wx.navigateTo({ url: '/pages/publish/publish' }); },
+  goManage() { wx.navigateTo({ url: '/pages/manage/manage' }); },
+  goAdmin() { wx.navigateTo({ url: '/pages/admin/admin' }); },
 });

@@ -1,0 +1,68 @@
+<view class="page">
+  <view class="head">
+    <text class="title">房源管理</text>
+    <text class="sub">当前身份：{{roleText}} · 管理范围：{{scopeText}}</text>
+  </view>
+
+  <view wx:if="{{error}}" class="notice danger"><text class="notice-text">{{error}}</text></view>
+  <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
+
+  <view class="card">
+    <text class="section-title">用一句话管理房源</text>
+    <text class="hint">可以说「把国贸那套下架」「编号 12 重新上架」「出租房改成 3200」。识别后需要你确认才会执行。</text>
+    <view class="command-row">
+      <input class="input" placeholder="说说要下架 / 上架 / 改价哪套" value="{{commandText}}" bindinput="onCommandInput" confirm-type="send" bindconfirm="parseCommand" />
+      <view class="voice {{asrOn ? 'on' : ''}}" bindtap="toggleVoice"><text>{{asrOn ? '停止' : '语音'}}</text></view>
+    </view>
+    <view wx:if="{{asrText}}" class="notice soft"><text class="notice-text">识别中：{{asrText}}</text></view>
+    <button class="primary-button" bindtap="parseCommand" disabled="{{parsing}}">{{parsing ? '识别中…' : '识别指令'}}</button>
+
+    <view class="templates">
+      <text class="template" data-text="把国贸那套下架" bindtap="useTemplate">把国贸那套下架</text>
+      <text class="template" data-text="重新上架编号 12" bindtap="useTemplate">重新上架编号 12</text>
+      <text class="template" data-text="把两室改成 3200" bindtap="useTemplate">把两室改成 3200</text>
+    </view>
+  </view>
+
+  <view wx:if="{{preview}}" class="card preview-card">
+    <text class="section-title">识别结果（执行前请确认）</text>
+    <text class="preview-text">{{preview.reply}}</text>
+    <view wx:if="{{preview.needChoice}}" class="candidate-list">
+      <view wx:for="{{preview.candidates}}" wx:key="id" class="candidate" data-id="{{item.id}}" bindtap="chooseCandidate">
+        <text>编号 {{item.id}} · {{item.community}} · {{item.title}}</text>
+      </view>
+    </view>
+    <view wx:if="{{preview.ok}}" class="preview-actions">
+      <button class="mini-button" bindtap="confirmCommand">确认执行</button>
+      <button class="mini-button gray" bindtap="cancelPreview">取消</button>
+    </view>
+  </view>
+
+  <view class="card">
+    <text class="section-title">我的房源</text>
+    <view class="filter-row">
+      <picker mode="selector" range="{{cityNames}}" value="{{cityIndex}}" bindchange="onCity">
+        <view class="picker">{{cityNames[cityIndex]}} ▾</view>
+      </picker>
+      <picker mode="selector" range="{{verticalNames}}" value="{{verticalIndex}}" bindchange="onVertical">
+        <view class="picker">{{verticalNames[verticalIndex]}} ▾</view>
+      </picker>
+    </view>
+
+    <view wx:for="{{list}}" wx:key="id" class="listing" data-id="{{item.id}}" bindtap="selectListing">
+      <view class="row">
+        <text class="listing-title">{{item.title}}</text>
+        <text class="badge {{item.status === 'published' ? 'green' : 'gray'}}">{{item.statusName}}</text>
+      </view>
+      <text class="listing-meta">{{item.community}} · {{item.verticalName}} · {{item.priceText}}</text>
+      <view class="listing-actions">
+        <button wx:if="{{item.status === 'published'}}" class="action" data-id="{{item.id}}" data-to="offline" data-name="{{item.title}}" catchtap="toggleStatus">下架</button>
+        <button wx:else class="action" data-id="{{item.id}}" data-to="published" data-name="{{item.title}}" catchtap="toggleStatus">上架</button>
+      </view>
+    </view>
+    <view wx:if="{{!list.length && !loading}}" class="empty"><text>这个筛选条件下还没有房源</text></view>
+  </view>
+
+  <button class="primary-button" bindtap="goPublish">发布新房源</button>
+  <view class="admin-link" bindtap="goAdmin"><text>返回管理员后台</text></view>
+</view>

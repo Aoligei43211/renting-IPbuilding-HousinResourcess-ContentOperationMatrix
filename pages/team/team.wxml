@@ -1,0 +1,62 @@
+<view class="page">
+  <view class="head">
+    <text class="title">团队与权限</text>
+    <text class="sub">{{roleText}} · {{scopeText}}</text>
+  </view>
+
+  <view wx:if="{{error}}" class="notice danger"><text class="notice-text">{{error}}</text></view>
+  <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
+
+  <view wx:if="{{isAdmin}}" class="card">
+    <text class="section-title">生成邀请码</text>
+    <text class="hint">城市管理员可建房东和普通客户；主管理员可建城市管理员。邀请码 30 天有效。</text>
+    <picker mode="selector" range="{{roleNames}}" value="{{roleIndex}}" bindchange="onRole">
+      <view class="picker">身份：{{roleNames[roleIndex]}} ▾</view>
+    </picker>
+    <view class="city-title">分配城市（不选表示不限）</view>
+    <view class="city-grid">
+      <view wx:for="{{cityOptions}}" wx:key="name" class="city {{item.checked ? 'on' : ''}}" data-name="{{item.name}}" bindtap="toggleCity"><text>{{item.name}}</text></view>
+    </view>
+    <input class="input" placeholder="可用次数，默认 1" value="{{maxUses}}" bindinput="onMaxUses" />
+    <input class="input note" placeholder="备注，例如：杭州城市管理员" value="{{note}}" bindinput="onNote" />
+    <button class="primary-button" bindtap="createCode" disabled="{{loading}}">生成邀请码</button>
+    <view wx:if="{{lastCode}}" class="code-box" data-code="{{lastCode}}" bindtap="copyCode">
+      <text>新邀请码：{{lastCode}}（点此复制）</text>
+    </view>
+  </view>
+
+  <view wx:if="{{isAdmin}}" class="card">
+    <text class="section-title">已生成邀请码</text>
+    <view wx:for="{{invites}}" wx:key="code" class="invite">
+      <view class="row">
+        <text class="invite-code">{{item.code}}</text>
+        <text class="badge {{item.statusName === '有效' ? 'green' : 'gray'}}">{{item.statusName}}</text>
+      </view>
+      <text class="invite-meta">{{item.roleName}} · {{item.cityText}} · 已用 {{item.usage}}</text>
+      <text wx:if="{{item.note}}" class="invite-meta">备注：{{item.note}}</text>
+      <button class="action" data-code="{{item.code}}" bindtap="copyCode">复制</button>
+    </view>
+    <view wx:if="{{!invites.length}}" class="empty"><text>还没有生成邀请码</text></view>
+  </view>
+
+  <view wx:if="{{isAdmin}}" class="card">
+    <text class="section-title">成员管理</text>
+    <view wx:for="{{members}}" wx:key="uid" class="member">
+      <view class="row">
+        <text class="member-name">{{item.name}}</text>
+        <text class="badge {{item.statusName === '正常' ? 'green' : 'gray'}}">{{item.statusName}}</text>
+      </view>
+      <text class="member-meta">{{item.roleName}} · {{item.cityText}}</text>
+      <view class="member-actions">
+        <picker wx:if="{{isOwner && item.role !== 'owner'}}" mode="selector" range="{{roleNames}}" value="{{item.roleIndex}}" data-uid="{{item.uid}}" bindchange="onMemberRole">
+          <view class="picker small">改角色 ▾</view>
+        </picker>
+        <button wx:if="{{isOwner && item.role !== 'owner' && item.status === 'active'}}" class="action danger" data-uid="{{item.uid}}" data-to="disabled" bindtap="toggleMemberStatus">停用</button>
+        <button wx:if="{{isOwner && item.role !== 'owner' && item.status === 'disabled'}}" class="action" data-uid="{{item.uid}}" data-to="active" bindtap="toggleMemberStatus">恢复</button>
+        <button wx:if="{{isOwner && item.role !== 'owner'}}" class="action danger" data-uid="{{item.uid}}" data-name="{{item.name}}" bindtap="transferOwner">转让主管理员</button>
+      </view>
+    </view>
+  </view>
+
+  <button class="primary-button" bindtap="goAdmin">返回后台</button>
+</view>

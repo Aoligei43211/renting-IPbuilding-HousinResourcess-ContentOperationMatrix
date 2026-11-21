@@ -1,0 +1,10 @@
+.head { display: flex; flex-direction: column; }
+.title { font-size: 42rpx; font-weight: 700; }
+.sub { margin-top: 10rpx; color: #646a73; font-size: 24rpx; line-height: 1.6; }
+.identity-line { display: block; margin: 8rpx 0; color: #1a4f9c; font-size: 30rpx; font-weight: 600; }
+.input.invite { margin-top: 32rpx; }
+.secondary-button { margin-top: 24rpx; background: #eaf2ff; color: #1769e0; font-size: 28rpx; }
+.stat-grid { display: flex; flex-wrap: wrap; }
+.stat { width: 30%; margin: 10rpx 3% 20rpx 0; padding: 20rpx; border-radius: 14rpx; background: #f7f9fc; text-align: center; }
+.stat-num { display: block; color: #1769e0; font-size: 40rpx; font-weight: 700; }
+.stat-label { display: block; margin-top: 6rpx; color: #8a9099; font-size: 22rpx; }
