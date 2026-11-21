@@ -40,6 +40,7 @@
           <picker mode="selector" range="{{statusOptions}}" range-key="name" value="{{statusIndex}}" bindchange="onStatus">
             <text class="result-refresh">{{statusOptions[statusIndex].name}} ▾</text>
           </picker>
+          <text class="result-refresh {{sortByIntent ? 'on' : ''}}" bindtap="toggleIntentSort">{{sortByIntent ? '意向优先' : '时间优先'}}</text>
           <text class="result-refresh" bindtap="loadLeads">刷新</text>
         </view>
       </view>
@@ -54,6 +55,7 @@
         <view class="lead-top">
           <text class="lead-name">{{item.name}}</text>
           <view class="lead-top-right">
+            <text class="badge {{item.intentLevel === 'high' ? 'red' : (item.intentLevel === 'medium' ? 'amber' : 'gray')}}">{{item.intentName}} {{item.intentScore}}</text>
             <text class="badge {{item.status === 'deal' ? 'green' : (item.status === 'lost' ? 'gray' : 'amber')}}">{{item.statusName}}</text>
             <text class="lead-time">{{item.timeText}}</text>
           </view>
@@ -78,6 +80,7 @@
             <text class="detail-line">需求：{{detail.demand_detail || detail.demand_type || '—'}}</text>
             <text class="detail-line">赛道：{{detail.vertical === 'property' ? '买房' : '租房'}} · 城市：{{detail.city || '—'}} · 房源编号：{{detail.listing_id || '—'}}</text>
             <text class="detail-line">来源：{{detail.source || '—'}} · 归因码：{{detail.track_code || '无'}}</text>
+            <text wx:if="{{intentText}}" class="detail-line intent-line">{{intentText}}</text>
             <text class="detail-line">{{hint}}</text>
             <textarea class="textarea short" placeholder="跟进备注…" value="{{noteText}}" bindinput="onNote" />
             <view class="detail-actions">

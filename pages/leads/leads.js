@@ -11,9 +11,10 @@ Page({
     leadItems: [], total: 0, stats: null,
     statusOptions: [{ key: 'all', name: '全部' }].concat(SCHEMA.LEAD_STATUS),
     statusIndex: 0,
-    expandedId: null, detail: null, events: [], scripts: [], hint: '', noteText: '',
+    expandedId: null, detail: null, events: [], scripts: [], hint: '', noteText: '', intentText: '',
     myCode: '', entryPath: '', showEntry: false,
     summary: null, advice: [],
+    sortByIntent: false,
   },
 
   onLoad(options) {
@@ -51,6 +52,7 @@ Page({
 
   switchTab(e) { this.setData({ tab: e.currentTarget.dataset.tab, error: '' }); },
   onStatus(e) { this.setData({ statusIndex: Number(e.detail.value) }); this.loadLeads(); },
+  toggleIntentSort() { this.setData({ sortByIntent: !this.data.sortByIntent }, () => this.loadLeads()); },
 
   formatDate(iso) {
     if (!iso) return '';
@@ -70,6 +72,9 @@ Page({
         it.statusName = SCHEMA.getStatusName(it.status);
         it.maskedPhone = leads.maskPhone(it.phone);
       }, this);
+      if (this.data.sortByIntent) {
+        items.sort(function (a, b) { return (b.intentScore || 0) - (a.intentScore || 0); });
+      }
       this.setData({
         leadItems: items, total: items.length,
         stats: leads.summarizeStats(items),
@@ -103,9 +108,15 @@ Page({
       var evs = await leads.listEvents(id);
       evs.forEach(function (x) { x.timeText = this.formatDate(x.created_at); }, this);
       var scripts = followup.buildScripts(d, { vertical: d.vertical });
+      var intentText = '';
+      try {
+        var scored = leads.scoreDemand([d.demand_detail, d.note].filter(Boolean).join(' '), { vertical: d.vertical });
+        intentText = '意向判定：' + scored.levelName + ' ' + scored.score + ' 分 · ' + (scored.hits.map(function (h) { return h.label; }).join('、') || '需求较笼统') + '。' + (scored.highRisk ? ' 含站外导流/同行特征，勿在站内回复联系方式。' : '') + ' ' + scored.action;
+      } catch (e) {}
       this.setData({
         expandedId: id, detail: d, events: evs, scripts: scripts,
         hint: followup.statusHint(d.status), noteText: d.follow_up_note || '',
+        intentText: intentText,
       });
     } catch (err) { this.setData({ error: (err && err.message) || '加载详情失败' }); }
   },

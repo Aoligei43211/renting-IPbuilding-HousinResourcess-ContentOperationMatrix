@@ -59,6 +59,14 @@
       <text class="entry-arrow">›</text>
     </view>
 
+    <view class="entry" bindtap="goIntent">
+      <view class="entry-left">
+        <text class="entry-title">意向速判</text>
+        <text class="entry-desc">把评论/私信原话粘进来打分排序，高意向优先跟进，附合规回复话术</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+
     <view wx:if="{{isOwner}}" class="entry" bindtap="goTeam">
       <view class="entry-left">
         <text class="entry-title">团队与权限</text>

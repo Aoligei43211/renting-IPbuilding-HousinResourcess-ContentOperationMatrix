@@ -4,6 +4,7 @@
 // v2 新增：赛道/城市/房源/归因码、状态机、跟进时间线、脱敏、软删除。
 
 const { cloud } = require('./cloud.js');
+const intent = require('./intent-score.js');
 
 const LEAD_PAGE = 'pages/lead/lead';
 
@@ -49,6 +50,11 @@ async function submitLead(payload) {
     throw new Error('联系方式格式不正确（手机号或邮箱）');
   }
 
+  // 意向打分：纯确定性规则，不消耗算力。用客户自述的需求文本判断强弱与风险。
+  var demandText = [payload.demandType, payload.budget, payload.area, payload.moveIn, payload.note]
+    .filter(Boolean).join(' ');
+  var scored = intent.scoreText(demandText, { vertical: payload.vertical || 'rental', source: payload.source || '' });
+
   var row = {
     owner_code: ownerCode,
     owner_name: payload.ownerName || null,
@@ -67,6 +73,10 @@ async function submitLead(payload) {
     status: 'new',
     demand_detail: payload.demandDetail || null,
     consent_version: payload.consentVersion || 'v2-2026-11-21',
+    intent_score: scored.score,
+    intent_level: scored.level,
+    intent_signals: scored.hits.length ? JSON.stringify(scored.hits.map(function (h) { return h.key; })) : null,
+    intent_risk: scored.risks.length ? JSON.stringify(scored.risks.map(function (r) { return r.key; })) : null,
   };
 
   var result = await cloud.database.from('leads').insert(row).select();
@@ -84,7 +94,13 @@ async function listMyLeads(limit, status) {
   var q = cloud.database.from('leads').select('*').eq('owner_code', uid).is('deleted_at', null);
   if (status && status !== 'all') q = q.eq('status', status);
   var rows = unwrap(await q.order('created_at', { ascending: false }).limit(limit || 200));
-  return (rows || []).map(function (r) { r.maskedPhone = maskPhone(r.phone); return r; });
+  return (rows || []).map(function (r) {
+    r.maskedPhone = maskPhone(r.phone);
+    r.intentScore = r.intent_score || 0;
+    r.intentLevel = r.intent_level || 'low';
+    r.intentName = intent.GRADES.find(function (g) { return g.key === r.intentLevel; }).name;
+    return r;
+  });
 }
 
 // 管理后台视角：RLS 已按角色和城市收窄，这里只补状态过滤
@@ -173,4 +189,6 @@ module.exports = {
   softDeleteLead: softDeleteLead,
   maskPhone: maskPhone,
   summarizeStats: summarizeStats,
+  scoreDemand: function (text, ctx) { return intent.scoreText(text, ctx); },
+  gradeNames: function () { return intent.GRADES.map(function (g) { return { key: g.key, name: g.name }; }); },
 };

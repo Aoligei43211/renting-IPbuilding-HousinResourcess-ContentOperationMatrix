@@ -1,0 +1,51 @@
+.page { padding: 28rpx 24rpx 60rpx; background: #f5f7fa; min-height: 100vh; }
+.hero { padding: 12rpx 4rpx 24rpx; }
+.eyebrow { color: #8a9099; font-size: 20rpx; letter-spacing: 2rpx; }
+.title { display: block; font-size: 44rpx; font-weight: 700; color: #1b1f24; margin-top: 8rpx; }
+.subtitle { display: block; font-size: 24rpx; color: #6b7178; margin-top: 10rpx; line-height: 1.6; }
+.notice { background: #fff4e5; border-radius: 12rpx; padding: 18rpx 20rpx; margin-bottom: 20rpx; }
+.notice-text { font-size: 22rpx; color: #9a5b12; line-height: 1.6; }
+.card { background: #fff; border-radius: 16rpx; padding: 24rpx; margin-bottom: 20rpx; box-shadow: 0 2rpx 12rpx rgba(0,0,0,.03); }
+.row { display: flex; align-items: center; }
+.space { justify-content: space-between; margin-bottom: 20rpx; }
+.field-label { font-size: 26rpx; color: #3a3f45; font-weight: 600; }
+.pills { display: flex; }
+.pill { padding: 8rpx 26rpx; border-radius: 999rpx; background: #f0f2f5; color: #5b6168; font-size: 24rpx; margin-left: 12rpx; }
+.pill.on { background: #1769e0; color: #fff; }
+.picker-value { font-size: 26rpx; color: #1769e0; }
+.textarea { width: 100%; min-height: 180rpx; margin: 8rpx 0; padding: 18rpx; box-sizing: border-box; background: #f7f8fa; border-radius: 12rpx; font-size: 26rpx; line-height: 1.6; color: #2b2f34; }
+.input-actions { display: flex; justify-content: flex-end; margin: 8rpx 0 18rpx; }
+.link { font-size: 24rpx; color: #1769e0; margin-left: 30rpx; }
+.primary-button { width: 100%; background: #1769e0; color: #fff; font-size: 28rpx; border-radius: 12rpx; padding: 20rpx 0; margin-top: 8rpx; }
+.secondary-button { width: 100%; background: #eef1f5; color: #3a3f45; font-size: 28rpx; border-radius: 12rpx; padding: 20rpx 0; margin-top: 16rpx; }
+.back { margin-top: 30rpx; }
+.error-text { color: #d4382e; font-size: 24rpx; margin-top: 12rpx; }
+.section-title { font-size: 28rpx; font-weight: 600; color: #1b1f24; }
+.stat-row { display: flex; margin-top: 18rpx; }
+.stat-item { flex: 1; display: flex; flex-direction: column; align-items: center; }
+.stat-num { font-size: 40rpx; font-weight: 700; color: #2b2f34; }
+.stat-num.red { color: #d4382e; }
+.stat-num.amber { color: #c98a17; }
+.stat-label { font-size: 22rpx; color: #8a9099; margin-top: 4rpx; }
+.hint { display: block; font-size: 22rpx; color: #8a9099; margin-top: 14rpx; line-height: 1.6; }
+.result-card { padding: 20rpx 24rpx; }
+.result-top { display: flex; align-items: center; flex-wrap: wrap; }
+.rank { width: 44rpx; height: 44rpx; line-height: 44rpx; text-align: center; border-radius: 50%; background: #eef1f5; color: #6b7178; font-size: 24rpx; margin-right: 14rpx; }
+.badge { padding: 6rpx 16rpx; border-radius: 999rpx; font-size: 22rpx; color: #fff; background: #8a9099; margin-right: 10rpx; }
+.badge.red { background: #d4382e; }
+.badge.amber { background: #c98a17; }
+.badge.gray { background: #8a9099; }
+.badge.risk { background: #6b3fa0; }
+.result-text { flex: 1; min-width: 100%; font-size: 26rpx; color: #2b2f34; margin-top: 12rpx; line-height: 1.6; }
+.result-detail { margin-top: 16rpx; padding-top: 16rpx; border-top: 1rpx solid #eef0f3; }
+.detail-line { display: block; font-size: 24rpx; color: #4e5359; line-height: 1.6; margin-top: 6rpx; }
+.detail-line.action { color: #1b6e4a; }
+.detail-actions { margin-top: 14rpx; }
+.mini-button { background: #eef4fe; color: #1769e0; font-size: 24rpx; border-radius: 10rpx; padding: 12rpx 24rpx; }
+.mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; z-index: 20; }
+.sheet { width: 100%; background: #fff; border-radius: 24rpx 24rpx 0 0; padding: 32rpx 28rpx 40rpx; }
+.sheet-title { font-size: 30rpx; font-weight: 700; color: #1b1f24; }
+.sheet-note { display: block; font-size: 24rpx; color: #a33a10; margin-top: 12rpx; background: #fdf2e9; padding: 12rpx 16rpx; border-radius: 10rpx; line-height: 1.6; }
+.reply-box { background: #f7f8fa; border-radius: 12rpx; padding: 18rpx; margin: 18rpx 0; }
+.reply-text { font-size: 26rpx; color: #2b2f34; line-height: 1.7; }
+.sheet-desc { display: block; font-size: 22rpx; color: #8a9099; line-height: 1.6; margin-bottom: 20rpx; }

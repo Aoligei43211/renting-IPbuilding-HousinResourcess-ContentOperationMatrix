@@ -23,3 +23,8 @@ _test*.cjs
 _test*.mjs
 _diag*.mjs
 _listmodels*.mjs
+
+# 抖音自动回复服务端：凭证与运行数据（含会话内容，属个人信息）
+server/douyin/.env
+server/douyin/data/
+server/douyin/data-selftest/

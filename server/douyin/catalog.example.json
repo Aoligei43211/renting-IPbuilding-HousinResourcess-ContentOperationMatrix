@@ -1,0 +1,49 @@
+[
+  {
+    "vertical": "rental",
+    "city": "北京",
+    "district": "朝阳",
+    "community_name": "示例家园",
+    "title": "两室一厅整租",
+    "price": 3200,
+    "price_unit": "元/月",
+    "area": 60,
+    "area_type": "建筑面积",
+    "rooms": "2室1厅",
+    "floor": "中层",
+    "orientation": "南",
+    "source_type": "landlord",
+    "status": "published",
+    "verify_code": "示例核验001"
+  },
+  {
+    "vertical": "rental",
+    "city": "北京",
+    "district": "朝阳",
+    "community_name": "示例公寓",
+    "title": "一居室整租",
+    "price": 2800,
+    "price_unit": "元/月",
+    "area": 45,
+    "area_type": "建筑面积",
+    "rooms": "1室1厅",
+    "source_type": "agent",
+    "status": "published",
+    "verify_code": "示例核验002"
+  },
+  {
+    "vertical": "property",
+    "city": "北京",
+    "district": "海淀",
+    "community_name": "示例花园",
+    "title": "三室二手房",
+    "price": 420,
+    "price_unit": "万元",
+    "area": 98,
+    "area_type": "建筑面积",
+    "rooms": "3室2厅",
+    "source_type": "owner",
+    "status": "published",
+    "verify_code": "示例核验003"
+  }
+]

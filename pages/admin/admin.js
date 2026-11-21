@@ -113,6 +113,7 @@ Page({
   },
 
   goManage() { wx.navigateTo({ url: '/pages/manage/manage' }); },
+  goIntent() { wx.navigateTo({ url: '/pages/intent/intent' }); },
   goStudio() { wx.navigateTo({ url: '/pages/studio/studio' }); },
   goLeads() { wx.navigateTo({ url: '/pages/leads/leads' }); },
   goTeam() { wx.navigateTo({ url: '/pages/team/team' }); },

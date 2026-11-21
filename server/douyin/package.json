@@ -1,0 +1,13 @@
+{
+  "name": "douyin-passive-reply",
+  "version": "1.0.0",
+  "private": true,
+  "description": "抖音企业号私信被动回复服务：只处理用户主动私信的 im_reply_msg 场景",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "selftest": "node selftest.js"
+  }
+}

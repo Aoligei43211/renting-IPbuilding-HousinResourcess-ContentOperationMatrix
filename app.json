@@ -9,7 +9,8 @@
     "pages/team/team",
     "pages/studio/studio",
     "pages/lead/lead",
-    "pages/leads/leads"
+    "pages/leads/leads",
+    "pages/intent/intent"
   ],
   "window": {
     "navigationBarTitleText": "本地找房",
