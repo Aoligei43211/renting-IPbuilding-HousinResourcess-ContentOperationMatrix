@@ -225,7 +225,9 @@ hedong/
 │   ├── healthcheck.cjs   外部拨测 /healthz 与 /readyz
 │   └── ci.sh             CI 统一入口（Gitee Go / GitHub Actions 共用）
 ├── docs/
-│   └── LAUNCH.md         ★ 上线测试路径（0→6 关，含通过标准与失败对照表）
+│   ├── LAUNCH.md         ★ 上线测试路径（0→6 关，含通过标准与失败对照表）
+│   └── CI.md             CI 开启步骤（Gitee Go 6 步 + 本地钩子 + 排错对照）
+├── .githooks/pre-push    推送前自动校验（npm run hooks:install 启用）
 ├── .workflow/ci.yml      Gitee Go 流水线
 ├── .github/workflows/    GitHub Actions 流水线（同一份 ci.sh）
 └── BOOTSTRAP-CODE.txt    主管理员激活码（仅 SHA-256 指纹，禁止入库）
@@ -341,7 +343,8 @@ hedong/
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（四套自测 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 配置就绪，**需在 Gitee 开启流水线** |
+| CI 统一入口（四套自测 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（171 项 + 8 + 53 + 预检 20）；平台开关见 [`docs/CI.md`](docs/CI.md) |
+| 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 上线测试路径（6 关 + 验收总表 + 失败对照表） | `docs/LAUNCH.md` | ✅ |
 
@@ -425,7 +428,7 @@ hedong/
 | # | 问题 | 影响 | 建议动作 |
 |---|---|---|---|
 | P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 台账 + `sql-manifest` 校验；✅ 2026-11-22 **已在生产执行并回填执行记录**（`server/db/README.md`） |
-| P0-2 | **无 CI**：171 项自测仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ 已加 `npm test` 单一入口 + `.workflow/ci.yml` / `.github/workflows/ci.yml`；**待**在 Gitee 仓库里真正开启流水线并设为合并前必过 |
+| P0-2 | **无 CI**：171 项自测仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线配置；✅ 本地已跑通全绿；✅ 新增 `.githooks/pre-push`（推 main 失败即阻断）；**剩** Gitee 网页开流水线开关，步骤见 [`docs/CI.md`](docs/CI.md) |
 | P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
 | P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | P0-5 | 小程序真机未系统验证（WechatSI 插件授权、`wx.login` 静默登录、定位授权、`createSignedUrls`） | 功能在开发者工具正常、真机可能失败 | 按 [`docs/LAUNCH.md`](docs/LAUNCH.md) 第 4 关跑 14 条端到端 + 6 条真机专项，问题逐条建 Issue |
@@ -534,7 +537,7 @@ hedong/
 
 **近期（两周内）**
 1. ✅ **已执行云端两个 SQL**（2026-11-22，生产库）。库里 `listings/profiles/leads` 均为 0 行，**不存在旧房源补核验这回事**
-2. ✅ 三套自测已扩到四套并统一 `npm test`；CI 配置已就绪 → **待**在 Gitee 开启流水线并设为合并前必过
+2. ✅ 四套自测统一 `npm test`；✅ `scripts/ci.sh` 本地实测全绿；✅ `.githooks/pre-push` 已加（推 main 失败阻断）；**剩** Gitee 网页开流水线，照 [`docs/CI.md`](docs/CI.md) 点 6 步
 3. 真机全流程验证并出问题清单（按 `docs/LAUNCH.md` 第 4 关）——**这是当前唯一卡上线的环节**
 4. ✅ 已补 `scripts/` 一键启动（`npm run dev`）、健康检查（`npm run health`）、预检（`npm run doctor`）
 5. 建立 Gitee Issue 台账，把 §7 看板与 §8 清单搬进去

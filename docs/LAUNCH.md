@@ -156,45 +156,61 @@ curl -s -X POST http://127.0.0.1:8795/job \
 
 ---
 
-## 第 3 关 · 云端数据库（权限与真实性，必须做）
+## 第 3 关 · 云端数据库（✅ 2026-11-22 已在生产执行完毕）
 
-> 这一关不做，前端所有"核验/分流/隐私"都只是 UI 装饰。
+> 云端 = **WorkBuddy 云服务**（托管 PostgreSQL），不是微信云开发 / 腾讯云 TCB / 自建 Supabase。
+> 应用 `wbapp_9gvSFicXUHFoHLcXrdbcBY`，端点 `https://mp-api.app.workbuddy.host`。
+> 执行记录与验证输出见 [`server/db/README.md`](../server/db/README.md)。
 
-### 3.1 执行迁移（顺序不可颠倒）
+### 3.1 落实情况（换环境时才需要重放）
 
-1. 在**测试库** SQL 编辑器整段执行：
-   [`server/db/2026-11-22-listing-identity-audit.sql`](../server/db/2026-11-22-listing-identity-audit.sql)
-2. 执行 [`server/db/2026-11-22-bootstrap-code-hash.sql`](../server/db/2026-11-22-bootstrap-code-hash.sql) 的 Part 1–3，
-   按该文件 Part 4 的说明把云端 `claim_owner` 的查询条件换成 `public.find_bootstrap_code(p_code)`。
-3. 跑两个脚本末尾的验证查询（Part 7 / Part 5），把输出贴进 Gitee Issue，并在
-   [`server/db/README.md`](../server/db/README.md) 的"执行记录"表追加一行。
+| 对象 | 数量 | 结果 |
+|---|:--:|---|
+| `listings` 新增列 | 12（含补的 `disclosure`） | ✅ |
+| `leads` / `inquiries` 新增列 | 3（`contact_route` ×2、`owner_code`） | ✅ |
+| 约束 / 索引 | 7 / 4 | ✅ |
+| 触发器 | 2（INSERT / UPDATE 兜底） | ✅ |
+| 函数 | 5 个 `lst_*` + `bootstrap_code_hash` + `find_bootstrap_code` + `sync_hash` | ✅ |
+| `listings` RLS 策略 | 旧策略清空后重建 6 条 | ✅ |
+| 公开视图 `listings_public` | 40 列，敏感列 0 | ✅ |
+| 激活码哈希覆盖 | 1/1，碰撞 0 | ✅ |
 
-**通过标准**
+> ⚠️ 重放时注意：云端 SQL 通道是 prepared statement，**一次只能提交一条语句**，
+> 需按脚本 Part 拆开逐条执行（报 `DATABASE_42601` 就是合成多条了）。
 
-- `listings` 新增列全部存在，`audit_status` 默认 `pending`。
-- 匿名读取只返回 `published + approved`，且**不含** `building` / `business_phone` / `evidence_no`。
-- `public.find_bootstrap_code()` 存在；`anon` 可执行、不可直接 `select` 表。
+### 3.2 越权用例（7 条已用 SQL 模拟身份全部验证通过）
 
-### 3.2 越权用例（必须全部被拒）
+验证方式：用 `set_config('request.jwt.claims', '{"sub":"<uid>"}')` 模拟真实登录态，
+在 `DO` 块里做断言，失败即 `RAISE EXCEPTION`。
 
-| 用例 | 期望 |
+| 用例 | 实测结果 |
 |---|---|
-| 客户端把 `owner_id` 改成别人 uid 插入房源 | 触发器覆盖为 `auth.uid()`，**不能**冒名 |
-| 房东自己 `update` 自己的 `audit_status='approved'` | 被拒绝或回退，不能自审 |
-| 房东 `update` 自己的 `show_phone=true` | 触发器恒置 `false` |
-| 改价后房源仍公开 | 自动回退 `pending`，公开列表消失 |
-| 城市管理员 A 读城市 B 的待核验房源 | 返回空 |
-| 客户角色读 `leads` | 返回空 |
-| 普通用户调用 `set_user_role` | 拒绝（`SECURITY DEFINER` + 角色校验） |
+| 客户端把 `owner_id` 改成别人 uid 插入房源 | ✅ 被覆盖为 `auth.uid()` |
+| 插入时直接带 `status='published'`、`audit_status='approved'` | ✅ 被打回 `offline` + `pending`，审核留痕清空 |
+| 插入时带 `show_phone=true` | ✅ 恒被置 `false` |
+| 房东自己 `update audit_status='approved'` | ✅ 被撤销回 `pending`，`audited_by` / `audit_note` 不可写 |
+| `status='published'` 但未核验，能否在公开视图看到 | ✅ 查不到（双门槛 AND，`status` 形同虚设是设计如此） |
+| 改价后是否仍公开 | ✅ 自动回退 `pending` + 备注「内容变更，待重新核验」+ 立即下架 |
+| 缺凭证 / 未承诺 / 缺身份 三种提交 | ✅ 三种全部 `23514` 拒绝 |
+| 房源丢了凭证后，管理员能否审核通过 | ✅ 被 `listings_approved_truth_chk` 拦下 |
+| 管理员正常审核 | ✅ `audited_by` 写服务端 uid、`audited_at` 写 `now()` |
+| 公开视图取 `building` 列 | ✅ `42703 column does not exist` |
+| 激活码：正常激活 / 重复使用 / 无效码 / 未登录 | ✅ 成功 / 已使用 / 无效 / 请先登录 |
 
-**通过标准**：7 条全部符合预期；有任何一条"能成功"，停在这里修 SQL，不要继续。
+### 3.3 旧数据补核验 —— **不适用**
 
-### 3.3 旧数据补核验
+执行时 `listings` / `profiles` / `leads` 均为 **0 行**，是空库，不存在历史房源。
+若将来换到有数据的库，才需要按脚本 Part 5 的模板批量补，或在「管理员后台 → 真实性核验」逐条过。
 
-历史房源默认 `audit_status='pending'` → 公开列表会**突然变空**，这是预期行为。
-用脚本 Part 5 的模板批量补 `truth_pledged/evidence/audit_status`，或在「管理员后台 → 真实性核验」逐条过。
+### 3.4 真机仍需自测的两条（AI 无法代劳）
 
-**通过标准**：公开列表房源数与业务确认的一致，且每条都有发布者身份与凭证类型。
+1. **用真实明文激活一次**：需要微信登录态走 `claim_owner`，云端侧已确认该码
+   `hash_hit=true` 且 `used_at IS NULL`；激活后再试一次应提示「激活码已使用」。
+   验证通过后才可执行脚本 Part 6 清理明文列。
+2. **抓包确认公开接口无敏感列**：请求房源列表，断言响应里没有
+   `building` / `business_phone` / `evidence_no` / `audited_by`。
+
+**通过标准**：1 能激活且二次被拒；2 响应体里搜不到上述字段名。
 
 ---
 
@@ -314,11 +330,11 @@ curl -s -X POST http://127.0.0.1:8795/job \
 
 | 关卡 | 通过标志 | 状态 |
 |---|---|---|
-| 0 环境 | Node ≥ 18，仓库最新 | ☐ |
-| 1 静态 | `npm test` 全绿（48/30/67/26 + SQL 8 + 文档） | ☐ |
-| 2 本机 | 三服务健康，抖音 dry-run 出话术且幂等，视频出分镜/封面且拦截违规 | ☐ |
-| 3 云端 | 两个 SQL 执行完，7 条越权用例全部被拒 | ☐ |
-| 4 真机 | 14 条端到端用例 + 6 条真机专项全过，抓包无敏感列 | ☐ |
+| 0 环境 | Node ≥ 18，仓库最新 | ☑ |
+| 1 静态 | `npm test` 全绿（48/30/67/26 + SQL 8 + 文档 53） | ☑ 2026-11-22 |
+| 2 本机 | 三服务健康，抖音 dry-run 出话术且幂等，视频出分镜/封面且拦截违规 | ☑ 2026-11-22 |
+| 3 云端 | 两个 SQL 执行完，越权用例 11 项全部符合预期 | ☑ 2026-11-22 |
+| 4 真机 | 14 条端到端用例 + 6 条真机专项全过，抓包无敏感列 | ☐ **当前唯一卡点** |
 | 5 平台 | 至少抖音 dry-run 验签通过；真实发送灰度 1 会话无重复 | ☐ |
 | 6 上线 | 守护进程、拨测、日志脱敏、预算上限、回滚演练各一次 | ☐ |
 

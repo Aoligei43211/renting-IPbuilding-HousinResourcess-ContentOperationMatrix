@@ -11,6 +11,8 @@
     "test:ops": "node server/ops/selftest.js",
     "check:docs": "node scripts/check-docs.cjs",
     "check:sql": "node scripts/sql-manifest.cjs",
+    "ci": "bash scripts/ci.sh",
+    "hooks:install": "git config core.hooksPath .githooks",
     "doctor": "node scripts/doctor.cjs",
     "doctor:strict": "node scripts/doctor.cjs --strict",
     "health": "node scripts/healthcheck.cjs --ready",
