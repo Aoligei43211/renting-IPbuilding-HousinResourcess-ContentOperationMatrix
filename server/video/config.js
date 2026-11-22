@@ -37,6 +37,10 @@ var SCENE_LABEL = '情景演绎 · 人物与对话为AI合成';
 function load() {
   return {
     port: Number(env('VIDEO_PORT', '8795')) || 8795,
+    // 默认只绑定本机：无鉴权时不得暴露到局域网/公网。要对外提供需显式设置 VIDEO_BIND=0.0.0.0 并配 VIDEO_API_TOKEN。
+    host: env('VIDEO_BIND', '127.0.0.1'),
+    // 共享令牌：设置后所有写接口与产物读取都校验 X-Video-Token（或 ?token=）。留空表示仅本机信任。
+    apiToken: env('VIDEO_API_TOKEN', ''),
     dataDir: env('VIDEO_DATA_DIR') ? path.resolve(env('VIDEO_DATA_DIR')) : path.resolve(__dirname, 'data'),
     outDir: env('VIDEO_OUT_DIR') ? path.resolve(env('VIDEO_OUT_DIR')) : path.resolve(__dirname, 'out'),
     // 生成档位：free（零成本骨架）| lowcost（图片数字人≈0.2元/分钟）| tokenhub（逐帧贵档≈72元/分钟）
@@ -56,8 +60,16 @@ function load() {
     lowcostVersion: env('LOWCOST_VERSION', ''),
     lowcostModel: env('LOWCOST_MODEL', ''),
     lowcostAvatarKey: env('LOWCOST_AVATAR_KEY', ''), // 公模/已克隆形象ID
-    // 预算护栏：单条视频成本上限（元），超过默认拦截；0 表示不限制
-    maxYuanPerVideo: Math.max(0, Number(env('VIDEO_MAX_YUAN', '1')) || 0),
+    // 预算护栏：单条视频成本上限（元），超过默认拦截；0 表示不限制。
+    // 负数视为配置错误直接拒绝启动（避免静默变"不限制"而放开付费档）。
+    maxYuanPerVideo: (function () {
+      var raw = env('VIDEO_MAX_YUAN', '1');
+      var n = Number(raw);
+      if (raw !== '' && (!isFinite(n) || n < 0)) {
+        throw new Error('VIDEO_MAX_YUAN 必须为 >=0 的数字，收到：' + raw);
+      }
+      return n || 0;
+    })(),
     dryRun: flag('VIDEO_DRY_RUN', true),
     // 成本护栏：单任务最大镜数、最大时长（秒），防止一次请求打爆预算
     maxShots: Math.max(1, Math.min(30, Number(env('VIDEO_MAX_SHOTS', '12')) || 12)),
@@ -67,8 +79,10 @@ function load() {
     height: 1920,
     aiLabel: AI_LABEL,
     sceneLabel: SCENE_LABEL,
-    // 合规：房产文案扫描复用隔壁模块的规则，路径写死相对位置
-    compliancePath: path.resolve(__dirname, '..', '..', 'utils', 'compliance.js'),
+    // 合规：房产文案扫描复用隔壁模块的规则；可用 VIDEO_COMPLIANCE_PATH 覆盖以便单独部署
+    compliancePath: env('VIDEO_COMPLIANCE_PATH')
+      ? path.resolve(env('VIDEO_COMPLIANCE_PATH'))
+      : path.resolve(__dirname, '..', '..', 'utils', 'compliance.js'),
   };
 }
 
@@ -76,8 +90,14 @@ function tokenhubReady(cfg) {
   return !!(cfg.tokenhubEndpoint && cfg.tokenhubSecretId && cfg.tokenhubSecretKey);
 }
 
+// 仅自有属性：阻断 __proto__/toString 等原型链键绕过白名单
+function hasOwn(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key) && typeof key === 'string';
+}
+
 module.exports = {
   load: load,
+  hasOwn: hasOwn,
   JOB_TYPES: JOB_TYPES,
   AVATAR_SOURCES: AVATAR_SOURCES,
   tokenhubReady: tokenhubReady,

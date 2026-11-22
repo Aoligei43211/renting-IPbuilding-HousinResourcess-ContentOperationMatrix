@@ -19,6 +19,7 @@ var URL = require('url').URL;
 
 var C = require('./config.js');
 var core = require('./core.js');
+var atomic = require('../atomic-state.js');
 var intentScore = require('../../utils/intent-score.js');
 var replyEngine = require('../douyin/reply-engine.js');
 var matching = require('../douyin/matching.js');
@@ -45,27 +46,17 @@ function contextOf(platform) {
   var cfg = C.load(platform);
   var store = core.createStore(cfg);
   var catalog = matching.loadCatalog(cfg.catalogPath);
-  var idsFile = path.join(cfg.dataDir, 'processed-ids.json');
-  var ids = {};
-  try { ids = JSON.parse(fs.readFileSync(idsFile, 'utf8')) || {}; } catch (e) { ids = {}; }
-  function saveIds() {
-    var tmp = idsFile + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(ids));
-    fs.renameSync(tmp, idsFile);
-  }
-  function isProcessed(id) {
-    if (!id || ids[id]) return false;
-    ids[id] = Date.now();
-    var keys = Object.keys(ids);
-    keys.forEach(function (k) { if (Date.now() - ids[k] > 48 * 3600 * 1000) delete ids[k]; });
-    if (Object.keys(ids).length > 20000) {
-      var k2 = Object.keys(ids).sort(function (a, b) { return ids[a] - ids[b]; });
-      k2.slice(0, k2.length - 10000).forEach(function (k) { delete ids[k]; });
-    }
-    saveIds(); // 原子写入
-    return true;
-  }
-  CTX[platform] = { cfg: cfg, store: store, catalog: catalog, isProcessed: isProcessed, adapter: require(ADAPTER_PATH[platform]) };
+  // 跨进程原子去重：替代原来的进程内内存 map（多实例下各判各的会重复处理同一条消息）。
+  var dedupe = atomic.createClaimStore(cfg.dataDir, 48 * 3600 * 1000, 'dedupe');
+  // 已发送账本：发送前认领、成功后保留、失败后释放。
+  // 消除"发送成功 → 写 done"之间崩溃导致重启重放、重复私信骚扰用户的窗口。
+  var sentLedger = atomic.createClaimStore(cfg.dataDir, 7 * 24 * 3600 * 1000, 'sent');
+  function isProcessed(id) { return dedupe.claim(id); }
+  CTX[platform] = {
+    cfg: cfg, store: store, catalog: catalog,
+    isProcessed: isProcessed, dedupe: dedupe, sentLedger: sentLedger,
+    adapter: require(ADAPTER_PATH[platform]),
+  };
   return CTX[platform];
 }
 // 预热三个平台
@@ -122,9 +113,19 @@ async function drain() {
 async function handleJob(job) {
   var ctx = contextOf(job.platform);
   var cfg = ctx.cfg;
+  var key = jobKey(job);
+  // 幂等发送（原子认领）：同一 msgId 只有一个实例能认领成功。
+  // - 已发送成功 / 正在被其他实例处理 / 崩溃重放进入 → claim 失败 → 跳过，避免重复私信骚扰用户；
+  // - 认领成功 → 本实例负责发送；发送失败会释放认领，留待重启重放重试。
+  // 用 claim（SETNX）而非 has，才能同时防住"两个实例并发处理同一条"。
+  if (!ctx.sentLedger.claim(key)) {
+    log('SKIP_ALREADY_CLAIMED', { platform: job.platform, msgId: job.msgId });
+    return;
+  }
   // 生产保护：dryRun=false 但验签关闭时拒绝该平台发送，防止公网伪造私信刷回复
   if (!cfg.dryRun && !cfg.verifyStrict) {
     log('UNSAFE_CONFIG', { platform: job.platform, reason: 'DRY_RUN=false 且 VERIFY_STRICT=false，拒绝自动回复' });
+    ctx.sentLedger.release(key);
     return;
   }
   var session = ctx.store.getOrCreate(job.conversationId);
@@ -168,7 +169,8 @@ async function handleJob(job) {
       reason: 'send_failed', text: result.text, response: sent && sent.response,
     });
     log('SEND_FAILED', { platform: job.platform, msgId: job.msgId });
-    return; // 不记 done，留待重启重放
+    ctx.sentLedger.release(key); // 释放认领，留待重启重放重试
+    return; // 不记 done
   }
   if (sent.ok) ctx.store.onAutoReply(session, result.text, result.fingerprint);
 

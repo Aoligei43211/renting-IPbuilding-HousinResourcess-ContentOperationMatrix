@@ -5,6 +5,33 @@
 const { cloud } = require('./cloud.js');
 const video = require('./video.js');
 const compliance = require('./compliance.js');
+const policy = require('./listing-policy.js');
+const SCHEMA = require('../data/listing-schema.js');
+
+// ===== 公开读列白名单（隐私硬边界）=====
+// 用户明确要求：找房端隐藏「楼栋号 / 联系方式 / 凭证编号」。RLS 只过滤行、不过滤列，
+// 原来的 select('*') 会把这些敏感列一并拉到客户端（即使 WXML 不展示，抓包仍可拿到）。
+// 因此公开读一律走显式列白名单；管理端 listManaged/myListings 仍读全列（后台核验需要
+// building / evidence_no，且这些行由 RLS 限定为本人或本城管理员可见）。
+//
+// 【可选根治】云端执行 server/db/2026-11-22-listing-identity-audit.sql 的 Part 6 后，
+// 会建 listings_public 视图（列与本白名单完全一致，且 WHERE 限定已核验上架）。
+// 把下面的 PUBLIC_TABLE 改成 'listings_public' 即可让恶意客户端直接请求 select=*
+// 也拿不到敏感列。默认保持 'listings' 是为了在云端尚未建视图时不致整体不可用。
+const PUBLIC_TABLE = 'listings';
+const PUBLIC_COLUMNS = [
+  'id', 'owner_id', 'city', 'district', 'community_id', 'community_name', 'lat', 'lng',
+  'vertical', 'publisher_type', 'publisher_kind', 'source_type',
+  'title', 'price', 'price_unit', 'area', 'area_type', 'rooms', 'floor', 'orientation',
+  'decoration', 'term_months', 'move_in', 'facilities', 'school_zone',
+  // 合规必载事项：依法可公开展示
+  'verify_code', 'license_no', 'agency_name', 'agent_name',
+  'description', 'disclosure', 'images', 'videos', 'voice',
+  'status', 'audit_status', 'compliance_passed', 'price_valid_until',
+  'created_at', 'updated_at',
+  // 明确排除：building / business_phone / show_phone / evidence_type / evidence_no /
+  //           truth_pledged / audit_note / audited_by / audited_at / owner_name / owner_type
+].join(',');
 
 function unwrap(result) {
   if (result.error) throw new Error(result.error.message || '数据请求失败');
@@ -50,7 +77,9 @@ async function createCommunity(payload) {
 // ===== 房源 =====
 async function listListings(query) {
   var q = query || {};
-  var b = cloud.database.from('listings').select('*').eq('status', 'published');
+  // 只公开「已上架 + 真实性核验通过」的房源，未核验/驳回的不会进入找房结果。
+  // select 走列白名单：楼栋号/电话/凭证编号根本不进入客户端（隐私硬边界）。
+  var b = cloud.database.from(PUBLIC_TABLE).select(PUBLIC_COLUMNS).eq('status', 'published').eq('audit_status', 'approved');
   if (q.vertical) b = b.eq('vertical', q.vertical);
   if (q.city) b = b.eq('city', q.city);
   if (q.district) b = b.eq('district', q.district);
@@ -82,10 +111,13 @@ async function listListings(query) {
 }
 
 async function getListing(id) {
-  var row = unwrap(await cloud.database.from('listings').select('*').eq('id', id).single());
+  // 公开详情同样只取白名单列；页面再用 policy.isPubliclyVisible 二次把关。
+  var row = unwrap(await cloud.database.from(PUBLIC_TABLE).select(PUBLIC_COLUMNS).eq('id', id).single());
   return row;
 }
 
+// 管理端：需要 building / evidence_no 等敏感列用于后台核验，故读全列。
+// 安全性由 RLS 保证（本人 / 本城管理员），不依赖前端白名单。
 async function myListings() {
   var uid = await currentUid();
   if (!uid) throw new Error('请先登录');
@@ -93,9 +125,31 @@ async function myListings() {
   return (rows || []).filter(function (l) { return l.owner_id === uid; });
 }
 
+// 上下架：任何登录用户均可操作本人房源（归属由 RLS 兜底，客户端只按 id 更新）。
+// 重新上架不改变真实性核验结果（无需重复审核），仅下架/上架状态切换。
 async function setListingStatus(id, status) {
-  var rows = unwrap(await cloud.database.from('listings').update({ status: status, updated_at: new Date().toISOString() }).eq('id', id).select());
-  if (!rows || !rows.length) throw new Error('房源不存在或不是你发布的');
+  var next = status === 'published' ? 'published' : 'offline';
+  var rows = unwrap(await cloud.database.from('listings').update({ status: next, updated_at: new Date().toISOString() }).eq('id', id).select());
+  if (!rows || !rows.length) throw new Error('房源不存在或无权操作');
+  return rows[0];
+}
+
+// 管理员核验房源真实性：approved 通过（可公开），rejected 驳回（不可公开）。
+// 仅管理员可调用：依赖 RLS 的 profiles 角色判断 + 城市收窄。
+async function auditListing(id, decision, note) {
+  var d = decision === 'approved' ? 'approved' : decision === 'rejected' ? 'rejected' : null;
+  if (!d) throw new Error('审核结论无效');
+  var p = await cloud.auth.getSession();
+  var uid = p && p.data && p.data.user ? p.data.user.id : '';
+  var patch = {
+    audit_status: d,
+    audit_note: String(note || '').slice(0, 300),
+    audited_by: uid,
+    audited_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  var rows = unwrap(await cloud.database.from('listings').update(patch).eq('id', id).select());
+  if (!rows || !rows.length) throw new Error('房源不存在或无权审核');
   return rows[0];
 }
 
@@ -115,8 +169,15 @@ async function listManaged(profile) {
   return rows.filter(function (l) { return l.owner_id === uid; });
 }
 
+// 改价：任何登录用户均可改本人房源价格。价格是真实性的一部分，改价后真实性核验作废，
+// 需管理员重新核验（audit_status 回到 pending）后才继续公开，避免"低价引流、高价成交"。
 async function updatePrice(id, price, priceUnit) {
-  var patch = { price: Number(price), updated_at: new Date().toISOString() };
+  var patch = {
+    price: Number(price),
+    audit_status: 'pending',
+    audit_note: '价格已修改，待重新核验',
+    updated_at: new Date().toISOString(),
+  };
   if (priceUnit) patch.price_unit = priceUnit;
   var rows = unwrap(await cloud.database.from('listings').update(patch).eq('id', id).select());
   if (!rows || !rows.length) throw new Error('房源不存在或无权修改');
@@ -135,6 +196,11 @@ async function createListing(payload) {
   }
   // 合规尾板强制随房源正文落库：任何读取 description 的入口（卡片/地图/分享）都自带声明。
   // 注意扫描在拼接前完成，避免尾板中的"不作升学承诺"等否定式表述被规则误命中。
+  // 真实性闸门：承诺 + 凭证 + 价格有效期必须齐全（用户要求"真实房源真实价格"）。
+  var truth = policy.truthCheck(payload);
+  if (!truth.passed) throw new Error('真实性信息不完整：请提供' + truth.missing.join('、'));
+
+  var pt = SCHEMA.getPublisherType(payload.publisher_type || payload.source_type || '');
   var fullDescription = [payload.description || '', check.disclosure].filter(Boolean).join('\n\n');
   var row = {
     owner_name: await currentName(),
@@ -146,7 +212,10 @@ async function createListing(payload) {
     lat: payload.lat || null,
     lng: payload.lng || null,
     vertical: payload.vertical,
-    source_type: payload.source_type || '',
+    // 身份：publisher_type 是四类口径（含售房扩展），source_type 保留给旧筛选器
+    publisher_type: pt.key,
+    publisher_kind: pt.kind,
+    source_type: payload.source_type || pt.sourceType || '',
     title: payload.title,
     price: payload.price || null,
     price_unit: payload.price_unit || '',
@@ -154,6 +223,8 @@ async function createListing(payload) {
     area_type: payload.area_type || '建筑面积',
     rooms: payload.rooms || '',
     floor: payload.floor || '',
+    // 楼栋号/门牌仅发布时留存、后台核验用；找房端不展示
+    building: String(payload.building || '').slice(0, 60),
     orientation: payload.orientation || '',
     decoration: payload.decoration || '',
     term_months: payload.term_months || null,
@@ -165,13 +236,22 @@ async function createListing(payload) {
     agency_name: payload.agency_name || '',
     agent_name: payload.agent_name || '',
     business_phone: payload.business_phone || '',
-    show_phone: !!payload.show_phone,
+    show_phone: false, // 永不公开展示电话：联系一律走站内分流
+    // 真实性凭证
+    truth_pledged: true,
+    evidence_type: payload.evidence_type || '',
+    evidence_no: String(payload.evidence_no || '').slice(0, 80),
     description: fullDescription,
     disclosure: check.disclosure,
     images: JSON.stringify(payload.images || []),
     videos: JSON.stringify(payload.videos || []),
     voice: payload.voice || '',
-    status: 'published',
+    // 发布先进待核验，管理员通过后才公开（status + audit_status 双门槛）
+    status: 'offline',
+    audit_status: 'pending',
+    audit_note: '',
+    audited_by: '',
+    audited_at: '',
     compliance_passed: true,
     compliance_note: compliance.toAudit(check.textScan),
     price_valid_until: payload.price_valid_until || '',
@@ -216,41 +296,49 @@ async function resolveMedia(jsonPaths, ttl) {
 }
 
 // ===== 联系房源发布者（站内，不向站外导流）=====
+// 详情表单与匿名留资页共用同一套校验+打分：手机号格式、note 截断、控制字符过滤、
+// trackCode 白名单、意向打分与 consent 版本，避免详情入口绕过校验污染归因与线索库。
 async function contactPublisher(payload) {
+  // 联系分流由服务端按房源身份决定，不信任前端传来的 ownerCode：
+  // 机构类 → 推送者本人；个人房东 → ADMIN::城市（城市/主管理员受理）。
+  var l = payload.listing || null;
+  var routedOwner = l ? policy.contactOwnerCode(l) : payload.ownerCode;
+  var route = l ? policy.contactRoute(l) : 'publisher';
+  var leadRow = require('./leads.js').buildLeadRow({
+    ownerCode: routedOwner,
+    ownerName: payload.ownerName,
+    name: payload.name,
+    phone: payload.phone,
+    demandType: payload.vertical === 'property' ? '买房' : '租房',
+    budget: payload.budget,
+    area: payload.area,
+    moveIn: payload.bookTime,
+    note: payload.message,
+    source: payload.source || '小程序房源详情',
+    vertical: payload.vertical,
+    city: payload.city,
+    listingId: payload.listingId,
+    trackCode: payload.trackCode,
+    demandDetail: payload.demand,
+  }, { strictOwner: false });
+  // 记录分流路由，便于管理员后台按"待受理"筛选个人房源咨询。
+  leadRow.contact_route = route;
+  // 校验不通过时 buildLeadRow 抛错，两条表都不会写入，避免半截数据。
   var row = {
     listing_id: payload.listingId,
-    owner_code: payload.ownerCode,
-    from_name: payload.name || '',
-    from_phone: payload.phone || '',
+    owner_code: leadRow.owner_code,
+    contact_route: route,
+    from_name: leadRow.name,
+    from_phone: leadRow.phone,
     from_demand: payload.demand || '',
     intent: payload.intent || 'consult',
-    message: payload.message || '',
+    message: leadRow.note || '',
     book_time: payload.bookTime || '',
-    track_code: payload.trackCode || '',
+    track_code: leadRow.track_code || '',
     city: payload.city || '',
     status: 'new',
   };
   var inquiry = unwrap(await cloud.database.from('inquiries').insert(row).select());
-
-  // 同步落一条线索，打通归因闭环
-  var leadRow = {
-    owner_code: payload.ownerCode,
-    owner_name: payload.ownerName || '',
-    name: payload.name || '',
-    phone: payload.phone || '',
-    demand_type: payload.vertical === 'property' ? '买房' : '租房',
-    budget: payload.budget || '',
-    area: payload.area || '',
-    move_in: payload.bookTime || '',
-    note: payload.message || '',
-    source: payload.source || '小程序房源详情',
-    vertical: payload.vertical || 'rental',
-    city: payload.city || '',
-    listing_id: payload.listingId,
-    track_code: payload.trackCode || '',
-    status: 'new',
-    demand_detail: payload.demand || '',
-  };
   unwrap(await cloud.database.from('leads').insert(leadRow).select());
   return inquiry && inquiry[0];
 }
@@ -261,6 +349,8 @@ async function myInquiries() {
 }
 
 module.exports = {
+  PUBLIC_TABLE: PUBLIC_TABLE,
+  PUBLIC_COLUMNS: PUBLIC_COLUMNS,
   ensureLogin: ensureLogin,
   currentUid: currentUid,
   listCommunities: listCommunities,
@@ -271,6 +361,7 @@ module.exports = {
   listManaged: listManaged,
   setListingStatus: setListingStatus,
   updatePrice: updatePrice,
+  auditListing: auditListing,
   createListing: createListing,
   uploadMedia: uploadMedia,
   resolveMedia: resolveMedia,

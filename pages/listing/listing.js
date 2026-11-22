@@ -1,5 +1,6 @@
 const listings = require('../../utils/listings.js');
 const compliance = require('../../utils/compliance.js');
+const policy = require('../../utils/listing-policy.js');
 
 const app = getApp();
 
@@ -22,7 +23,9 @@ Page({
     submitting: false,
     success: false,
     trackCode: '',
-    canCall: false,
+    publisherName: '',
+    publisherKind: '',
+    contactHint: '',
   },
 
   onLoad(options) {
@@ -37,7 +40,9 @@ Page({
     this.setData({ loading: true, error: '' });
     try {
       var l = await listings.getListing(this.data.id);
-      if (!l) throw new Error('房源不存在或已下架');
+      if (!l) throw new Error('房源不存在');
+      // 仅展示已上架且真实性核验通过的房源；待核验/驳回/下架不对找房用户公开。
+      if (!policy.isPubliclyVisible(l)) throw new Error('该房源暂未公开（未上架或未通过真实性核验）');
       var imgs = await listings.resolveMedia(l.images);
       var vids = await listings.resolveMedia(l.videos);
       var voiceUrls = l.voice ? await listings.resolveMedia(JSON.stringify([l.voice])) : [];
@@ -57,7 +62,9 @@ Page({
         videos: vids,
         voiceUrl: voiceUrls[0] || '',
         disclosure: descHasTail ? '' : tail,
-        canCall: !!l.show_phone && !!l.business_phone,
+        publisherName: policy.publisherName(l),
+        publisherKind: l.publisher_kind === 'org' ? '机构/经营者' : '个人房东',
+        contactHint: policy.contactHint(l),
         loading: false,
       });
     } catch (e) {
@@ -79,12 +86,6 @@ Page({
     require('../../utils/speech.js').playVoice(this.data.voiceUrl);
   },
 
-  callPublisher() {
-    var l = this.data.item;
-    if (!l || !l.show_phone || !l.business_phone) return;
-    wx.makePhoneCall({ phoneNumber: l.business_phone });
-  },
-
   async submitContact() {
     if (this.data.submitting) return;
     var name = (this.data.name || '').trim();
@@ -96,6 +97,7 @@ Page({
     try {
       await listings.contactPublisher({
         listingId: l.id,
+        listing: l, // 分流在服务端按身份决定，不信任前端 ownerCode
         ownerCode: l.owner_id,
         ownerName: l.owner_name || '',
         name: name,
@@ -112,7 +114,7 @@ Page({
         area: l.district || '',
       });
       this.setData({ submitting: false, success: true });
-      wx.showToast({ title: '已提交，发布者会联系你', icon: 'success' });
+      wx.showToast({ title: '已提交，受理方会联系你', icon: 'success' });
     } catch (e) {
       this.setData({ submitting: false, error: (e && e.message) || '提交失败' });
     }

@@ -22,6 +22,10 @@ Page({
     decorationOptions: F.decoration, termOptions: F.termOptions, moveInOptions: F.moveInOptions,
     facilityOptions: [], schoolZone: '', verifyCode: '', licenseNo: '',
     agencyName: '', agentName: '', businessPhone: '', showPhone: false, description: '',
+    // 真实性：身份(含售房扩展)、楼栋号(留存不展示)、凭证类型/编号、承诺
+    evidenceTypes: SCHEMA.EVIDENCE_TYPES.map(function (e) { return e.name; }),
+    evidenceTypeIndex: 0, evidenceNo: '', building: '',
+    publisherHint: '', truthPledged: false,
     imagePaths: [], videoPaths: [], voicePath: '', recording: false,
     scan: null, scanSummary: '', agreed: false,
     loading: false, error: '', success: '', recorder: null,
@@ -35,6 +39,7 @@ Page({
       districtNames: ['全部区域'].concat(cities.getDistricts(cs[0].key)),
       facilityOptions: F.facilityOptions.map(function (n) { return { name: n, checked: false }; }),
       sourceTypes: SCHEMA.getVertical('rental').sourceTypes,
+      publisherHint: this.publisherHintFor('rental', SCHEMA.getVertical('rental').sourceTypes[0].key),
     });
     this.loadCommunities();
   },
@@ -62,19 +67,34 @@ Page({
 
   switchVertical(e) {
     var v = e.currentTarget.dataset.v;
+    var types = SCHEMA.getVertical(v).sourceTypes;
     this.setData({
       vertical: v,
       priceUnit: v === 'property' ? '万元' : '元/月',
-      sourceTypes: SCHEMA.getVertical(v).sourceTypes,
+      sourceTypes: types,
       sourceIndex: 0,
+      publisherHint: this.publisherHintFor(v, types[0].key),
     });
   },
 
-  onSource(e) { this.setData({ sourceIndex: Number(e.detail.value) }); },
+  publisherHintFor(vertical, key) {
+    var t = SCHEMA.getPublisherType(key);
+    var who = t.kind === 'org' ? '机构/经营者：客户咨询将直接联系你（推送链接的人）' : '个人房东：客户咨询由城市管理员或主管理员受理，不直接公开你的联系方式';
+    return t.name + ' · ' + who;
+  },
+
+  onSource(e) {
+    var i = Number(e.detail.value);
+    this.setData({
+      sourceIndex: i,
+      publisherHint: this.publisherHintFor(this.data.vertical, this.data.sourceTypes[i].key),
+    });
+  },
   onInput(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value }); },
   onPicker(e) { this.setData({ [e.currentTarget.dataset.field]: Number(e.detail.value) }); },
   onPhoneAgree(e) { this.setData({ showPhone: !!e.detail.value }); },
   onAgree(e) { this.setData({ agreed: !!e.detail.value }); },
+  onTruthAgree(e) { this.setData({ truthPledged: !!e.detail.value }); },
 
   toggleFacility(e) {
     var name = e.currentTarget.dataset.name;
@@ -147,7 +167,9 @@ Page({
   buildPayload(media) {
     var d = this.data;
     var m = media || { images: [], videos: [], voice: '' };
-    var sourceType = d.sourceTypes[d.sourceIndex].key;
+    var publisherType = d.sourceTypes[d.sourceIndex].key;
+    var pt = SCHEMA.getPublisherType(publisherType);
+    var sourceType = pt.sourceType; // 旧筛选器粗分类
     var communityId = null;
     var communityName = '';
     if (d.communityIndex > 0 && d.communities[d.communityIndex - 1]) {
@@ -163,6 +185,7 @@ Page({
       community_name: communityName,
       lat: d.lat, lng: d.lng,
       vertical: d.vertical,
+      publisher_type: publisherType,
       source_type: sourceType,
       owner_type: sourceType,
       title: d.title.trim(),
@@ -180,6 +203,10 @@ Page({
       school_zone: d.schoolZone.trim(),
       verify_code: d.verifyCode.trim(),
       license_no: d.licenseNo.trim(),
+      building: d.building.trim(),
+      evidence_type: SCHEMA.EVIDENCE_TYPES[d.evidenceTypeIndex] ? SCHEMA.EVIDENCE_TYPES[d.evidenceTypeIndex].key : '',
+      evidence_no: d.evidenceNo.trim(),
+      truth_pledged: !!d.truthPledged,
       agency_name: d.agencyName.trim(),
       agent_name: d.agentName.trim(),
       business_phone: d.businessPhone.trim(),
@@ -206,7 +233,12 @@ Page({
     if (this.data.loading) return;
     if (!this.data.title.trim()) { this.setData({ error: '请填写房源标题' }); return; }
     if (!this.data.agreed) { this.setData({ error: '请先确认已取得业主书面委托并核验房源信息' }); return; }
-    var check = compliance.scanListing(this.buildPayload());
+    // 真实性闸门：承诺 + 凭证类型/编号 + 价格有效期必须齐全
+    var payloadForCheck = this.buildPayload();
+    var policy = require('../../utils/listing-policy.js');
+    var truth = policy.truthCheck(payloadForCheck);
+    if (!truth.passed) { this.setData({ error: '为保证真实房源，请补齐：' + truth.missing.join('、') }); return; }
+    var check = compliance.scanListing(payloadForCheck);
     if (!check.passed) {
       this.setData({ scan: check, error: '合规自检未通过，请先按提示修改后再发布。' });
       return;
@@ -233,8 +265,11 @@ Page({
       }
       var payload = this.buildPayload({ images: imgs, videos: vids, voice: voice });
       var row = await listings.createListing(payload);
-      this.setData({ loading: false, success: '房源已发布到 ' + (payload.community_name || payload.city) + '（编号 ' + row.id + '）' });
-      wx.showToast({ title: '发布成功', icon: 'success' });
+      this.setData({
+        loading: false,
+        success: '房源已提交到 ' + (payload.community_name || payload.city) + '（编号 ' + row.id + '），进入待核验队列；管理员核对真实性与价格通过后才会在地图公开，可通过「房源管理」查看进度。',
+      });
+      wx.showToast({ title: '已提交待核验', icon: 'success' });
     } catch (e) {
       this.setData({ loading: false, error: (e && e.message) || '发布失败' });
     }

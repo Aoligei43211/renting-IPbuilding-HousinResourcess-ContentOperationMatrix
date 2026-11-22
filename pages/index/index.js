@@ -52,6 +52,11 @@ Page({
 
   onShow() {
     if (!this.data.roleText) this.loadRole();
+    // 地图页点「AI 助手重说需求」回来后，清空旧需求进入重新对话
+    if (app.globalData.restateNeeds) {
+      app.globalData.restateNeeds = false;
+      this.restateNeeds();
+    }
   },
 
   async loadRole() {
@@ -242,14 +247,34 @@ Page({
   },
 
   goMap() {
+    // 先说清楚需求才进地图：至少要有需求对话产出的、非空的需求字段，避免无差别浏览全部房源。
     var r = this.data.requirement || { vertical: this.data.vertical, fields: {}, district: '', city: '' };
     r = this.collectFields(r);
+    var hasNeed = Object.keys(r.fields || {}).some(function (k) {
+      var v = String(r.fields[k] || '').trim();
+      return v && v !== '不限';
+    });
+    if (!hasNeed) {
+      this.setData({ error: '请先用一句话说清楚你的需求（预算、位置、租期/来源等），再进地图找房。' });
+      wx.showToast({ title: '先说说你的需求', icon: 'none' });
+      return;
+    }
     var cityKey = this.data.cities[this.data.cityIndex].key;
     var q = reqEngine.toQuery(r, cityKey);
     app.globalData.city = cityKey;
     app.globalData.requirement = r;
     app.globalData.query = q;
     wx.navigateTo({ url: '/pages/map/map' });
+  },
+
+  // 地图页「AI 助手 · 重说需求」回到对话页：清空旧需求与追问，让用户重新说。
+  restateNeeds() {
+    this.setData({
+      requirement: null, summary: '', ready: false, error: '',
+      askVisible: false, pendingKey: '', pendingLabel: '', followOptions: [],
+      inputText: '',
+    });
+    this.say('ai', '好的，重新说一次你的需求吧：预算、位置、' + (this.data.vertical === 'property' ? '来源与配套' : '租期与入住时间') + '。');
   },
 
   goPublish() { wx.navigateTo({ url: '/pages/publish/publish' }); },

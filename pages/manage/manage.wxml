@@ -2,6 +2,7 @@
   <view class="head">
     <text class="title">房源管理</text>
     <text class="sub">当前身份：{{roleText}} · 管理范围：{{scopeText}}</text>
+    <text class="sub">任何人都可以管理自己发布的房源：上下架、改价；改价后需管理员重新核验才会公开。</text>
   </view>
 
   <view wx:if="{{error}}" class="notice danger"><text class="notice-text">{{error}}</text></view>
@@ -53,8 +54,10 @@
       <view class="row">
         <text class="listing-title">{{item.title}}</text>
         <text class="badge {{item.status === 'published' ? 'green' : 'gray'}}">{{item.statusName}}</text>
+        <text class="badge {{item.auditStatus === 'approved' ? 'green' : (item.auditStatus === 'rejected' ? 'red' : 'amber')}}">{{item.auditName}}</text>
       </view>
       <text class="listing-meta">{{item.community}} · {{item.verticalName}} · {{item.priceText}}</text>
+      <text wx:if="{{!item.visible}}" class="listing-meta">未对找房用户公开：{{item.auditStatus === 'rejected' ? '核验未通过，请修改后重新提交' : '等待管理员核验真实性与价格'}}</text>
       <view class="listing-actions">
         <button wx:if="{{item.status === 'published'}}" class="action" data-id="{{item.id}}" data-to="offline" data-name="{{item.title}}" catchtap="toggleStatus">下架</button>
         <button wx:else class="action" data-id="{{item.id}}" data-to="published" data-name="{{item.title}}" catchtap="toggleStatus">上架</button>

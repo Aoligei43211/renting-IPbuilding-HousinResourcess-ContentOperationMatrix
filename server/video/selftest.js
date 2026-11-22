@@ -96,6 +96,23 @@ check('干净文案通过', g1.passed === true);
 var g2 = server.gate('學區房，保证入学，稳赚不赔', 'property');
 check('违禁文案被拦截', g2.passed === false && !!g2.safeText);
 check('拦截后返回安全文案', g2.safeText !== '學區房，保证入学，稳赚不赔');
+check('title/subtitle/roles 夹带违禁词被拦截', server.gate(TEXT, 'rental', ['干净标题', ['学区房']]).passed === false);
+check('合规模块就绪（fail-closed 前提）', server.complianceReady === true);
+
+console.log('\n=== 鉴权与白名单 ===');
+check('type 白名单拒绝原型链键', C.hasOwn(C.JOB_TYPES, '__proto__') === false && C.hasOwn(C.JOB_TYPES, 'toString') === false);
+check('type 白名单接受自有键', C.hasOwn(C.JOB_TYPES, 'talking') === true);
+var jobIdA = server.newJobId(), jobIdB = server.newJobId();
+check('job id 不可预测（UUID）', jobIdA !== jobIdB && /^[0-9a-f-]{30,}$/i.test(jobIdA), jobIdA);
+check('负预算上限被拒', (function () {
+  try { process.env.VIDEO_MAX_YUAN = '-1'; C.load(); return false; }
+  catch (e) { return /VIDEO_MAX_YUAN/.test(e.message); }
+  finally { delete process.env.VIDEO_MAX_YUAN; }
+})());
+check('速率限制触发', (function () {
+  for (var i = 0; i < 30; i++) server.rateOk('__selftest__');
+  return server.rateOk('__selftest__') === false;
+})());
 
 console.log('\n=== 端到端任务 ===');
 var j1 = { id: 'T1', type: 'script', input: { text: TEXT, vertical: 'rental' } };

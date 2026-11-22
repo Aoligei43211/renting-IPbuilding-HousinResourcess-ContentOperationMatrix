@@ -27,6 +27,10 @@ function normalizeText(text) {
     if (typeof s.normalize === 'function') s = s.normalize('NFKC'); // 全角字母数字 → 半角
   } catch (e) {}
   s = s.replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, ''); // 零宽字符/软连字符
+  // 剥离 emoji 与装饰符号：辅助平面 emoji 用代理对匹配（兼容不支持 u flag 的运行环境），
+  // BMP 段的杂项符号/装饰/选择符单列。否则 "学😀区房" 这类插表情写法会绕过规则匹配。
+  s = s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, ''); // 辅助平面（绝大多数 emoji）
+  s = s.replace(/[\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u20E3]/g, ''); // BMP 符号/装饰/变体选择符/keycap
   s = s.replace(/\s+/g, ''); // 空格插入（含全角空格）
   s = s.replace(/[\u3400-\u9fff]/g, function (ch) { return TRAD_TO_SIMP[ch] || ch; });
   return s;
@@ -114,7 +118,7 @@ const RULES = [
 
 // 房源发布前的必载事项检查（对结构化字段，不是对文案）
 const REQUIRED_DISCLOSURES = [
-  { key: 'areaType', label: '面积口径', law: '《房地产广告发布规定》第4条：面积应表明为建筑面积或套内建筑面积', check: function (l) { return !!l.areaType && !!l.area; } },
+  { key: 'areaType', label: '面积口径', law: '《房地产广告发布规定》第4条：面积应表明为建筑面积或套内建筑面积', check: function (l) { return !!(l.area_type || l.areaType) && !!l.area; } },
   { key: 'priceValid', label: '价格有效期', law: '《房地产广告发布规定》第10条：价格应明示有效期限', check: function (l) { return !!l.price_valid_until; } },
   { key: 'verifyCode', label: '房源核验 / 业主委托', law: '《房地产经纪管理办法》：经委托人书面同意并核验后方可发布', check: function (l) { return !!l.verify_code || l.source_type === 'landlord' || l.source_type === 'owner'; } },
   { key: 'agency', label: '机构备案与从业人员', law: '住建部 2023 意见：线上宣传应主动公示机构备案信息与从业人员信息', check: function (l) { return l.source_type !== 'agent' || (!!l.agency_name && !!l.agent_name); } },

@@ -125,7 +125,20 @@ var allowed = 0;
 for (var i = 0; i < 10; i++) { if (store.canReply(s4)) { store.onAutoReply(s4, '回复' + i, 'fp' + i); allowed++; } }
 check('视频号窗口最多回5条', allowed === 5, allowed);
 
-console.log('\n=== 6. 发送客户端：dry-run 不联网 ===');
+console.log('\n=== 6. 跨进程原子状态：去重与幂等发送 ===');
+var atomic = require('../atomic-state.js');
+var atomDir = path.join(tmp, 'atomic');
+var ledgerA = atomic.createClaimStore(atomDir, 60000, 'sent');
+var ledgerB = atomic.createClaimStore(atomDir, 60000, 'sent'); // 模拟第二个实例指向同一目录
+check('同一消息首次认领成功', ledgerA.claim('plat:msg-1001') === true);
+check('并发实例重复认领被拒（去重）', ledgerB.claim('plat:msg-1001') === false);
+check('未过期认领 has=true', ledgerA.has('plat:msg-1001') === true);
+check('未认领消息 has=false', ledgerA.has('plat:msg-9999') === false);
+ledgerA.release('plat:msg-1001');
+check('释放后可重新认领（失败重试）', ledgerB.claim('plat:msg-1001') === true);
+check('不同消息互不干扰', ledgerA.claim('plat:msg-1002') === true && ledgerA.claim('plat:msg-1003') === true);
+
+console.log('\n=== 7. 发送客户端：dry-run 不联网 ===');
 (async function () {
   var wxSend = await wx.sendReply(cfgFor('wechat-kf'), {
     replyMeta: { touser: 'ext_user_001', open_kfid: 'kf_acct_1' },

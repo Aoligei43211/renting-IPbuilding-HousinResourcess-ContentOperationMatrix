@@ -31,7 +31,29 @@
       <view class="stat"><text class="stat-num">{{stats.leads}}</text><text class="stat-label">线索</text></view>
       <view class="stat"><text class="stat-num">{{stats.attributed}}</text><text class="stat-label">已归因</text></view>
       <view class="stat"><text class="stat-num">{{stats.records}}</text><text class="stat-label">文案</text></view>
+      <view class="stat"><text class="stat-num">{{stats.pendingAudit}}</text><text class="stat-label">待核验</text></view>
     </view>
+  </view>
+
+  <view wx:if="{{isAdmin}}" class="card">
+    <view class="row">
+      <text class="section-title">房源真实性核验队列（{{auditRows.length}}）</text>
+      <button class="mini-button" bindtap="refreshAudit">刷新</button>
+    </view>
+    <text class="hint">逐条核对凭证原件、真实房源与真实价格；通过后才会对找房用户公开。楼栋号仅在此处用于核验，不对外展示。</text>
+    <view wx:for="{{auditRows}}" wx:key="id" class="audit-row">
+      <text class="audit-title">#{{item.id}} {{item.title}}</text>
+      <text class="audit-line">{{item.community}} · {{item.priceText}}</text>
+      <text class="audit-line">发布身份：{{item.publisherName}}（{{item.publisherKind}}）</text>
+      <text class="audit-line">凭证：{{item.evidenceName}} · {{item.evidenceNo}} · 楼栋：{{item.building}}</text>
+      <text class="audit-line">真实性承诺：{{item.pledged ? '已勾选' : '未勾选'}}</text>
+      <text wx:if="{{item.auditNote}}" class="audit-line">说明：{{item.auditNote}}</text>
+      <view class="audit-actions">
+        <button class="mini-button green" data-id="{{item.id}}" data-decision="approved" bindtap="auditConfirm">通过并上架</button>
+        <button class="mini-button gray" data-id="{{item.id}}" data-decision="rejected" bindtap="auditConfirm">驳回</button>
+      </view>
+    </view>
+    <view wx:if="{{!auditRows.length}}" class="hint">当前没有待核验房源。</view>
   </view>
 
   <view wx:if="{{isAdmin}}">

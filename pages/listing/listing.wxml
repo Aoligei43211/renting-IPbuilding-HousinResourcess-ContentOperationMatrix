@@ -22,6 +22,8 @@
       <text wx:if="{{item.price_valid_until}}" class="detail-line">价格有效期：{{item.price_valid_until}}</text>
       <text wx:if="{{item.verify_code}}" class="detail-line">房源核验码：{{item.verify_code}}</text>
       <text wx:if="{{item.agency_name}}" class="detail-line">发布机构：{{item.agency_name}} · 从业人员：{{item.agent_name || '—'}}</text>
+      <text class="detail-line">发布身份：{{publisherName}}（{{publisherKind}}）</text>
+      <!-- 楼栋号、门牌、电话、凭证编号均不向找房用户展示，仅管理员核验可见 -->
     </view>
 
     <view wx:if="{{item.description}}" class="card">
@@ -44,24 +46,23 @@
     </view>
 
     <view class="card">
-      <text class="section-title">联系房源发布者</text>
-      <text class="hint">全部在小程序站内完成，不引导到站外、不展示联系方式给未主动发起咨询的人</text>
+      <text class="section-title">联系看房</text>
+      <text class="hint">全部在小程序站内完成，不展示电话、楼栋号与门牌。{{contactHint}}</text>
       <view class="contact-grid">
         <button class="contact-btn" data-intent="consult" bindtap="openForm">站内咨询</button>
         <button class="contact-btn" data-intent="tour" bindtap="openForm">预约看房</button>
-        <button wx:if="{{canCall}}" class="contact-btn green" bindtap="callPublisher">拨打电话</button>
       </view>
     </view>
 
     <view wx:if="{{showForm}}" class="card form-card">
       <text class="section-title">{{intent === 'tour' ? '预约看房' : '咨询这套房'}}</text>
       <input class="input" placeholder="怎么称呼你" value="{{name}}" data-field="name" bindinput="onInput" />
-      <input class="input" placeholder="手机号或邮箱（发布者用来回复你）" value="{{phone}}" data-field="phone" bindinput="onInput" />
+      <input class="input" placeholder="手机号或邮箱（受理方用来回复你）" value="{{phone}}" data-field="phone" bindinput="onInput" />
       <input wx:if="{{intent === 'tour'}}" class="input" placeholder="希望看房时间，如 周六下午" value="{{bookTime}}" data-field="bookTime" bindinput="onInput" />
       <textarea class="textarea short" placeholder="还想了解什么？例如产权、押付方式、通勤" value="{{message}}" data-field="message" bindinput="onInput" />
-      <view class="notice soft"><text class="notice-text">提交即表示同意发布者就本次咨询与你联系；你可在发布者的线索库中要求删除信息。</text></view>
+      <view class="notice soft"><text class="notice-text">提交即表示同意受理方就本次咨询与你联系；你的联系方式仅用于本次看房对接，可要求删除。</text></view>
       <button class="primary-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submitContact">提交咨询</button>
-      <view wx:if="{{success}}" class="notice ok"><text class="notice-text">已送达发布者。你的需求与联系方式已记入其线索库，会带上来源文案归因码。</text></view>
+      <view wx:if="{{success}}" class="notice ok"><text class="notice-text">已送达受理方：{{contactHint}}</text></view>
       <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
       <button class="mini-button inline-btn" bindtap="closeForm">收起</button>
     </view>

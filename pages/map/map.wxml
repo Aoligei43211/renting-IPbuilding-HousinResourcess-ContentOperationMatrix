@@ -28,16 +28,21 @@
 
   <view wx:if="{{viewMode === 'list'}}" class="list-wrap">
     <view wx:for="{{list}}" wx:key="id" class="card house-card" data-id="{{item.id}}" bindtap="goDetail">
+      <view wx:if="{{item.coverUrl}}" class="house-cover-wrap">
+        <image src="{{item.coverUrl}}" class="house-cover" mode="aspectFill" />
+        <text wx:if="{{item.hasVideo}}" class="cover-video-badge">有视频</text>
+      </view>
       <view class="row">
         <text class="house-title">{{item.title}}</text>
         <text class="badge {{item.compliance_passed ? 'green' : 'amber'}}">{{item.compliance_passed ? '已核验' : '待核验'}}</text>
       </view>
-      <text class="house-line">{{item.community_name}} · {{item.district}} · {{item.rooms || '户型待填'}} · {{item.area || '—'}}㎡（{{item.area_type || '建筑面积'}}）</text>
+      <text class="house-line">{{item.addressText}} · {{item.rooms || '户型待填'}} · {{item.area || '—'}}㎡（{{item.area_type || '建筑面积'}}）</text>
       <view class="row house-bottom">
         <text class="house-price">{{item.price || '面议'}}{{item.price_unit}}</text>
-        <text class="house-source">{{item.source_type === 'agent' ? '中介房源' : (item.source_type === 'owner' ? '房东直售' : '房东直租')}}</text>
+        <text class="house-source">{{item.publisherName}}</text>
       </view>
       <text wx:if="{{item.facilities}}" class="house-line">配套：{{item.facilities}}</text>
+      <text class="house-line">（地址仅到小区/区域，楼栋门牌与联系方式已隐藏）</text>
     </view>
   </view>
 
@@ -45,6 +50,7 @@
   <view wx:if="{{loading}}" class="notice soft"><text class="notice-text">正在加载房源…</text></view>
   <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
 
-  <button class="primary-button" bindtap="goPublish">我也要发布房源</button>
-  <view class="footer-note"><text>底图为微信小程序原生地图（腾讯地图，GCJ-02）</text></view>
+  <button class="primary-button" bindtap="restateNeeds">AI 助手 · 重说需求 / 找其他房源</button>
+  <button class="mini-button inline-btn" bindtap="goPublish">我也要发布房源</button>
+  <view class="footer-note"><text>找房需先说需求；地址仅到小区/区域，楼栋门牌与联系方式已隐藏</text></view>
 </view>

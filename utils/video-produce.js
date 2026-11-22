@@ -15,11 +15,13 @@ function request(path, method, data) {
       reject(new Error('尚未配置视频服务地址，请在 video-service.config.js 填写 baseUrl（详见 server/video/README.md）'));
       return;
     }
+    var header = { 'Content-Type': 'application/json' };
+    if (CFG.apiToken) header['X-Video-Token'] = CFG.apiToken;
     wx.request({
       url: base() + path,
       method: method || 'GET',
       data: data || undefined,
-      header: { 'Content-Type': 'application/json' },
+      header: header,
       timeout: 30000,
       success: function (res) {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data);
@@ -43,7 +45,11 @@ function getJob(id) { return request('/job/' + encodeURIComponent(id), 'GET'); }
 function artifactUrl(artifactPath) {
   if (!artifactPath) return '';
   if (/^https?:\/\//.test(artifactPath)) return artifactPath;
-  return base() + '/out/' + String(artifactPath).replace(/^.*[\\/]out[\\/]/, '').replace(/^[\\/]+/, '');
+  var rel = String(artifactPath).replace(/^.*[\\/]out[\\/]/, '').replace(/^[\\/]+/, '');
+  var url = base() + '/out/' + rel;
+  // <image>/<web-view> 无法自定义请求头，产物鉴权走 query token
+  if (CFG.apiToken) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(CFG.apiToken);
+  return url;
 }
 
 module.exports = {

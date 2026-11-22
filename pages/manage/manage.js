@@ -32,13 +32,14 @@ Page({
   async load() {
     this.setData({ loading: true, error: '' });
     try {
+      // 任何登录用户都可管理自己发布的房源（上下架 / 改价）；归属由 RLS 兜底。
       var p = await roles.getProfile();
-      if (!roles.canManageListings(p)) {
-        this.setData({ loading: false, error: '当前账号没有房源管理权限。请联系主管理员开通房东或管理员角色。' });
-        return;
-      }
+      if (!p) { this.setData({ loading: false, error: '请先登录后管理你发布的房源。' }); return; }
       var rows = await listings.listManaged(p);
       var decorated = (rows || []).map(function (l) {
+        var audit = l.audit_status || 'pending';
+        var auditName = audit === 'approved' ? '已核验' : audit === 'rejected' ? '已驳回' : '待核验';
+        var visible = l.status === 'published' && audit === 'approved';
         return {
           id: l.id,
           title: l.title || '未命名房源',
@@ -48,8 +49,11 @@ Page({
           verticalName: l.vertical === 'property' ? '买房' : '租房',
           price: l.price,
           priceUnit: l.price_unit || '',
-          status: l.status || 'published',
+          status: l.status || 'offline',
           statusName: l.status === 'published' ? '在架' : '已下架',
+          auditStatus: audit,
+          auditName: auditName,
+          visible: visible,
           priceText: l.price ? (l.price + (l.price_unit || '')) : '价格待填',
         };
       });

@@ -51,15 +51,17 @@ function maskPhone(p) {
   return s.length > 6 ? s.slice(0, 3) + '***' : s;
 }
 
-async function submitLead(payload) {
+// 构造并校验一条线索记录（不落库）。匿名留资页 submitLead 与房源详情 contactPublisher 共用，
+// 保证两条入口的字段校验、长度截断、控制字符过滤与意向打分完全一致，杜绝详情表单绕过。
+// strictOwner：URL 参数入口需白名单防伪造；房源详情的 ownerCode 来自 DB 记录，可跳过该检查。
+function buildLeadRow(payload, opts) {
+  var o = opts || {};
   var ownerCode = (payload.ownerCode || '').trim();
   var name = (payload.name || '').trim();
   var phone = (payload.phone || '').trim();
 
   if (!ownerCode) throw new Error('缺少留资入口标识，请从正确的入口进入');
-  // 入口参数防伪造：uid/trackCode 走白名单字符集与长度限制，拒绝超长串、控制字符与注入。
-  // 注意：这只能挡住明显伪造；owner_code↔track_code 的真实归属应由服务端 RPC 校验（残余风险）。
-  if (!/^[A-Za-z0-9_\-]{8,64}$/.test(ownerCode)) throw new Error('留资入口标识格式不正确');
+  if (o.strictOwner !== false && !/^[A-Za-z0-9_\-]{8,64}$/.test(ownerCode)) throw new Error('留资入口标识格式不正确');
   var tk = (payload.trackCode || '').trim();
   if (tk && !/^[A-Za-z0-9_\-]{4,32}$/.test(tk)) throw new Error('归因码格式不正确');
   if (!name) throw new Error('请填写称呼');
@@ -76,7 +78,7 @@ async function submitLead(payload) {
     .filter(Boolean).join(' ');
   var scored = intent.scoreText(demandText, { vertical: payload.vertical || 'rental', source: payload.source || '' });
 
-  var row = {
+  return {
     owner_code: ownerCode,
     owner_name: payload.ownerName || null,
     name: name,
@@ -90,7 +92,7 @@ async function submitLead(payload) {
     vertical: payload.vertical || 'rental',
     city: payload.city || null,
     listing_id: payload.listingId || null,
-    track_code: payload.trackCode || null,
+    track_code: tk || null,
     status: 'new',
     demand_detail: payload.demandDetail || null,
     consent_version: payload.consentVersion || 'v2-2026-11-21',
@@ -99,7 +101,10 @@ async function submitLead(payload) {
     intent_signals: scored.hits.length ? JSON.stringify(scored.hits.map(function (h) { return h.key; })) : null,
     intent_risk: scored.risks.length ? JSON.stringify(scored.risks.map(function (r) { return r.key; })) : null,
   };
+}
 
+async function submitLead(payload) {
+  var row = buildLeadRow(payload, { strictOwner: true });
   var result = await cloud.database.from('leads').insert(row).select();
   if (result.error) {
     var msg = result.error.message || '提交失败';
@@ -221,6 +226,7 @@ module.exports = {
   LEAD_PAGE: LEAD_PAGE,
   buildLeadPath: buildLeadPath,
   getMyCode: getMyCode,
+  buildLeadRow: buildLeadRow,
   submitLead: submitLead,
   listMyLeads: listMyLeads,
   listVisibleLeads: listVisibleLeads,

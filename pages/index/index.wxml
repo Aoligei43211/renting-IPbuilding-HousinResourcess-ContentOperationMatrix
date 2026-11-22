@@ -75,10 +75,10 @@
     <text class="entry-arrow">›</text>
   </view>
 
-  <view wx:if="{{canManage}}" class="entry" bindtap="goManage">
+  <view class="entry" bindtap="goManage">
     <view class="entry-left">
-      <text class="entry-title">房源管理（语音 / 文字上下架）</text>
-      <text class="entry-desc">说一句「把国贸那套下架」即可操作，执行前会让你确认</text>
+      <text class="entry-title">房源管理（发布者可用：上下架 / 改价）</text>
+      <text class="entry-desc">管理自己发布的房源；任何人都能发布与上下架，改价后需管理员重新核验</text>
     </view>
     <text class="entry-arrow">›</text>
   </view>

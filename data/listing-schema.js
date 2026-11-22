@@ -2,6 +2,47 @@
 // 设计原则：房源是"事实对象"，字段未填写就不允许在文案里陈述。
 // 需求字段分赛道，租房与买卖的决策链不同，CTA 也不同。
 
+// 发布者身份（统一口径）：联系人分流只看 publisher_kind。
+// - person（个人房东）→ 咨询只由城市管理员 / 主管理员承接，不直接给个人联系方式
+// - org（中介/二房东/托管/装修代卖/法拍/资产拍卖）→ 咨询直达推送该链接的发布者
+// kind 决定分流；vertical 决定在哪个赛道展示；source_type 是给旧筛选器用的粗分类。
+const PUBLISHER_TYPES = [
+  { key: 'landlord', name: '房东直租', kind: 'person', vertical: 'rental', sourceType: 'landlord' },
+  { key: 'owner', name: '房东直售', kind: 'person', vertical: 'property', sourceType: 'owner' },
+  { key: 'subletter', name: '二房东', kind: 'org', vertical: 'both', sourceType: 'agent' },
+  { key: 'operator', name: '托管代运营公司', kind: 'org', vertical: 'both', sourceType: 'agent' },
+  { key: 'agent', name: '中介', kind: 'org', vertical: 'both', sourceType: 'agent' },
+  { key: 'renovation', name: '装修代卖', kind: 'org', vertical: 'property', sourceType: 'agent' },
+  { key: 'auction', name: '法拍', kind: 'org', vertical: 'property', sourceType: 'agent' },
+  { key: 'asset_auction', name: '资产拍卖', kind: 'org', vertical: 'property', sourceType: 'agent' },
+];
+
+// 真实性凭证类型（必填之一 + 编号）：发布即声明，管理员审核时才核验原件。
+const EVIDENCE_TYPES = [
+  { key: 'verify_code', name: '房源核验码' },
+  { key: 'entrust', name: '业主书面委托' },
+  { key: 'property_cert', name: '不动产权证' },
+  { key: 'business_license', name: '营业执照 + 委托' },
+  { key: 'auction_notice', name: '法院/拍卖公告' },
+  { key: 'other', name: '其他可核验凭证' },
+];
+
+// 审核状态：pending 待核验 / approved 已核验上架 / rejected 驳回
+const AUDIT_STATUS = [
+  { key: 'pending', name: '待核验' },
+  { key: 'approved', name: '已核验' },
+  { key: 'rejected', name: '已驳回' },
+];
+
+function publisherTypesFor(vertical) {
+  var v = vertical === 'property' ? 'property' : 'rental';
+  return PUBLISHER_TYPES.filter(function (t) { return t.vertical === v || t.vertical === 'both'; });
+}
+function getPublisherType(key) {
+  return PUBLISHER_TYPES.find(function (t) { return t.key === key; }) || PUBLISHER_TYPES[0];
+}
+function isOrgPublisher(key) { return getPublisherType(key).kind === 'org'; }
+
 const VERTICALS = {
   rental: {
     key: 'rental',
@@ -9,10 +50,7 @@ const VERTICALS = {
     priceLabel: '月租金',
     priceUnit: '元/月',
     cta: '约看房',
-    sourceTypes: [
-      { key: 'landlord', name: '房东直租' },
-      { key: 'agent', name: '中介房源' },
-    ],
+    sourceTypes: publisherTypesFor('rental').map(function (t) { return { key: t.key, name: t.name }; }),
   },
   property: {
     key: 'property',
@@ -20,10 +58,7 @@ const VERTICALS = {
     priceLabel: '总价',
     priceUnit: '万元',
     cta: '算资质 / 预约带看',
-    sourceTypes: [
-      { key: 'owner', name: '房东直售' },
-      { key: 'agent', name: '中介房源' },
-    ],
+    sourceTypes: publisherTypesFor('property').map(function (t) { return { key: t.key, name: t.name }; }),
   },
 };
 
@@ -91,12 +126,18 @@ function nextStatus(key) {
 
 module.exports = {
   VERTICALS: VERTICALS,
+  PUBLISHER_TYPES: PUBLISHER_TYPES,
+  EVIDENCE_TYPES: EVIDENCE_TYPES,
+  AUDIT_STATUS: AUDIT_STATUS,
   RENTAL_REQUIREMENT: RENTAL_REQUIREMENT,
   PROPERTY_REQUIREMENT: PROPERTY_REQUIREMENT,
   LISTING_FIELDS: LISTING_FIELDS,
   LEAD_STATUS: LEAD_STATUS,
   INQUIRY_INTENTS: INQUIRY_INTENTS,
   getVertical: getVertical,
+  getPublisherType: getPublisherType,
+  publisherTypesFor: publisherTypesFor,
+  isOrgPublisher: isOrgPublisher,
   getRequirementFields: getRequirementFields,
   getStatusName: getStatusName,
   nextStatus: nextStatus,

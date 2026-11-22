@@ -105,6 +105,73 @@ check('缺少 msg_id 被拒绝', verify.extractUserMessage(noId, cfg).ok === fal
 console.log('\n=== 6. 合规后置层独立验证 ===');
 var bad = compliance.scanText('学区房对口名校，保证升值，加微信领返点', { vertical: 'property' });
 check('违禁文本被拦截', bad.passed === false);
+// 归一化绕过防护：emoji 插入 / 繁体 / 零宽不再躲过规则匹配
+check('emoji 插入被归一化拦截', compliance.scanText('学😀区房', { vertical: 'rental' }).passed === false);
+check('繁体+emoji 被拦截', compliance.scanText('學😀區房', { vertical: 'property' }).passed === false);
+check('零宽字符被拦截', compliance.scanText('学\u200b区房', { vertical: 'rental' }).passed === false);
+// 字段错配回归：发布落库用 area_type，必载检查必须认这个字段
+var listingOK = {
+  title: '两室一厅', description: '精装好房', area: 60, area_type: '建筑面积',
+  price_valid_until: '2026-12-31', source_type: 'landlord', vertical: 'rental',
+};
+check('area_type 房源必载校验通过', compliance.scanListing(listingOK).passed === true);
+var listingNoArea = Object.assign({}, listingOK); delete listingNoArea.area_type;
+check('面积口径真正缺失仍被拦截', compliance.scanListing(listingNoArea).missing.some(function (m) { return m.key === 'areaType'; }));
+
+console.log('\n=== 6b. 房源身份/真实性/联系分流策略 ===');
+var lp = require('../../utils/listing-policy.js');
+var LS = require('../../data/listing-schema.js');
+function L(pub, city, owner) {
+  return { publisher_type: pub, city: city, owner_id: owner, status: 'published', audit_status: 'approved' };
+}
+check('个人房东→管理员受理码', lp.contactOwnerCode(L('landlord', '北京', 'wx_u1')) === 'ADMIN::北京');
+check('个人房源 route=admin', lp.contactRoute(L('owner', '上海', 'wx_u2')) === 'admin');
+check('中介→联系本人', lp.contactOwnerCode(L('agent', '北京', 'wx_a1')) === 'wx_a1');
+check('二房东→联系本人', lp.contactOwnerCode(L('subletter', '广州', 'wx_s1')) === 'wx_s1');
+check('托管→联系本人', lp.contactOwnerCode(L('operator', '深圳', 'wx_o1')) === 'wx_o1');
+check('装修代卖→联系本人', lp.contactOwnerCode(L('renovation', '杭州', 'wx_r1')) === 'wx_r1');
+check('法拍→联系本人', lp.contactOwnerCode(L('auction', '南京', 'wx_f1')) === 'wx_f1');
+check('机构 route=publisher', lp.contactRoute(L('agent', '北京', 'wx_a1')) === 'publisher');
+check('售房四类扩展齐全', ['renovation', 'auction', 'asset_auction', 'agent'].every(function (k) {
+  return LS.publisherTypesFor('property').some(function (x) { return x.key === k; });
+}));
+check('未核验房源不公开', !lp.isPubliclyVisible({ status: 'published', audit_status: 'pending' }));
+check('已核验在架才公开', lp.isPubliclyVisible(L('agent', '北京', 'wx_a1')));
+check('真实性缺项被拦截', !lp.truthCheck({ truth_pledged: true }).passed);
+check('真实性齐全通过', lp.truthCheck({ truth_pledged: true, evidence_type: 'verify_code', evidence_no: '京2026-001', price_valid_until: '30天内' }).passed);
+
+console.log('\n=== 6c. 公开读列白名单（楼栋/电话/凭证隐藏） ===');
+// 云 SDK 需要 wx 全局，Node 自测环境给个空桩即可（只取常量，不发请求）。
+if (!global.wx) global.wx = {};
+var listingsLib = require('../../utils/listings.js');
+var pubCols = String(listingsLib.PUBLIC_COLUMNS).split(',');
+var SENSITIVE = ['building', 'business_phone', 'evidence_no', 'evidence_type', 'truth_pledged',
+  'audit_note', 'audited_by', 'audited_at', 'show_phone', 'owner_name', 'owner_type'];
+check('公开读默认表名=listings', listingsLib.PUBLIC_TABLE === 'listings');
+check('白名单不含楼栋号 building', pubCols.indexOf('building') < 0);
+check('白名单不含电话 business_phone', pubCols.indexOf('business_phone') < 0);
+check('白名单不含凭证编号 evidence_no', pubCols.indexOf('evidence_no') < 0);
+check('11 个敏感列全部排除', SENSITIVE.every(function (c) { return pubCols.indexOf(c) < 0; }),
+  '泄漏=' + SENSITIVE.filter(function (c) { return pubCols.indexOf(c) >= 0; }).join(','));
+check('白名单保留合规必载列', ['verify_code', 'license_no', 'agency_name', 'agent_name',
+  'compliance_passed', 'price_valid_until'].every(function (c) { return pubCols.indexOf(c) >= 0; }));
+check('白名单保留分流所需列', ['owner_id', 'publisher_type', 'publisher_kind', 'status',
+  'audit_status', 'city'].every(function (c) { return pubCols.indexOf(c) >= 0; }));
+// 前端白名单必须与云端 listings_public 视图列严格一致（否则切换视图会缺列）
+var sqlSrc = fs.readFileSync(path.join(__dirname, '..', 'db', '2026-11-22-listing-identity-audit.sql'), 'utf8');
+var vm = sqlSrc.match(/CREATE VIEW listings_public[\s\S]*?AS\s+SELECT([\s\S]*?)\bFROM listings/);
+var viewCols = vm ? vm[1].split('\n')
+  .map(function (l) { return l.replace(/--.*$/, '').trim(); }).join(' ')
+  .split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+check('云端视图列解析成功', viewCols.length > 0, 'cols=' + viewCols.length);
+check('前端白名单与云端视图列完全一致', viewCols.length === pubCols.length &&
+  viewCols.every(function (c, i) { return c === pubCols[i]; }),
+  '前端=' + pubCols.length + ' 视图=' + viewCols.length);
+// 源码级：公开读不得退回 select('*')，管理端仍可读全列用于后台核验
+var listingsSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'utils', 'listings.js'), 'utf8');
+check('listListings 走白名单', /from\(PUBLIC_TABLE\)\.select\(PUBLIC_COLUMNS\)\.eq\('status'/.test(listingsSrc));
+check('getListing 走白名单', /getListing[\s\S]{0,220}from\(PUBLIC_TABLE\)\.select\(PUBLIC_COLUMNS\)/.test(listingsSrc));
+check('管理端 listManaged 仍读全列', /listManaged[\s\S]{0,400}from\('listings'\)\.select\('\*'\)/.test(listingsSrc));
 
 console.log('\n=== 7. dry-run 不调用真实接口 ===');
 var api = require('./douyin-api.js');

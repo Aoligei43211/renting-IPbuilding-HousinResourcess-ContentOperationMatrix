@@ -8,3 +8,9 @@
 .stat { width: 30%; margin: 10rpx 3% 20rpx 0; padding: 20rpx; border-radius: 14rpx; background: #f7f9fc; text-align: center; }
 .stat-num { display: block; color: #1769e0; font-size: 40rpx; font-weight: 700; }
 .stat-label { display: block; margin-top: 6rpx; color: #8a9099; font-size: 22rpx; }
+/* 房源真实性核验队列 */
+.audit-row { margin-top: 20rpx; padding: 20rpx; border: 1rpx solid #e6ebf2; border-radius: 14rpx; background: #fff; }
+.audit-title { display: block; color: #1a2b45; font-size: 28rpx; font-weight: 600; }
+.audit-line { display: block; margin-top: 8rpx; color: #5b6472; font-size: 24rpx; line-height: 1.5; }
+.audit-actions { display: flex; gap: 16rpx; margin-top: 16rpx; }
+.mini-button.green { background: #e7f7ee; color: #1a8a4a; }

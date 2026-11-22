@@ -11,8 +11,9 @@
       <view class="seg-item {{vertical === 'property' ? 'on' : ''}}" data-v="property" bindtap="switchVertical"><text>买房</text></view>
     </view>
     <picker mode="selector" range="{{sourceTypes}}" range-key="name" value="{{sourceIndex}}" bindchange="onSource">
-      <view class="picker-box">来源：{{sourceTypes[sourceIndex].name}} ▾</view>
+      <view class="picker-box">发布身份：{{sourceTypes[sourceIndex].name}} ▾</view>
     </picker>
+    <text class="hint">{{publisherHint}}</text>
   </view>
 
   <view class="card">
@@ -62,6 +63,7 @@
       </picker>
       <input class="input" placeholder="楼层" value="{{floor}}" data-field="floor" bindinput="onInput" />
     </view>
+    <input class="input" placeholder="楼栋号 / 门牌（仅用于管理员现场核验，找房端不展示）" value="{{building}}" data-field="building" bindinput="onInput" />
     <view class="picker-row">
       <picker mode="selector" range="{{priceValidOptions}}" value="{{priceValidIndex}}" data-field="priceValidIndex" bindchange="onPicker">
         <view class="picker-box">价格有效期 {{priceValidOptions[priceValidIndex]}} ▾</view>
@@ -85,12 +87,16 @@
   </view>
 
   <view class="card">
-    <text class="section-title">⑤ 必载事项与发布主体</text>
-    <input class="input" placeholder="房源核验码 / 业主委托编号" value="{{verifyCode}}" data-field="verifyCode" bindinput="onInput" />
+    <text class="section-title">⑤ 真实性凭证（必填，管理员核验后公开）</text>
+    <text class="hint">真实房源、真实价格是上架前提；凭证仅用于核验，不向找房用户展示。</text>
+    <picker mode="selector" range="{{evidenceTypes}}" value="{{evidenceTypeIndex}}" data-field="evidenceTypeIndex" bindchange="onPicker">
+      <view class="picker-box">凭证类型：{{evidenceTypes[evidenceTypeIndex]}} ▾</view>
+    </picker>
+    <input class="input" placeholder="凭证编号（核验码 / 委托编号 / 产权证号 / 公告编号）" value="{{evidenceNo}}" data-field="evidenceNo" bindinput="onInput" />
     <input class="input" placeholder="预售/销售许可证号（如适用）" value="{{licenseNo}}" data-field="licenseNo" bindinput="onInput" />
-    <input class="input" placeholder="经纪机构名称（中介房源必填）" value="{{agencyName}}" data-field="agencyName" bindinput="onInput" />
-    <input class="input" placeholder="从业人员姓名 / 证号（中介房源必填）" value="{{agentName}}" data-field="agentName" bindinput="onInput" />
-    <input class="input" placeholder="业务联系电话（默认不公开，客户主动咨询时可见）" value="{{businessPhone}}" data-field="businessPhone" bindinput="onInput" />
+    <input class="input" placeholder="经纪机构名称（机构类房源必填）" value="{{agencyName}}" data-field="agencyName" bindinput="onInput" />
+    <input class="input" placeholder="从业人员姓名 / 证号（机构类房源必填）" value="{{agentName}}" data-field="agentName" bindinput="onInput" />
+    <input class="input" placeholder="业务联系电话（不公开展示，仅管理员核验留存）" value="{{businessPhone}}" data-field="businessPhone" bindinput="onInput" />
   </view>
 
   <view class="card">
@@ -117,11 +123,14 @@
     <checkbox-group bindchange="onAgree">
       <label class="agree-label"><checkbox value="1" checked="{{agreed}}" /> 我已取得业主书面委托、核验房源信息真实，图片为实景，价格与面积口径已如实标注</label>
     </checkbox-group>
+    <checkbox-group bindchange="onTruthAgree">
+      <label class="agree-label"><checkbox value="1" checked="{{truthPledged}}" /> 我承诺该房源为真实房源、标示价格为真实价格，并已填写可核验凭证；如有虚假愿承担相应责任</label>
+    </checkbox-group>
   </view>
 
   <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
   <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
 
-  <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="submit">发布到小区</button>
+  <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="submit">提交核验并上架</button>
   <button class="mini-button inline-btn" bindtap="goMap">去地图看已发布的房源</button>
 </view>

@@ -19,7 +19,27 @@ var drama = require('./providers/drama.js');
 
 var cfg = C.load();
 var compliance = null;
-try { compliance = require(cfg.compliancePath); } catch (e) { compliance = null; }
+var complianceError = null;
+try { compliance = require(cfg.compliancePath); } catch (e) { compliance = null; complianceError = String(e && e.message || e); }
+// 合规模块加载失败必须 fail-closed：不允许在合规能力缺失时产出任何视频文案。
+if (!compliance) {
+  console.error('[FATAL] 合规模块加载失败，视频产线拒绝以降级模式运行：' + cfg.compliancePath + ' :: ' + complianceError);
+}
+var crypto = require('crypto');
+function newJobId() { return crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + crypto.randomBytes(16).toString('hex')); }
+
+// 共享令牌鉴权：常量时间比对；未配置令牌时仅允许本机回环访问。
+function authOk(req, u) {
+  if (!cfg.apiToken) {
+    var remote = req.socket && req.socket.remoteAddress || '';
+    var loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    return loopback;
+  }
+  var supplied = req.headers['x-video-token'] || u.searchParams.get('token') || '';
+  var a = Buffer.from(String(supplied));
+  var b = Buffer.from(String(cfg.apiToken));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 function log(tag, obj) {
   console.log('[' + new Date().toISOString() + '] ' + tag, obj === undefined ? '' : JSON.stringify(obj));
@@ -60,10 +80,14 @@ function writeArtifact(id, name, content) {
   return file;
 }
 
-// 合规闸门：命中硬红线的文案不进入任何视频产物
-function gate(text, vertical) {
-  if (!compliance) return { passed: true, note: '合规模块未加载（降级），请检查部署路径' };
-  var scan = compliance.scanText(text, { vertical: vertical });
+// 合规闸门：命中硬红线的文案不进入任何视频产物。
+// 加载失败时 fail-closed（不再放行）。extraTexts 覆盖 title/subtitle/roles 等所有用户可控文本。
+function gate(text, vertical, extraTexts) {
+  if (!compliance) {
+    return { passed: false, summary: '合规模块未加载，出于安全默认拒绝生成。请检查 VIDEO_COMPLIANCE_PATH 配置。', safeText: '' };
+  }
+  var all = [text].concat(extraTexts || []).filter(function (x) { return x != null && String(x).trim(); }).map(String).join('\n');
+  var scan = compliance.scanText(all, { vertical: vertical });
   return {
     passed: scan.passed,
     summary: compliance.summarize(scan),
@@ -75,7 +99,9 @@ async function runJob(job) {
   var input = job.input || {};
   var vertical = input.vertical === 'property' ? 'property' : 'rental';
   var text = String(input.text || '');
-  var g = gate(text, vertical);
+  // title/subtitle/roles 也是用户可控文本，必须一并过闸门，防止夹带违禁词绕过
+  var extras = [input.title, input.subtitle].concat(Array.isArray(input.roles) ? input.roles : []);
+  var g = gate(text, vertical, extras);
   if (!g.passed) {
     job.status = 'blocked';
     job.error = '文案含违禁表述，已拦截：\n' + g.summary;
@@ -143,9 +169,28 @@ async function runJob(job) {
   saveJob(job);
 }
 
+// 简易速率限制：每 IP/令牌每分钟最多 N 次写请求，防止无限提交打满磁盘或刷付费档
+var RATE_WINDOW_MS = 60 * 1000;
+var rateBucket = Object.create(null);
+function rateOk(key) {
+  var now = Date.now();
+  var rec = rateBucket[key];
+  if (!rec || now - rec.start > RATE_WINDOW_MS) { rateBucket[key] = { start: now, count: 1 }; return true; }
+  rec.count++;
+  return rec.count <= 30;
+}
+function clientKey(req, u) {
+  return (req.headers['x-video-token'] || u.searchParams.get('token') || req.socket.remoteAddress || 'unknown');
+}
+
 var server = http.createServer(function (req, res) {
   var u = new URL(req.url, 'http://localhost');
   var p = u.pathname;
+
+  // /health 与 /types 供探测与菜单展示，保持公开；其余接口全部鉴权。
+  if (p !== '/health' && p !== '/types' && !authOk(req, u)) {
+    return json(res, 401, { error: '未授权：请配置 X-Video-Token，或从本机访问' });
+  }
 
   if (p === '/health' && req.method === 'GET') {
     return json(res, 200, { ok: true, provider: cfg.provider, dryRun: cfg.dryRun, compliance: !!compliance });
@@ -176,14 +221,20 @@ var server = http.createServer(function (req, res) {
         quote: q, guard: gd, explain: budget.explain(q, gd), durationFrom: from,
       });
     };
+    // 与 /job 同口径的 type 白名单（自有属性），未知 type 一律拒绝，不报免费价
+    var validType = function (t) { return C.hasOwn(C.JOB_TYPES, t); };
     if (req.method === 'POST') {
       return readBody(req).then(function (raw) {
         var body = {};
         try { body = JSON.parse(raw || '{}'); } catch (e) { body = {}; }
         var t = body.type || 'talking';
+        if (!validType(t)) throw new Error('生成方式无效，可选：' + Object.keys(C.JOB_TYPES).join('/'));
         var vertical = body.vertical === 'property' ? 'property' : 'rental';
         var text = String(body.text || '').slice(0, 6000);
+        // 预览=实付：报价前同样过合规闸门，违禁文案不给报价（与 runJob 拦截一致）
         if (text) {
+          var g = gate(text, vertical, [body.title, body.subtitle].concat(Array.isArray(body.roles) ? body.roles : []));
+          if (!g.passed) throw new Error('文案含违禁表述，不予报价：' + g.summary);
           // 与 runJob 一致：用同一分镜器算时长（纯规则，不联网、不落库）
           var board = storyboard.buildStoryboard({ text: text, cfg: cfg, vertical: vertical });
           return finishQuote(board.totalDurationSec, t, 'storyboard');
@@ -194,14 +245,17 @@ var server = http.createServer(function (req, res) {
       });
     }
     if (req.method === 'GET') {
-      return finishQuote(u.searchParams.get('seconds') || 60, u.searchParams.get('type') || 'talking', 'param');
+      var gt = u.searchParams.get('type') || 'talking';
+      if (!validType(gt)) return json(res, 400, { error: '生成方式无效' });
+      return finishQuote(u.searchParams.get('seconds') || 60, gt, 'param');
     }
   }
   // 产物静态读取：/out/<jobId>/<file>，仅允许 out 目录内文件，防目录穿越
   if (p.indexOf('/out/') === 0 && req.method === 'GET') {
     var rel = p.slice('/out/'.length);
     var full = path.resolve(cfg.outDir, rel);
-    if (full.indexOf(path.resolve(cfg.outDir)) !== 0) return json(res, 403, { error: 'forbidden' });
+    var root = path.resolve(cfg.outDir);
+    if (full !== root && full.indexOf(root + path.sep) !== 0) return json(res, 403, { error: 'forbidden' });
     try {
       var buf = fs.readFileSync(full);
       var ext = path.extname(full).toLowerCase();
@@ -212,13 +266,14 @@ var server = http.createServer(function (req, res) {
     return;
   }
   if (p === '/job' && req.method === 'POST') {
+    if (!rateOk(clientKey(req, u))) return json(res, 429, { error: '请求过于频繁，请稍后再试' });
     readBody(req).then(function (raw) {
       var body;
       try { body = JSON.parse(raw); } catch (e) { throw new Error('请求不是合法 JSON'); }
-      if (!C.JOB_TYPES[body.type]) throw new Error('生成方式无效，可选：' + Object.keys(C.JOB_TYPES).join('/'));
+      if (!C.hasOwn(C.JOB_TYPES, body.type)) throw new Error('生成方式无效，可选：' + Object.keys(C.JOB_TYPES).join('/'));
       if (!body.text || !String(body.text).trim()) throw new Error('请提供文案内容');
       if (String(body.text).length > 6000) throw new Error('文案过长（上限 6000 字）');
-      var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      var id = newJobId();
       var job = { id: id, type: body.type, status: 'running', input: body, createdAt: new Date().toISOString() };
       saveJob(job);
       return runJob(job).then(function () {
@@ -236,7 +291,7 @@ var server = http.createServer(function (req, res) {
     }).catch(function (e) { json(res, 400, { error: String(e && e.message || e) }); });
     return;
   }
-  var m = p.match(/^\/job\/([A-Za-z0-9]+)$/);
+  var m = p.match(/^\/job\/([A-Za-z0-9_-]+)$/);
   if (m && req.method === 'GET') {
     var job = loadJob(m[1]);
     if (!job) return json(res, 404, { error: '任务不存在' });
@@ -246,12 +301,22 @@ var server = http.createServer(function (req, res) {
 });
 
 if (require.main === module) {
-  server.listen(cfg.port, function () {
-    log('STARTED', { port: cfg.port, provider: cfg.provider, dryRun: cfg.dryRun, outDir: cfg.outDir });
+  if (!compliance) {
+    log('FATAL', { text: '合规模块不可用，拒绝启动（fail-closed）', path: cfg.compliancePath, error: complianceError });
+    process.exit(1);
+  }
+  server.listen(cfg.port, cfg.host, function () {
+    log('STARTED', { host: cfg.host, port: cfg.port, provider: cfg.provider, dryRun: cfg.dryRun, outDir: cfg.outDir, auth: !!cfg.apiToken });
+    if (!cfg.apiToken && cfg.host !== '127.0.0.1' && cfg.host !== 'localhost') {
+      log('WARN', { text: '已绑定到非本机地址但未设置 VIDEO_API_TOKEN，仅建议内网可信环境使用' });
+    }
     if (cfg.provider === 'tokenhub' && !C.tokenhubReady(cfg)) {
       log('WARN', { text: '已选 tokenhub 但凭证不全，将自动降级为零成本档' });
+    }
+    if (cfg.provider === 'tokenhub' && !cfg.dryRun) {
+      log('WARN', { text: '付费档实发模式已开启，请确保已配置鉴权与预算上限 VIDEO_API_TOKEN / VIDEO_MAX_YUAN' });
     }
   });
 }
 
-module.exports = { server: server, runJob: runJob, gate: gate, cfg: cfg };
+module.exports = { server: server, runJob: runJob, gate: gate, authOk: authOk, rateOk: rateOk, newJobId: newJobId, cfg: cfg, complianceReady: !!compliance };

@@ -84,7 +84,20 @@ Page({
     showPlan: false,
   },
 
-  onLoad() {
+  async onLoad() {
+    // 短视频文案生成仅主管理员/城市管理员可见可用（直接输入路径也拦截）
+    try {
+      const roles = require('../../utils/roles.js');
+      var p = await roles.getProfile(true);
+      if (!roles.isAdmin(p)) {
+        wx.showToast({ title: '仅管理员可进入文案工作台', icon: 'none' });
+        setTimeout(function () { wx.navigateBack({ fail: function () { wx.redirectTo({ url: '/pages/index/index' }); } }); }, 800);
+        return;
+      }
+    } catch (e) {
+      wx.showToast({ title: '身份校验失败，请在后台进入', icon: 'none' });
+      return;
+    }
     this.loadVerticalData('rental');
     this.checkLogin();
   },

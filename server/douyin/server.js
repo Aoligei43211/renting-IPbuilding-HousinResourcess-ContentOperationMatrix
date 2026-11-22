@@ -19,6 +19,7 @@ var intentScore = require('../../utils/intent-score.js');
 var replyEngine = require('./reply-engine.js');
 var matching = require('./matching.js');
 var api = require('./douyin-api.js');
+var atomic = require('../atomic-state.js');
 
 var cfg = C.load();
 var store = storeLib.createStore(cfg);
@@ -33,32 +34,11 @@ function appendJsonl(file, row) {
   fs.appendFileSync(file, JSON.stringify(row) + '\n');
 }
 
-function createDedupe() {
-  var file = path.join(cfg.dataDir, 'processed-ids.json');
-  var ids = {};
-  try { ids = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { ids = {}; }
-  function save() {
-    var tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(ids));
-    fs.renameSync(tmp, file);
-  }
-  return function check(id) {
-    if (!id || ids[id]) return false;
-    ids[id] = Date.now();
-    // 无论条数多少都按 48h TTL 淘汰，避免低流量下陈旧 id 永久堆积
-    var keys = Object.keys(ids);
-    keys.forEach(function (k) { if (Date.now() - ids[k] > 48 * 3600 * 1000) delete ids[k]; });
-    if (Object.keys(ids).length > 20000) {
-      // 极端流量下再按最旧裁到 1 万条
-      var k2 = Object.keys(ids).sort(function (a, b) { return ids[a] - ids[b]; });
-      k2.slice(0, k2.length - 10000).forEach(function (k) { delete ids[k]; });
-    }
-    save(); // 原子写入
-    return true;
-  };
-}
-
-var isProcessed = createDedupe();
+// 跨进程原子去重：替代原进程内存 map（多实例/LB 后各实例各自为政，同一 MsgId 会重复处理）。
+var dedupeStore = atomic.createClaimStore(cfg.dataDir, 48 * 3600 * 1000, 'dedupe');
+// 已发送账本：发送前认领、成功保留、失败释放；消除"发送成功→写 done"崩溃重放导致重复私信。
+var sentLedger = atomic.createClaimStore(cfg.dataDir, 7 * 24 * 3600 * 1000, 'sent');
+function isProcessed(id) { return dedupeStore.claim(id); }
 var queue = [];
 var draining = false;
 var queueFile = path.join(cfg.dataDir, 'queue.jsonl');
@@ -108,6 +88,13 @@ async function drain() {
 }
 
 async function handleJob(job) {
+  var key = 'douyin:' + job.msgId;
+  // 幂等发送（原子认领）：同一 MsgId 只有一个实例发送；崩溃重放/并发到达均跳过，避免重复私信。
+  // 发送失败会释放认领，留待重启重放重试。
+  if (!sentLedger.claim(key)) {
+    log('SKIP_ALREADY_CLAIMED', { msgId: job.msgId });
+    return;
+  }
   var session = store.getOrCreate(job.conversationId);
   var score = intentScore.scoreText(job.text, { vertical: cfg.vertical, source: 'douyin' });
 
@@ -115,6 +102,7 @@ async function handleJob(job) {
   store.onUserMessage(session, job.text, score);
   if (!store.canReply(session)) {
     log('SKIP_LIMIT', { conversationId: job.conversationId, sentCount: session.sentCount });
+    sentLedger.release(key);
     return;
   }
 
@@ -152,7 +140,8 @@ async function handleJob(job) {
       text: result.text, response: sent && sent.response,
     });
     log('SEND_FAILED', { msgId: job.msgId });
-    return; // 不记 done，留待下次重启重放重试
+    sentLedger.release(key); // 释放认领，留待重启重放重试
+    return; // 不记 done
   }
 
   if (sent.ok) store.onAutoReply(session, result.text, result.fingerprint);
