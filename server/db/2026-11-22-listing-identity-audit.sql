@@ -130,6 +130,9 @@ ALTER TABLE listings ADD COLUMN IF NOT EXISTS evidence_no      text;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS truth_pledged    boolean NOT NULL DEFAULT false;
 -- ---------- listings：敏感信息（仅留存 / 后台核验可见，不对外展示）----------
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS building         text;
+-- ---------- listings：合规必载事项（前端 createListing 会写 disclosure，原表缺列）----------
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS disclosure       text NOT NULL DEFAULT '';
+
 -- ---------- listings：核验状态机 ----------
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS audit_status     text NOT NULL DEFAULT 'pending';
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS audit_note       text NOT NULL DEFAULT '';
@@ -142,6 +145,7 @@ COMMENT ON COLUMN listings.evidence_type   IS '真实性凭证类型 key：verif
 COMMENT ON COLUMN listings.evidence_no     IS '凭证编号，敏感：仅后台核验可见，禁止出现在公开读结果';
 COMMENT ON COLUMN listings.truth_pledged   IS '发布者真实性承诺（真实房源、真实价格、实景图、面积口径如实）';
 COMMENT ON COLUMN listings.building        IS '楼栋号/门牌，敏感：仅发布留存与后台核验，找房端严禁展示';
+COMMENT ON COLUMN listings.disclosure     IS '合规说明（必载事项+AI标识），随房源公开展示';
 COMMENT ON COLUMN listings.audit_status    IS 'pending 待核验 / approved 已核验可公开 / rejected 驳回';
 COMMENT ON COLUMN listings.audit_note      IS '审核备注（含"价格已修改，待重新核验"等系统留痕）';
 COMMENT ON COLUMN listings.audited_by      IS '审核人 uid，由触发器强制写 auth.uid()，客户端不可伪造';
@@ -485,14 +489,14 @@ GRANT SELECT ON listings_public TO anon, authenticated;
 --   建议把下面 7 组查询的结果贴回交付记录。
 -- =============================================================================
 
--- 7.1 新增列是否齐全（应返回 12 行：listings 10 + leads 1 + inquiries 1）
+-- 7.1 新增列是否齐全（应返回 13 行：listings 11 + leads 1 + inquiries 1）
 -- SELECT table_name, column_name, data_type, column_default
 -- FROM information_schema.columns
 -- WHERE table_schema = 'public'
 --   AND (
 --     (table_name = 'listings'  AND column_name IN (
 --        'publisher_type','publisher_kind','evidence_type','evidence_no','truth_pledged',
---        'building','audit_status','audit_note','audited_by','audited_at')) OR
+--        'building','disclosure','audit_status','audit_note','audited_by','audited_at')) OR
 --     (table_name IN ('leads','inquiries') AND column_name = 'contact_route')
 --   )
 -- ORDER BY table_name, column_name;

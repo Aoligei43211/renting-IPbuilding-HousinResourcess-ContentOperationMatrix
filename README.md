@@ -1,18 +1,20 @@
-# 河栋 · 本地房产租售获客小程序
+# 荷包· 本地房产租售获客小程序
 
-> 面向本地房产中介 / 房东 / 城市管理员的 **原生微信小程序 + Node 服务** 组合：
-> 从「选题 → 合规文案 → 短视频方案 → 地图找房 → 留资 → 线索归因 → 一对一被动回复」闭环跑通，
+> 面向本地房产中介 / 房东 / 城市管理员的 **原生微信小程序 + Node 服务** 组合：  
+> 从「选题 → 合规文案 → 短视频方案 → 地图找房 → 留资 → 线索归因 → 一对一被动回复」闭环跑通，  
 > 目标是让本地房产从业者用几乎零算力的方式持续产出获客内容并把线索收进自己的线索库。
 
-| 项 | 值 |
-|---|---|
-| 仓库 | `https://gitee.com/pocket-money-bag/hedong.git`（main） |
-| 技术栈 | 原生微信小程序 + WorkBuddy Cloud SDK + PostgreSQL/PostgREST + Node ≥ 18（零第三方依赖） |
-| 应用卡 | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie` |
-| 页面数 | 13（`app.json`） |
-| 自测 | 抖音 48 / 多平台 30 / 视频 67 / 运维 26，**共 171 项全绿** |
-| 最近提交 | `1ee044b` feat: 补齐部署运维（日志/健康/优雅退出）+ 一键启动与预检 + CI + SQL 台账 + 上线测试路径 |
-| 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册 |
+
+
+| 项    | 值                                                                        |
+| ---- | ------------------------------------------------------------------------ |
+| 仓库   | `https://gitee.com/pocket-money-bag/hedong.git`（main）                    |
+| 技术栈  | 原生微信小程序 + WorkBuddy Cloud SDK + PostgreSQL/PostgREST + Node ≥ 18（零第三方依赖） |
+| 应用卡  | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`                                    |
+| 页面数  | 13（`app.json`）                                                           |
+| 自测   | 抖音 48 / 多平台 30 / 视频 67 / 运维 26，**共 171 项全绿**                             |
+| 最近提交 | `1ee044b` feat: 补齐部署运维（日志/健康/优雅退出）+ 一键启动与预检 + CI + SQL 台账 + 上线测试路径       |
+| 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册                                              |
 
 ---
 
@@ -45,14 +47,14 @@
 
 ### 明确不做（红线，代码写死、配置打不开）
 
-| 不做 | 原因 |
-|---|---|
-| 爬取同行视频/评论 | 违反平台规则与数据合规 |
-| 批量评论私信、评论区截流陌生人 | 骚扰，封号 + 个保法风险 |
-| 主动给陌生人发第一条私信 | 同上；三个平台官方能力也都不支持 |
-| 绕过平台风控的第三方脚本 | 账号归零风险 |
-| 客户端拼房源地址/楼栋/电话给找房用户 | 隐私红线，见 §6.4 |
-| 小红书自动发私信 | 开放平台无私信收发 API，只做半自动出话术 |
+| 不做                  | 原因                     |
+| ------------------- | ---------------------- |
+| 爬取同行视频/评论           | 违反平台规则与数据合规            |
+| 批量评论私信、评论区截流陌生人     | 骚扰，封号 + 个保法风险          |
+| 主动给陌生人发第一条私信        | 同上；三个平台官方能力也都不支持       |
+| 绕过平台风控的第三方脚本        | 账号归零风险                 |
+| 客户端拼房源地址/楼栋/电话给找房用户 | 隐私红线，见 §6.4            |
+| 小红书自动发私信            | 开放平台无私信收发 API，只做半自动出话术 |
 
 > 涉及平台能力的地方，**一律按官方公开文档写死**：抖音仅 `im_reply_msg`；视频号走"小店 + 企业微信 + 微信客服"官方路径；快手仅电商客服（需企业资质）；小红书无公开私信 API，出话术入 outbox 由人工发送。
 
@@ -87,7 +89,7 @@ node scripts/sql-manifest.cjs     # 8 项    SQL 脚本头 / 执行顺序 / 危�
 node scripts/check-docs.cjs       # 文档数字与代码一致性（会真跑上面四套）
 ```
 
-四套 selftest **不联网、不消耗算力、不发真实消息**；其余脚本只读本地文件。
+四套 selftest **不联网、不消耗算力、不发真实消息**；其余脚本只读本地文件。  
 `check-docs` 会**实际执行四套自测**并核对 README 里的数字，防止"改了测试忘了改文档"。
 
 ### 本机一键联调（不用记三条命令）
@@ -112,16 +114,16 @@ cd server/social && cp .env.example .env && node server.js    # :8790 视频号/
 cd server/video  && cp .env.example .env && node server.js    # :8795 文案转短视频
 ```
 
-> `.env` 已被 `.gitignore` 忽略，**真实凭证绝不提交**。
+> `.env` 已被 `.gitignore` 忽略，**真实凭证绝不提交**。  
 > 三个服务默认 `DRY_RUN=true`：只写本地队列文件供人工核对，不联网。
 
 每个服务都提供三个运维端点（`npm run health` 已在用）：
 
-| 端点 | 语义 | 失败含义 |
-|---|---|---|
-| `GET /healthz` | liveness：进程活着就 200 | 进程挂了，该重启 |
-| `GET /readyz` | readiness：依赖可用才 200，否则 503 | 配置/目录/合规不可用，**别接流量** |
-| `GET /metrics` | 文本指标：uptime / 内存 / 日志计数 | 供外部采集 |
+| 端点             | 语义                         | 失败含义                 |
+| -------------- | -------------------------- | -------------------- |
+| `GET /healthz` | liveness：进程活着就 200         | 进程挂了，该重启             |
+| `GET /readyz`  | readiness：依赖可用才 200，否则 503 | 配置/目录/合规不可用，**别接流量** |
+| `GET /metrics` | 文本指标：uptime / 内存 / 日志计数    | 供外部采集                |
 
 ### 开小程序
 
@@ -131,9 +133,17 @@ cd server/video  && cp .env.example .env && node server.js    # :8795 文案转�
 4. 小程序后台把服务域名加入 **request 合法域名** 与 **web-view 业务域名**。
 5. `app.json` 已声明 `WechatSI` 插件（语音识别），需在小程序后台添加插件，未授权时语音自动降级。
 
-### ⚠️ 云端数据库（**上线前必做**）
+### 云端数据库（**已在生产执行，此节说明怎么复现**）
 
-数据库表结构、RLS、RPC **在云端 SQL 编辑器里，不在 Git 仓库**。换环境部署必须按台账重放脚本：
+云端指 **WorkBuddy 云服务**（托管 PostgreSQL，不是微信云开发 / 腾讯云 TCB / 自建 Supabase）：
+
+| 项 | 值 |
+|---|---|
+| 应用 | 「爆款文案生成器」`wbapp_9gvSFicXUHFoHLcXrdbcBY` |
+| API 端点 | `https://mp-api.app.workbuddy.host`（`public-config.js`） |
+| SDK | `@tencent-ai/workbuddy-cloud-sdk/miniprogram`（`utils/cloud.js`） |
+
+表结构、RLS、RPC **只存在于云端**，Git 里只有可重放脚本。换环境部署按台账顺序执行：
 
 ```bash
 server/db/2026-11-22-listing-identity-audit.sql   # 顺序 1，幂等
@@ -141,8 +151,12 @@ server/db/2026-11-22-bootstrap-code-hash.sql      # 顺序 2，激活码改哈�
 node scripts/sql-manifest.cjs                     # 校验脚本头/顺序，CI 会拦
 ```
 
-执行顺序、验证查询与执行记录见 **[`server/db/README.md`](server/db/README.md)**。
-**不执行则新增列缺失，发布会直接报错**；激活码哈希迁移还需按脚本 Part 4 改一行 `claim_owner` 查询条件。
+> ⚠️ 云端 SQL 通道是 prepared statement，**一次只能提交一条语句**，
+> 需按脚本 Part 拆开逐条执行（报 `DATABASE_42601` 就是合成多条了）。
+
+执行顺序、验证查询与**实际执行记录**见 **[`server/db/README.md`](server/db/README.md)**。
+2026-11-22 已在生产执行完毕：13 个新列 / 7 约束 / 4 索引 / 2 触发器 / 5 函数 / 6 条 RLS 策略 / 40 列公开视图，
+激活码哈希覆盖 100% 且 `claim_owner` 已改为哈希比对。
 
 ---
 
@@ -235,7 +249,7 @@ hedong/
                   leads（意向打分/归因码/状态机）→ 跟进话术 → 成交
 ```
 
-**三个"硬门槛"贯穿全程**：
+**三个"硬门槛"贯穿全程**：  
 ① 合规后置层（命中硬红线一律阻断）；② 房源真实性核验（未核验不公开）；③ 联系分流（机构→推送者本人，个人房东→城市/主管理员）。
 
 ---
@@ -244,62 +258,63 @@ hedong/
 
 ### 5.1 内容生产（文案）
 
-| 功能 | 位置 | 状态 |
-|---|---|---|
-| 四平台爆款文案生成（小红书/视频号/抖音/快手） | `utils/generator.js` `data/templates.js` | ✅ |
-| 租房 / 买房双赛道切换（各自词库、选题框架、合规规则） | `data/rental.js` `data/property.js` `ip-framework*.js` | ✅ |
-| 爆款链接 / 视频上传 → 自动蒸馏翻拍 | `utils/distill.js` `utils/video.js` | ✅ |
-| 视频抽帧 → 多模态解析（抽帧 + ASR + 字幕） | `utils/distill.js` `distillFromFrames` | ✅ |
-| IP 方法论选题框架 · 四维批量生成 | `utils/distill.js` `generateFrameworkBatch` | ✅ |
-| 确定性合规后置层（违禁词 / 必载事项尾板 / 硬红线阻断） | `utils/compliance.js` | ✅ |
-| 合规 AI 显式标识 + 生成留痕 | `data/compliance-rules.js` `utils/attribution.js` | ✅ |
-| 文案归因码 → 发布 → 线索归因统计 | `utils/attribution.js` | ✅ |
+| 功能                             | 位置                                                     | 状态 |
+| ------------------------------ | ------------------------------------------------------ | -- |
+| 四平台爆款文案生成（小红书/视频号/抖音/快手）       | `utils/generator.js` `data/templates.js`               | ✅  |
+| 租房 / 买房双赛道切换（各自词库、选题框架、合规规则）   | `data/rental.js` `data/property.js` `ip-framework*.js` | ✅  |
+| 爆款链接 / 视频上传 → 自动蒸馏翻拍           | `utils/distill.js` `utils/video.js`                    | ✅  |
+| 视频抽帧 → 多模态解析（抽帧 + ASR + 字幕）    | `utils/distill.js` `distillFromFrames`                 | ✅  |
+| IP 方法论选题框架 · 四维批量生成            | `utils/distill.js` `generateFrameworkBatch`            | ✅  |
+| 确定性合规后置层（违禁词 / 必载事项尾板 / 硬红线阻断） | `utils/compliance.js`                                  | ✅  |
+| 合规 AI 显式标识 + 生成留痕              | `data/compliance-rules.js` `utils/attribution.js`      | ✅  |
+| 文案归因码 → 发布 → 线索归因统计            | `utils/attribution.js`                                 | ✅  |
 
 ### 5.2 找房与房源
 
-| 功能 | 位置 | 状态 |
-|---|---|---|
-| 需求对话（文字/语音）+ 自动追问 | `pages/index` `utils/requirement.js` | ✅ |
-| 必须先说需求才能进地图检索 | `pages/index/index.js` `goMap` | ✅ |
-| 地图找房（GCJ-02 原生地图）+ 封面缩略图 + 有视频标记 | `pages/map` | ✅ |
-| 地图「AI 助手 · 重说需求 / 找其他房源」 | `pages/map` → `app.globalData.restateNeeds` | ✅ |
-| 发布者身份标注（房东/二房东/托管代运营/中介；售房+装修代卖/法拍/资产拍卖） | `data/listing-schema.js` `pages/publish` | ✅ |
-| 真实性承诺 + 凭证类型/编号 + 价格有效期（**缺一不可**） | `utils/listing-policy.js` `truthCheck` | ✅ |
-| 发布先进待核验，管理员核验通过才公开 | `utils/listings.js` `auditListing` | ✅（前端）/ 脚本（云端） |
-| 上下架 / 改价开放给所有登录用户（限本人） | `utils/listings.js` `pages/manage` | ✅ |
-| 改价自动回退待核验（防低价引流） | `utils/listings.js` `updatePrice` | ✅ |
-| 详情页隐藏楼栋号 / 电话 / 凭证编号 | `pages/listing` + `PUBLIC_COLUMNS` | ✅ |
-| 联系分流：机构→推送者本人；个人房东→城市/主管理员 | `utils/listing-policy.js` `contactOwnerCode` | ✅（前端）/ 脚本（服务端） |
-| 房源语音管理（"把国贸那套下架"） | `utils/listing-command.js` `pages/manage` | ✅ |
+| 功能                                       | 位置                                           | 状态             |
+| ---------------------------------------- | -------------------------------------------- | -------------- |
+| 需求对话（文字/语音）+ 自动追问                        | `pages/index` `utils/requirement.js`         | ✅              |
+| 必须先说需求才能进地图检索                            | `pages/index/index.js` `goMap`               | ✅              |
+| 地图找房（GCJ-02 原生地图）+ 封面缩略图 + 有视频标记         | `pages/map`                                  | ✅              |
+| 地图「AI 助手 · 重说需求 / 找其他房源」                 | `pages/map` → `app.globalData.restateNeeds`  | ✅              |
+| 发布者身份标注（房东/二房东/托管代运营/中介；售房+装修代卖/法拍/资产拍卖） | `data/listing-schema.js` `pages/publish`     | ✅              |
+| 真实性承诺 + 凭证类型/编号 + 价格有效期（**缺一不可**）        | `utils/listing-policy.js` `truthCheck`       | ✅              |
+| 发布先进待核验，管理员核验通过才公开                       | `utils/listings.js` `auditListing`           | ✅（前端）/ 脚本（云端）  |
+| 上下架 / 改价开放给所有登录用户（限本人）                   | `utils/listings.js` `pages/manage`           | ✅              |
+| 改价自动回退待核验（防低价引流）                         | `utils/listings.js` `updatePrice`            | ✅              |
+| 详情页隐藏楼栋号 / 电话 / 凭证编号                     | `pages/listing` + `PUBLIC_COLUMNS`           | ✅              |
+| 联系分流：机构→推送者本人；个人房东→城市/主管理员               | `utils/listing-policy.js` `contactOwnerCode` | ✅（前端）/ 脚本（服务端） |
+| 房源语音管理（"把国贸那套下架"）                        | `utils/listing-command.js` `pages/manage`    | ✅              |
 
 ### 5.3 权限与后台
 
-| 功能 | 位置 | 状态 |
-|---|---|---|
-| 四级角色：主管理员 / 城市管理员 / 房东 / 客户 | `utils/roles.js` | ✅ |
-| 城市级数据范围（城市管理员按 `city_keys` 收窄） | RLS + `lst_scope_city` | ✅（脚本） |
-| 邀请码 / 成员管理 / 角色设置 / 主管理员转让 | RPC `create_invite` / `set_user_role` / `transfer_owner` | ✅ |
-| 管理员后台：统计 / 核验队列 / 权限 / 城市管理 | `pages/admin` | ✅ |
-| 文案与视频工作台锁定管理员（直接输路径也拦截） | `pages/studio` `pages/video` `onLoad` 守卫 | ✅ |
+| 功能                             | 位置                                                       | 状态    |
+| ------------------------------ | -------------------------------------------------------- | ----- |
+| 四级角色：主管理员 / 城市管理员 / 房东 / 客户    | `utils/roles.js`                                         | ✅     |
+| 城市级数据范围（城市管理员按 `city_keys` 收窄） | RLS + `lst_scope_city`                                   | ✅（脚本） |
+| 邀请码 / 成员管理 / 角色设置 / 主管理员转让     | RPC `create_invite` / `set_user_role` / `transfer_owner` | ✅     |
+| 管理员后台：统计 / 核验队列 / 权限 / 城市管理    | `pages/admin`                                            | ✅     |
+| 文案与视频工作台锁定管理员（直接输路径也拦截）        | `pages/studio` `pages/video` `onLoad` 守卫                 | ✅     |
 
 ### 5.4 线索与归因
 
-| 功能 | 位置 | 状态 |
-|---|---|---|
-| 匿名留资页（带归因码）+ 站内详情咨询共用同一套校验 | `pages/lead` `utils/leads.js` `buildLeadRow` | ✅ |
-| 意向打分（确定性规则，零算力）+ 分级 + 风险信号 | `utils/intent-score.js` `data/intent-signals.js` | ✅ |
-| 线索状态机（待联系→已联系→已带看→已成交/流失）+ 跟进话术 | `data/listing-schema.js` `utils/followup.js` | ✅ |
-| 线索脱敏展示 + 软删除 + 事件时间线 | `utils/leads.js` | ✅ |
-| 归因统计与升级建议 | `utils/attribution.js` | ✅ |
+| 功能                              | 位置                                               | 状态 |
+| ------------------------------- | ------------------------------------------------ | -- |
+| 匿名留资页（带归因码）+ 站内详情咨询共用同一套校验      | `pages/lead` `utils/leads.js` `buildLeadRow`     | ✅  |
+| 意向打分（确定性规则，零算力）+ 分级 + 风险信号      | `utils/intent-score.js` `data/intent-signals.js` | ✅  |
+| 线索状态机（待联系→已联系→已带看→已成交/流失）+ 跟进话术 | `data/listing-schema.js` `utils/followup.js`     | ✅  |
+| 线索脱敏展示 + 软删除 + 事件时间线            | `utils/leads.js`                                 | ✅  |
+| 归因统计与升级建议                       | `utils/attribution.js`                           | ✅  |
 
 ### 5.5 被动回复服务
 
-| 平台 | 能力 | 位置 | 状态 |
-|---|---|---|---|
-| 抖音 | 一对一差异化自动回复（`im_reply_msg`） | `server/douyin` | ✅ dry-run 全通，**真实凭证未联调** |
-| 视频号 | 微信客服官方接口真实自动回复 | `server/social/adapters/wechat-kf.js` | ⚠️ 需小店+企业微信+客服 API 接管 |
-| 快手 | 电商客服参数化客户端 | `server/social/adapters/kuaishou.js` | ⚠️ 签名算法与生产域名待按资质文档填 |
-| 小红书 | 半自动：只打分出话术入 outbox，人工发送 | `server/social/adapters/xiaohongshu.js` | ✅ 半自动（无公开私信 API） |
+| 平台  | 能力                         | 位置                                      | 状态                       |
+| --- | -------------------------- | --------------------------------------- | ------------------------ |
+| 抖音  | 一对一差异化自动回复（`im_reply_msg`） | `server/douyin`                         | ✅ dry-run 全通，**真实凭证未联调** |
+| 视频号 | 微信客服官方接口真实自动回复             | `server/social/adapters/wechat-kf.js`   | ⚠️ 需小店+企业微信+客服 API 接管    |
+| 快手  | 电商客服参数化客户端                 | `server/social/adapters/kuaishou.js`    | ⚠️ 签名算法与生产域名待按资质文档填      |
+| 小红书 | 半自动：只打分出话术入 outbox，人工发送    | `server/social/adapters/xiaohongshu.js` | ✅ 半自动（无公开私信 API）         |
+
 
 公共内核：意向打分 → 需求抽取 → 真实房源匹配 → 差异化话术 → 合规扫描 → 发送。跨进程原子去重 + 发送幂等账本。
 
@@ -388,9 +403,9 @@ hedong/
 |---|:--:|---|
 | 小程序前端（租售双赛道） | 85% | 真机未系统验证 |
 | 合规后置层 | 90% | 规则需持续跟政策更新 |
-| 房源真实性闭环（前端） | 95% | 云端脚本未执行 |
-| 房源真实性闭环（云端） | 40% | **脚本已就绪，待在云端执行 + 旧数据补核验** |
-| 权限体系与管理员后台 | 85% | 依赖云端 RLS 实际生效 |
+| 房源真实性闭环（前端） | 95% | 真机未系统验证 |
+| 房源真实性闭环（云端） | 90% | ✅ 2026-11-22 已在生产执行；剩真机走一遍发布→核验→上架 |
+| 权限体系与管理员后台 | 90% | RLS 已生效；剩真机用四类账号验越权 |
 | 线索 / 归因 / 跟进 | 85% | 缺真实运营数据校准打分阈值 |
 | 抖音被动回复 | 85% | 真实凭证未联调 |
 | 视频号（微信客服） | 70% | 需小店 + 企业微信 + 客服 API 资质 |
@@ -409,7 +424,7 @@ hedong/
 
 | # | 问题 | 影响 | 建议动作 |
 |---|---|---|---|
-| P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 已补 `server/db/README.md` 台账 + `sql-manifest` 校验（头/顺序/危险语句）；**待**在云端执行并回填执行记录 |
+| P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 台账 + `sql-manifest` 校验；✅ 2026-11-22 **已在生产执行并回填执行记录**（`server/db/README.md`） |
 | P0-2 | **无 CI**：171 项自测仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ 已加 `npm test` 单一入口 + `.workflow/ci.yml` / `.github/workflows/ci.yml`；**待**在 Gitee 仓库里真正开启流水线并设为合并前必过 |
 | P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
 | P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
@@ -423,7 +438,7 @@ hedong/
 | P1-2 | **冲突高发区集中**：`utils/compliance.js`、`utils/listings.js`、`data/listing-schema.js`、`pages/index/*` | 两人同时改必冲突 | 约定"同一文件单写者"，改前先同步进度 |
 | P1-3 | **无 issue / 需求台账**，需求散在聊天记录里 | 协作方无法接手上下文 | 把 §7 看板与 §8 清单搬进 Gitee Issue |
 | P1-4 | `server/social/README.md`、`server/video/README.md` 里的自测数**已过时**（写 24/24、18/24，实际 30/30、67/67） | 误导协作者 | ✅ 见 §12；现由 `check-docs` 真跑自测核对数字 |
-| P1-5 | 云端 SQL 手工执行，无版本记录、无回滚演练 | 出错难定位 | ✅ 已加执行台账 + 脚本头校验 + 回滚说明（`server/db/README.md`）；**待**每次执行后回贴验证输出 |
+| P1-5 | 云端 SQL 手工执行，无版本记录、无回滚演练 | 出错难定位 | ✅ 执行台账 + 脚本头校验 + 回滚说明；✅ 两次执行均已回填验证输出（`server/db/README.md`） |
 | P1-6 | `pages/scripts/` 空目录残留 | 无功能影响但显脏 | ✅ 已删除 |
 | P1-7 | 零成本视频档需要人工剪映合成（无 ffmpeg） | 产能瓶颈 | 评估引入 ffmpeg 或云端合成 API 的成本收益 |
 | P1-8 | 图片数字人 / TokenHub 为**接口骨架**，端点与 action 是占位 | 付费档无法实发 | 拿到控制台参数后按真实字段补齐，并补集成自测 |
@@ -433,7 +448,7 @@ hedong/
 
 | # | 问题 | 说明 |
 |---|---|---|
-| P2-1 | `bootstrap_codes` 云端仍按**明文**比对（`claim_owner(p_code)`） | ✅ 已提供哈希迁移脚本（加列/回填/唯一索引/`find_bootstrap_code`）+ 精确替换说明；**待**云端改那一行查询条件并轮换旧码 |
+| P2-1 | ~~`bootstrap_codes` 云端仍按**明文**比对~~ | — | ✅ **已解决（2026-11-22）**：`claim_owner` 已改为 3 处 `code_hash` 比对，明文比对归零；补哈希同步触发器防新行漏写；`anon` 表级 SELECT 已撤销。**剩**：真机用明文激活一次验证 + 旧码轮换 |
 | P2-2 | 跨主机多实例去重依赖本地文件系统（`server/atomic-state.js`） | 只解决同机多进程；多机部署需 Redis 集中式 SETNX |
 | P2-3 | `ADMIN::<城市>` 是稳定枚举码，非真实管理员 uid | 仓库内无 SQL/RPC 可查"某城市管理员 uid"；依赖 RLS + 城市收窄显示。若要精确派单需补一张受理表 |
 | P2-4 | 小红书永久半自动 | 平台无公开私信 API，属设计上限，非缺陷 |
@@ -507,6 +522,8 @@ hedong/
 
 ### 加一个页面
 
+|  |  |  |
+| --- | --- | --- |
 1. `pages/<name>/<name>.js|wxml|wxss`；在 `app.json` 的 `pages` 注册（**顺序即栈序，首页必须在第一**）。
 2. 事件绑定方法必须在同名 `.js` 里定义（CI 校验会拦）。
 3. 需要角色守卫的页面，在 `onLoad` 里查 `roles.getProfile()` 并 `wx.navigateBack()`（不能只靠入口隐藏）。
@@ -516,9 +533,9 @@ hedong/
 ## 11. Roadmap
 
 **近期（两周内）**
-1. 执行云端 SQL 脚本 + 旧房源批量补核验（`server/db/README.md` 模板）
+1. ✅ **已执行云端两个 SQL**（2026-11-22，生产库）。库里 `listings/profiles/leads` 均为 0 行，**不存在旧房源补核验这回事**
 2. ✅ 三套自测已扩到四套并统一 `npm test`；CI 配置已就绪 → **待**在 Gitee 开启流水线并设为合并前必过
-3. 真机全流程验证并出问题清单（按 `docs/LAUNCH.md` 第 4 关）
+3. 真机全流程验证并出问题清单（按 `docs/LAUNCH.md` 第 4 关）——**这是当前唯一卡上线的环节**
 4. ✅ 已补 `scripts/` 一键启动（`npm run dev`）、健康检查（`npm run health`）、预检（`npm run doctor`）
 5. 建立 Gitee Issue 台账，把 §7 看板与 §8 清单搬进去
 
@@ -549,7 +566,10 @@ hedong/
 | — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（171 项）+ CI 配置 |
 | — | 无健康检查、无结构化日志、无优雅退出 | ✅ 新增 `server/ops/`（logger/health/lifecycle）并接入三个服务 |
 | — | 云端 SQL 无台账 | ✅ 新增 `server/db/README.md` + `scripts/sql-manifest.cjs` |
-| — | 激活码云端明文比对 | ✅ 新增 `2026-11-22-bootstrap-code-hash.sql`（哈希基础设施 + 替换说明） |
+| — | 激活码云端明文比对 | ✅ **已执行**：`claim_owner` 改 3 处哈希比对 + 哈希同步触发器 + 撤销 `anon` 表读 |
+| — | 脚本漏 `disclosure` 列（前端却在写） | ✅ 已补列；否则真机发布会报 `column "disclosure" does not exist` |
+| — | `find_bootstrap_code` 假设有 `id uuid` 主键 | ✅ 云端无此列，改 `returns boolean` |
+| — | `saveListing` 插入 `audited_at: ''` | ✅ 改传 `null`，避免 timestamptz 类型错误 |
 
 > 后续新增服务时，请同步更新本 README 与对应子目录 README 的自测数，避免再次漂移。
 > 现在漏改会被 `npm test` 直接拦下，不需要靠自觉。

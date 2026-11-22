@@ -250,8 +250,10 @@ async function createListing(payload) {
     status: 'offline',
     audit_status: 'pending',
     audit_note: '',
-    audited_by: '',
-    audited_at: '',
+    // 审核留痕由数据库触发器强制置空；必须传 null——audited_at 是 timestamptz，
+    // 传 '' 会在元组构建阶段就被 PostgreSQL 拒绝（触发器来不及兜底）。
+    audited_by: null,
+    audited_at: null,
     compliance_passed: true,
     compliance_note: compliance.toAudit(check.textScan),
     price_valid_until: payload.price_valid_until || '',

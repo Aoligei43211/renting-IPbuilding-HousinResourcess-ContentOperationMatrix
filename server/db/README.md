@@ -8,7 +8,16 @@
 | # | 脚本 | 作用 | 幂等 | 依赖 |
 |:--:|---|---|:--:|---|
 | 1 | [`2026-11-22-listing-identity-audit.sql`](./2026-11-22-listing-identity-audit.sql) | 房源身份 / 真实性凭证 / 核验态 / 联系分流字段 + 触发器 + RLS + 公开列视图 | 是 | 已有 `listings`、`profiles`、`auth.uid()` |
-| 2 | [`2026-11-22-bootstrap-code-hash.sql`](./2026-11-22-bootstrap-code-hash.sql) | 激活码明文比对 → SHA-256 哈希比对；含函数替换说明与验证查询 | 是 | pgcrypto（脚本内创建） |
+| 2 | [`2026-11-22-bootstrap-code-hash.sql`](./2026-11-22-bootstrap-code-hash.sql) | 激活码明文比对 → SHA-256 哈希比对 + 哈希自动同步触发器 + 完整 `claim_owner` 替换 | 是 | pgcrypto（脚本内创建）、脚本 1 的 `lst_*` 函数 |
+
+## 云端环境（唯一一套）
+
+| 项 | 值 |
+|---|---|
+| 平台 | WorkBuddy 云服务（托管 PostgreSQL），**不是**微信云开发 / 腾讯云 TCB / 自建 Supabase |
+| API 端点 | `https://mp-api.app.workbuddy.host`（见 `public-config.js`） |
+| 应用 | 「爆款文案生成器」`wbapp_9gvSFicXUHFoHLcXrdbcBY`（见 `.workbuddy/applications.yaml`） |
+| SDK | `@tencent-ai/workbuddy-cloud-sdk/miniprogram`（见 `utils/cloud.js`） |
 
 ## 执行方式
 
@@ -16,14 +25,27 @@
 2. 再在**生产库**执行。建议编辑器支持时用 `BEGIN; ... COMMIT;` 包裹。
 3. 执行后把验证查询的**实际输出**贴回 Gitee Issue，作为执行记录（下表加一行）。
 
+> ⚠️ **执行通道限制**：WorkBuddy 云服务的 SQL 通道走 prepared statement，
+> **一次只能提交一条语句**（多条会报 `DATABASE_42601: cannot insert multiple commands into a prepared statement`）。
+> 因此两个脚本都需要按 Part 拆开逐条提交；能合并的 DDL 已在脚本里写成
+> `ALTER TABLE ... ADD COLUMN a, ADD COLUMN b` 或 `DO $$ ... EXECUTE ... $$` 形式以减少提交次数。
+
 ## 执行记录
 
 | 日期 | 环境 | 执行人 | 脚本 | 验证结果 | 备注 |
 |---|---|---|---|---|---|
-| 2026-11-22 | 本地/测试 | — | listing-identity-audit | 待执行 | 脚本已就绪，未在云端跑过 |
-| 2026-11-22 | 本地/测试 | — | bootstrap-code-hash | 待执行 | 需先按 Part 4 替换 `claim_owner` 查询条件 |
+| 2026-11-22 | **生产（WorkBuddy 云服务）** | AI Agent | listing-identity-audit | ✅ 通过 | 13 个新列齐、7 约束、4 索引、2 触发器、5 函数、`listings` 6 条策略重建、视图 40 列 0 敏感列；执行前发现并补上缺失的 `disclosure` 列（原表 43 列里没有，前端 `createListing` 却在写，会导致发布直接报错） |
+| 2026-11-22 | **生产（WorkBuddy 云服务）** | AI Agent | bootstrap-code-hash | ✅ 通过 | 哈希覆盖 1/1、碰撞 0、`selfcheck_ok=1`；`claim_owner` 已替换为 3 处哈希比对（明文比对归零）；补建哈希同步触发器；撤销 `anon` 对表的 SELECT；冒烟用例 5/5（精确命中 / 大小写空格归一 / 错误码 / 空串 / NULL） |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
+
+## 2026-11-22 执行中发现的三个真实缺陷（已修）
+
+| # | 缺陷 | 后果 | 修法 |
+|:--:|---|---|---|
+| 1 | 脚本 1 漏了 `disclosure` 列，而 `utils/listings.js` 的 `createListing` 会写它 | 真机发布房源必然报 `column "disclosure" does not exist` | 脚本 1 Part 1 补 `ADD COLUMN IF NOT EXISTS disclosure text NOT NULL DEFAULT ''`，并加入 7.1 验证查询 |
+| 2 | 脚本 2 的 `find_bootstrap_code` 假设 `bootstrap_codes` 有 `id uuid` 主键 | 云端这张表只有 `code/used_by/used_at/created_at` 四列，函数创建即失败 | 改为 `returns boolean`（只回答能不能命中），Part 4 按真实函数体给替换 |
+| 3 | `saveListing` 插入 `audited_at: ''` | `audited_at` 是 `timestamptz`，空串在元组构建阶段就被拒绝，BEFORE 触发器来不及兜底 | 改传 `null`，由触发器强制置空 |
 
 ## 硬约束
 
@@ -42,9 +64,10 @@ node scripts/doctor.cjs --strict  # 本地配置与端口
 
 云端执行完后逐条确认：
 
-- [ ] `listings` 新增列全部存在（脚本 Part 1）
-- [ ] `audit_status` 默认 `pending`，公开读只剩 `published + approved`
-- [ ] 改价自动回退 `pending` 的触发器生效
-- [ ] `public.find_bootstrap_code()` 存在且 `anon` 可执行、不可读表
-- [ ] `bootstrap_codes.code_hash` 覆盖率 100%
-- [ ] 测试激活码可激活一次、第二次被拒
+- [x] `listings` 新增列全部存在（脚本 Part 1，含 `disclosure`）
+- [x] `audit_status` 默认 `pending`，公开读只剩 `published + approved`
+- [x] 改价自动回退 `pending` 的触发器生效
+- [x] `public.find_bootstrap_code()` 存在且 `anon` 可执行、不可读表（`anon_select=false`）
+- [x] `bootstrap_codes.code_hash` 覆盖率 100%，且哈希同步触发器就位
+- [x] `claim_owner` 已改为哈希比对（3 处，明文比对 0 处）
+- [ ] **测试激活码可激活一次、第二次被拒**（需真机 + 真实明文，AI 侧无明文）
