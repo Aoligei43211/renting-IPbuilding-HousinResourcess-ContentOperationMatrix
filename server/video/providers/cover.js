@@ -8,10 +8,12 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-// 从文案里提取封面主标题：取钩子句（第一句），压到 14 字内
+var motion = require('./motion.js');
+
+// 从文案里提取封面主标题：取钩子句（第一句），压到 24 字内（多行折行展示，不再硬截断成难看的省略号）
 function hookFromText(text) {
   var s = String(text || '').split(/[。！？!?\n]/)[0].trim();
-  if (s.length > 14) s = s.slice(0, 13) + '…';
+  if (s.length > 24) s = s.slice(0, 23) + '…';
   return s || '好房源 真实在租';
 }
 
@@ -37,8 +39,20 @@ function buildCoverSVG(input) {
   var label = cfg.aiLabel || 'AI生成';
   var w = cfg.width || 1080;
   var h = cfg.height || 1920;
-  var safeTitle = esc(title);
-  var safeSub = esc(sub);
+  // 主标题按行折行，按行数自适应字号，避免长标题溢出画布
+  var titleLines = motion.wrapLines(title, w - 140, 88);
+  if (titleLines.length > 4) titleLines = titleLines.slice(0, 4);
+  var titleSize = titleLines.length <= 1 ? 108 : titleLines.length <= 2 ? 88 : titleLines.length <= 3 ? 72 : 60;
+  var titleY = 430;
+  var titleTspans = titleLines.map(function (ln, idx) {
+    return '<tspan x="70" dy="' + (idx === 0 ? 0 : Math.round(titleSize * 1.3)) + '">' + esc(ln) + '</tspan>';
+  }).join('');
+  // 副标题折行（最多 2 行）
+  var subLines = motion.wrapLines(sub, w - 140, 46);
+  if (subLines.length > 2) subLines = subLines.slice(0, 2);
+  var subTspans = subLines.map(function (ln, idx) {
+    return '<tspan x="70" dy="' + (idx === 0 ? 0 : 64) + '">' + esc(ln) + '</tspan>';
+  }).join('');
 
   // 竖版 9:16 封面：顶部赛道标签 + 中部大标题 + 卖点 + 底部 AI 显式标识条
   return [
@@ -50,11 +64,12 @@ function buildCoverSVG(input) {
     // 赛道胶囊
     '<rect x="70" y="120" width="190" height="64" rx="32" fill="' + t.accent + '"/>',
     '<text x="165" y="162" font-size="34" font-family="sans-serif" fill="' + t.bg + '" text-anchor="middle" font-weight="bold">' + (v === 'property' ? '买房' : '租房') + '</text>',
-    // 主标题（自动按长度调整字号）
-    '<text x="70" y="560" font-size="' + (title.length > 10 ? 92 : 118) + '" font-family="sans-serif" fill="#ffffff" font-weight="bold">',
-    '<tspan x="70" dy="0">' + safeTitle + '</tspan></text>',
-    // 副标题
-    '<text x="70" y="700" font-size="46" font-family="sans-serif" fill="' + t.accent + '">' + safeSub + '</text>',
+    // 主标题（自动折行 + 按行数调整字号）
+    '<text x="70" y="' + titleY + '" font-size="' + titleSize + '" font-family="sans-serif" fill="#ffffff" font-weight="bold">',
+    titleTspans + '</text>',
+    // 副标题（折行，起始位置随主标题行数下移）
+    '<text x="70" y="' + (titleY + titleLines.length * Math.round(titleSize * 1.3) + 36) + '" font-size="46" font-family="sans-serif" fill="' + t.accent + '">',
+    subTspans + '</text>',
     // 中部留白提示：此处放房源实拍照片（剪映导入清单会标注）
     '<rect x="70" y="800" width="' + (w - 140) + '" height="700" rx="24" fill="#ffffff" opacity="0.08" stroke="' + t.accent + '" stroke-width="2" stroke-dasharray="12 8"/>',
     '<text x="' + (w / 2) + '" y="1170" font-size="40" font-family="sans-serif" fill="' + t.accent + '" text-anchor="middle" opacity="0.85">房源实拍图位置</text>',
