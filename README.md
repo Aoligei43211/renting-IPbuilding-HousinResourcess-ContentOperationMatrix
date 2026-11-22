@@ -13,7 +13,7 @@
 | 应用卡  | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`                                    |
 | 页面数  | 13（`app.json`）                                                           |
 | 自测   | 抖音 48 / 多平台 30 / 视频 67 / 运维 26，**共 171 项全绿**                             |
-| 最近提交 | `633e9ad` fix: 云端迁移实执行（补 disclosure 列 / 修 find_bootstrap_code 主键假设 / 激活码改哈希比对） |
+| 最近提交 | `d6ae9df` test: 云端端到端越权验证（11 项）+ CI 落地（pre-push 钩子 + 开启指引） |
 | 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册                                              |
 
 ---
