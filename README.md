@@ -12,9 +12,9 @@
 | 技术栈  | 原生微信小程序 + WorkBuddy Cloud SDK + PostgreSQL/PostgREST + Node ≥ 18（零第三方依赖） |
 | 应用卡  | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`                                    |
 | 页面数  | 13（`app.json`）                                                           |
-| 自测   | 抖音 48 / 多平台 30 / 视频 67 / 运维 26，**共 171 项全绿**                             |
-| 最近提交 | `d6ae9df` test: 云端端到端越权验证（11 项）+ CI 落地（pre-push 钩子 + 开启指引） |
-| 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册                                              |
+| 自测   | 抖音 48/48 · 多平台 30/30 · 视频 67/67 · 运维 26/26 · 路由 9/9，**共 180 项全绿** |
+| 最近提交 | `待填` feat: 真机验收手册 + 路由静态校验 + 预览页 HTTPS 降级 |
+| 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册 |
 
 ---
 
@@ -79,18 +79,19 @@ npm install          # 只有一个依赖：@tencent-ai/workbuddy-cloud-sdk
 ### 跑自测（**改代码前必跑**，全绿再提交）
 
 ```bash
-npm test                # 四套自测 + SQL 台账 + 文档一致性（推荐，CI 同一入口）
+npm test                # 五套校验 + SQL 台账 + 文档一致性（推荐，CI 同一入口）
 
 node server/douyin/selftest.js    # 48/48  合规 / 分流 / 隐私边界 / 回复引擎
 node server/social/selftest.js    # 30/30  三平台适配器 / 会话 / 原子去重
 node server/video/selftest.js     # 67/67  分镜 / 封面 / 报价 / 预算护栏 / 鉴权
 node server/ops/selftest.js       # 26/26  日志脱敏 / 健康检查 / 优雅退出 / 运维脚本
+node scripts/check-routes.cjs     # 9 项    页面跳转目标是否都在 app.json 里
 node scripts/sql-manifest.cjs     # 8 项    SQL 脚本头 / 执行顺序 / 危险语句
-node scripts/check-docs.cjs       # 文档数字与代码一致性（会真跑上面四套）
+node scripts/check-docs.cjs       # 文档数字与代码一致性（会真跑上面五套）
 ```
 
-四套 selftest **不联网、不消耗算力、不发真实消息**；其余脚本只读本地文件。  
-`check-docs` 会**实际执行四套自测**并核对 README 里的数字，防止"改了测试忘了改文档"。
+五套校验**不联网、不消耗算力、不发真实消息**；其余脚本只读本地文件。  
+`check-docs` 会**实际执行五套校验**并核对 README 里的数字，防止"改了测试忘了改文档"。
 
 ### 本机一键联调（不用记三条命令）
 
@@ -218,14 +219,16 @@ hedong/
 │   ├── video/            文案转短视频产线
 │   └── logs/             （运行时生成，已 gitignore）按天切分的 JSONL 日志
 ├── scripts/
-│   ├── check-docs.cjs    文档一致性校验（会真跑四套自测核对数字）
+│   ├── check-docs.cjs    文档一致性校验（会真跑五套校验核对数字）
+│   ├── check-routes.cjs  页面路由静态校验（9 项，防止跳转路径写错）
 │   ├── sql-manifest.cjs  SQL 脚本头 / 执行顺序 / 危险语句校验
-│   ├── doctor.cjs        上线前预检（端口/页面/事件绑定/.env/数据目录）
+│   ├── doctor.cjs        上线前预检（含 appid/插件/受限接口/隐私等真机前置）
 │   ├── dev-all.cjs       一键启动三个服务并等待就绪
 │   ├── healthcheck.cjs   外部拨测 /healthz 与 /readyz
 │   └── ci.sh             CI 统一入口（Gitee Go / GitHub Actions 共用）
 ├── docs/
 │   ├── LAUNCH.md         ★ 上线测试路径（0→6 关，含通过标准与失败对照表）
+│   ├── DEVICE-TEST.md    ★ 真机验收手册（后台配置 6 项 + 14 条用例记录表 + 抓包断言）
 │   └── CI.md             CI 开启步骤（Gitee Go 6 步 + 本地钩子 + 排错对照）
 ├── .githooks/pre-push    推送前自动校验（npm run hooks:install 启用）
 ├── .workflow/ci.yml      Gitee Go 流水线
@@ -343,10 +346,12 @@ hedong/
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（四套自测 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（171 项 + 8 + 53 + 预检 20）；平台开关见 [`docs/CI.md`](docs/CI.md) |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（180 项 + 8 + 61 + 预检 28）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
+| 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |
 | 上线测试路径（6 关 + 验收总表 + 失败对照表） | `docs/LAUNCH.md` | ✅ |
+| 真机验收手册（6 项后台配置 + 14 条用例记录表 + 抓包断言 + 踩坑对照） | `docs/DEVICE-TEST.md` | ✅ 待你在真机执行 |
 
 > 运维层是"三个服务共用一份"：日志格式、健康语义、退出行为只在这里改，不在各服务里各写一套。
 
@@ -417,7 +422,7 @@ hedong/
 | 短视频产线（零成本档） | 90% | 需人工剪映合成，非一键成片 |
 | 短视频产线（付费档） | 60% | 端点/action/version 是骨架，未实发验证 |
 | **部署与运维** | **65%** | 已有日志/健康检查/优雅退出/一键启动/预检；**缺**进程守护与告警落地 |
-| **测试自动化** | **80%** | 171 项自测 + 单一 CI 入口；**缺** Gitee 侧真正开启流水线与失败拦截 |
+| **测试自动化** | **90%** | 180 项校验 + 单一 CI 入口 + Gitee 流水线已开启 + pre-push 阻断；**缺**真机环节无法自动化的部分 |
 
 ---
 
@@ -428,10 +433,10 @@ hedong/
 | # | 问题 | 影响 | 建议动作 |
 |---|---|---|---|
 | P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 台账 + `sql-manifest` 校验；✅ 2026-11-22 **已在生产执行并回填执行记录**（`server/db/README.md`） |
-| P0-2 | **无 CI**：171 项自测仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线配置；✅ 本地已跑通全绿；✅ 新增 `.githooks/pre-push`（推 main 失败即阻断）；**剩** Gitee 网页开流水线开关，步骤见 [`docs/CI.md`](docs/CI.md) |
+| P0-2 | **无 CI**：180 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
 | P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
 | P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
-| P0-5 | 小程序真机未系统验证（WechatSI 插件授权、`wx.login` 静默登录、定位授权、`createSignedUrls`） | 功能在开发者工具正常、真机可能失败 | 按 [`docs/LAUNCH.md`](docs/LAUNCH.md) 第 4 关跑 14 条端到端 + 6 条真机专项，问题逐条建 Issue |
+| P0-5 | 小程序真机未系统验证（WechatSI 插件授权、`wx.login` 静默登录、定位授权、`createSignedUrls`） | 功能在开发者工具正常、真机可能失败 | 按 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) 执行：先改 `appid`（现为 `touristappid`，真机全链路不可用），再配 6 项后台配置，跑 14 条用例 + 抓包断言 + 6 条专项 |
 
 ### P1 — 严重影响开发效率 / 一致性
 
@@ -476,7 +481,7 @@ hedong/
 
 - 分支：`main`（可发布）、`feat/<模块>-<简述>`、`fix/<模块>-<简述>`。
 - 提交信息沿用现有风格：`feat: / fix: / chore: / docs:` + 中文简述，正文用 `-` 分条写清改了什么、为什么。
-- **提交前必跑 `npm test`**（四套自测 + SQL 台账 + 文档一致性），全绿再 push；CI 配好后同一入口会在流水线再跑一次。
+- **提交前必跑 `npm test`**（五套校验 + SQL 台账 + 文档一致性），全绿再 push；Gitee 流水线用同一份 `scripts/ci.sh`。
 - 不提交：`.env`、`*.local`、`server/data/`、`server/logs/`、`node_modules/`、任何真实凭证、任何激活码明文。
 
 ### 模块归属建议（避免两个人改同一个文件）
@@ -537,8 +542,8 @@ hedong/
 
 **近期（两周内）**
 1. ✅ **已执行云端两个 SQL**（2026-11-22，生产库）。库里 `listings/profiles/leads` 均为 0 行，**不存在旧房源补核验这回事**
-2. ✅ 四套自测统一 `npm test`；✅ `scripts/ci.sh` 本地实测全绿；✅ `.githooks/pre-push` 已加（推 main 失败阻断）；**剩** Gitee 网页开流水线，照 [`docs/CI.md`](docs/CI.md) 点 6 步
-3. 真机全流程验证并出问题清单（按 `docs/LAUNCH.md` 第 4 关）——**这是当前唯一卡上线的环节**
+2. ✅ 五套校验统一 `npm test`；✅ `scripts/ci.sh` 本地实测全绿；✅ `.githooks/pre-push` 已加；✅ **Gitee 流水线已开启**
+3. 真机全流程验证（按 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) 执行）——**这是当前唯一卡上线的环节**。第一步是先改 `appid`（现为 `touristappid`），再配 6 项后台配置
 4. ✅ 已补 `scripts/` 一键启动（`npm run dev`）、健康检查（`npm run health`）、预检（`npm run doctor`）
 5. 建立 Gitee Issue 台账，把 §7 看板与 §8 清单搬进去
 
@@ -565,14 +570,17 @@ hedong/
 | `server/video/README.md` | 无自测数 | ✅ 已补「校验状态 67/67」 |
 | `package.json` | name `2026-11-20-14-19-32`、`test` 脚本报错 | ✅ 已改为 `hedong-property-mp` + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | `pages/scripts/` | 空目录残留 | ✅ 已删除 |
-| — | README 无自检，数字易与代码漂移 | ✅ `scripts/check-docs.cjs` 改为**真跑四套自测**再核对数字 |
-| — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（171 项）+ CI 配置 |
+| — | README 无自检，数字易与代码漂移 | ✅ `scripts/check-docs.cjs` 改为**真跑五套校验**再核对数字 |
+| — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（180 项）+ CI 流水线 |
 | — | 无健康检查、无结构化日志、无优雅退出 | ✅ 新增 `server/ops/`（logger/health/lifecycle）并接入三个服务 |
 | — | 云端 SQL 无台账 | ✅ 新增 `server/db/README.md` + `scripts/sql-manifest.cjs` |
 | — | 激活码云端明文比对 | ✅ **已执行**：`claim_owner` 改 3 处哈希比对 + 哈希同步触发器 + 撤销 `anon` 表读 |
 | — | 脚本漏 `disclosure` 列（前端却在写） | ✅ 已补列；否则真机发布会报 `column "disclosure" does not exist` |
 | — | `find_bootstrap_code` 假设有 `id uuid` 主键 | ✅ 云端无此列，改 `returns boolean` |
 | — | `saveListing` 插入 `audited_at: ''` | ✅ 改传 `null`，避免 timestamptz 类型错误 |
+| `pages/video/video.js` | 跳转 `/pages/video/preview`，而注册路径是 `pages/video/preview/preview` | ✅ 已修；并新增 `scripts/check-routes.cjs` 让这类错误 CI 可拦 |
+| `pages/video/preview` | HTTP / 本地路径下 `web-view` 白屏且无提示 | ✅ 先判 HTTPS 再渲染，否则显示原因 + 复制链接 |
+| `project.config.json` | `appid: touristappid`（游客号，真机/插件/云服务全不可用） | ⚠️ **待你替换为已注册小程序 AppID**；`npm run doctor` 会持续提醒 |
 
 > 后续新增服务时，请同步更新本 README 与对应子目录 README 的自测数，避免再次漂移。
 > 现在漏改会被 `npm test` 直接拦下，不需要靠自觉。

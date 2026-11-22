@@ -80,6 +80,7 @@ var suites = [
   { key: 'social', label: '多平台', file: 'server/social/selftest.js' },
   { key: 'video', label: '视频', file: 'server/video/selftest.js' },
   { key: 'ops', label: '运维', file: 'server/ops/selftest.js' },
+  { key: 'routes', label: '路由', file: 'scripts/check-routes.cjs' },
 ];
 var counts = {}, total = 0;
 suites.forEach(function (s) {
@@ -93,7 +94,7 @@ suites.forEach(function (s) {
   counts[s.key] = p;
   total += p;
 });
-if (counts.douyin && counts.social && counts.video && counts.ops) {
+if (counts.douyin && counts.social && counts.video && counts.ops && counts.routes) {
   ck('README 声明自测合计 ' + total + ' 项', md.indexOf('共 ' + total + ' 项全绿') >= 0, 'README 未同步合计');
   suites.forEach(function (s) {
     var n = counts[s.key];
@@ -129,9 +130,30 @@ ck('video README 自测数与实际一致', counts.video !== undefined && video.
   '.workflow/ci.yml',
   '.github/workflows/ci.yml',
   'docs/LAUNCH.md',
+  'docs/CI.md',
+  'docs/DEVICE-TEST.md',
+  'scripts/check-routes.cjs',
 ].forEach(function (f) {
   ck('文件存在：' + f, has(f));
 });
+
+// ---------- README 引用的文档必须真实存在 ----------
+// 防止重命名 docs/*.md 后 README 里留下死链
+var docRefs = [];
+(md.match(/docs\/[A-Za-z0-9_.-]+\.md/g) || []).forEach(function (p) {
+  if (docRefs.indexOf(p) < 0) docRefs.push(p);
+});
+ck('README 引用了文档', docRefs.length > 0, 'count=' + docRefs.length);
+var deadRefs = docRefs.filter(function (p) { return !has(p); });
+ck('README 引用的文档都存在', deadRefs.length === 0, deadRefs.join(', '));
+
+// docs/ 下每份文档都应在 README 里被引用（避免写了没人看）
+var docsDir = path.join(root, 'docs');
+var allDocs = fs.existsSync(docsDir)
+  ? fs.readdirSync(docsDir).filter(function (f) { return /\.md$/.test(f); }).map(function (f) { return 'docs/' + f; })
+  : [];
+var unrefDocs = allDocs.filter(function (p) { return docRefs.indexOf(p) < 0; });
+ck('docs/ 下文档均被 README 引用', unrefDocs.length === 0, unrefDocs.join(', '));
 
 // ---------- 敏感信息与产物不得进仓库 ----------
 ['BOOTSTRAP-CODE.txt'].forEach(function (f) {

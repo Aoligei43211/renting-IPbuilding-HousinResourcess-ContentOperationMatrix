@@ -216,15 +216,29 @@ curl -s -X POST http://127.0.0.1:8795/job \
 
 ## 第 4 关 · 小程序真机（开发者工具 → 真机）
 
-### 4.1 配置
+### 4.1 配置（详细步骤见 **[`DEVICE-TEST.md`](./DEVICE-TEST.md)**）
 
-1. `public-config.js`：`endpoint` / `publishableKey` / `workBuddyOAuthClientId` 已由应用卡生成，确认未过期。
-2. `video-service.config.js`：真机不能用 `127.0.0.1`，填局域网 IP（如 `http://192.168.1.10:8795`）或 HTTPS 域名。
-3. 小程序后台：
-   - **request 合法域名** 加云服务域名与视频服务域名；
-   - **业务域名** 加视频预览页域名（`web-view` 必须 HTTPS）；
-   - **插件** 添加 `WechatSI`（`wx069ba97219f66d99`），未授权时语音会降级为文字输入；
-   - **隐私协议** 勾选位置信息（`getLocation` / `chooseLocation`）。
+**先跑 `npm run doctor`**。如果出现下面这条，后面所有步骤都会失败，必须先解决：
+
+```
+WARN project.config.json appid 仍是游客号
+```
+
+六项后台配置，缺一项真机就失败：
+
+| # | 配置 | 值 |
+|:--:|---|---|
+| 1 | `project.config.json` 的 `appid` | 已注册小程序的 AppID（**不能是 `touristappid`**） |
+| 2 | request 合法域名 | `https://mp-api.app.workbuddy.host` + 视频服务 HTTPS 域名 |
+| 3 | 插件管理添加 | 微信同声传译 `wx069ba97219f66d99` |
+| 4 | 接口设置开通 | 获取当前地理位置、打开地图选择位置 |
+| 5 | 用户隐私保护指引 | 位置、相册、麦克风、剪贴板 |
+| 6 | 业务域名（可选） | 仅视频预览 `web-view` 需要，没有会自动降级为复制链接 |
+
+另外两项本地配置：
+
+- `public-config.js`：`endpoint` / `publishableKey` / `workBuddyOAuthClientId` 由应用卡生成，确认未过期。
+- `video-service.config.js`：真机不能用 `127.0.0.1`；有 HTTPS 域名填域名，仅局域网填 `http://192.168.x.x:8795`（后者 `web-view` 预览不可用，属预期）。
 
 ### 4.2 四类账号矩阵（每个都要真机跑）
 
@@ -252,9 +266,18 @@ curl -s -X POST http://127.0.0.1:8795/job \
 | 11 | 城市管理员核验通过 | 房源重新出现在地图/列表 |
 | 12 | 房东直接输 `pages/studio/studio` / `pages/video/video` | 被 `navigateBack` 拦回，**看不到工作台** |
 | 13 | 主管理员进工作台 | 可生成四平台文案、可进视频工作台、可看到报价 |
-| 14 | 客户抓包（开发者工具 Network） | `listings` 响应里**没有** `building` / `business_phone` / `evidence_no` |
+| 14 | 主管理员用同一激活码再激活一次 | 提示「激活码已使用」（同时证明哈希链路与一次性约束都生效） |
 
-**通过标准**：14 条全过。第 14 条是隐私红线，任何一条敏感列出现在客户端响应里都算不通过。
+**通过标准**：14 条全过。逐条填写结果的记录表见 [`DEVICE-TEST.md`](./DEVICE-TEST.md) §4。
+
+### 4.3.1 隐私抓包（红线，必须单独做）
+
+客户账号加载地图与详情页时，在 Network 里搜 `listings` 的响应正文，下面 6 个字段名**必须全部搜不到**：
+
+`building` / `business_phone` / `show_phone` / `evidence_no` / `audited_by` / `owner_name`
+
+同时确认响应里**有** `publisher_type`、`publisher_kind`、`audit_status` 与小区级地址字段。
+云端 `listings_public` 视图已验证是 40 列且无敏感列，这一条验的是**前端有没有绕过视图直接查表**。
 
 ### 4.4 真机专项（开发者工具测不出来）
 
@@ -331,10 +354,10 @@ curl -s -X POST http://127.0.0.1:8795/job \
 | 关卡 | 通过标志 | 状态 |
 |---|---|---|
 | 0 环境 | Node ≥ 18，仓库最新 | ☑ |
-| 1 静态 | `npm test` 全绿（48/30/67/26 + SQL 8 + 文档 53） | ☑ 2026-11-22 |
+| 1 静态 | `npm test` 全绿（48/30/67/26 + 路由 9 + SQL 8 + 文档 61） | ☑ 2026-11-22 |
 | 2 本机 | 三服务健康，抖音 dry-run 出话术且幂等，视频出分镜/封面且拦截违规 | ☑ 2026-11-22 |
 | 3 云端 | 两个 SQL 执行完，越权用例 11 项全部符合预期 | ☑ 2026-11-22 |
-| 4 真机 | 14 条端到端用例 + 6 条真机专项全过，抓包无敏感列 | ☐ **当前唯一卡点** |
+| 4 真机 | 6 项后台配置 + 14 条端到端 + 抓包断言 + 6 条专项，逐条记录在 [`DEVICE-TEST.md`](./DEVICE-TEST.md) | ☐ **当前唯一卡点** |
 | 5 平台 | 至少抖音 dry-run 验签通过；真实发送灰度 1 会话无重复 | ☐ |
 | 6 上线 | 守护进程、拨测、日志脱敏、预算上限、回滚演练各一次 | ☐ |
 

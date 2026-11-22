@@ -1,4 +1,11 @@
 <view class="wrap">
-  <web-view wx:if="{{url}}" src="{{url}}"></web-view>
-  <view wx:else class="empty">产物地址为空</view>
+  <!-- 仅在 HTTPS 时渲染 web-view：它会全屏覆盖页面，必须用 wx:if 而不是 hidden -->
+  <web-view wx:if="{{webviewable}}" src="{{url}}"></web-view>
+
+  <view wx:else class="fallback">
+    <view class="fallback-title">暂时无法在页面内预览</view>
+    <view class="fallback-hint">{{hint}}</view>
+    <view wx:if="{{url}}" class="fallback-url">{{url}}</view>
+    <button wx:if="{{url}}" class="fallback-btn" bindtap="copyUrl">复制链接</button>
+  </view>
 </view>

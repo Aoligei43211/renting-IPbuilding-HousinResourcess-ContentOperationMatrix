@@ -153,6 +153,38 @@ dbs.forEach(function (d) {
 if (!notWritable.length) pass('运行数据目录可写（' + dbs.length + ' 个）');
 else fail('数据目录不可写', notWritable.join(', '));
 
+// ---------- 6.5 真机前置（本地联调不受影响，但真机/提审必踩） ----------
+var projCfg = {};
+try { projCfg = JSON.parse(read('project.config.json') || '{}'); } catch (e) { projCfg = {}; }
+var appid = String(projCfg.appid || '');
+if (!appid || appid === 'touristappid') {
+  warn('project.config.json appid 仍是游客号',
+    '真机预览/插件/云服务/业务域名全部不可用；需换成已注册小程序的 AppID 后重新打开项目');
+} else if (!/^wx[0-9a-f]{16}$/i.test(appid)) {
+  warn('project.config.json appid 格式可疑', '当前 ' + appid + '，正常应为 wx + 16 位十六进制');
+} else {
+  pass('project.config.json appid 已配置', appid.slice(0, 6) + '…');
+}
+
+var priv = Array.isArray(appJson.requiredPrivateInfos) ? appJson.requiredPrivateInfos : [];
+var needPriv = ['getLocation', 'chooseLocation'];
+var missPriv = needPriv.filter(function (k) { return priv.indexOf(k) < 0; });
+if (!missPriv.length) pass('app.json 已声明受限接口', needPriv.join(', '));
+else warn('app.json 缺少 requiredPrivateInfos', missPriv.join(', ') + ' 会在真机被拦截');
+
+var plugins = appJson.plugins || {};
+if (plugins.WechatSI) {
+  var wsi = plugins.WechatSI;
+  if (wsi.provider && wsi.version) pass('WechatSI 插件已声明', wsi.provider + ' @' + wsi.version);
+  else warn('WechatSI 插件声明不完整', '需要 provider 与 version，否则编译失败');
+} else {
+  warn('app.json 未声明 WechatSI 插件', '语音输入会降级为文字输入（不影响主链路）');
+}
+
+var pubCfg = read('public-config.js');
+if (/endpoint:\s*'https:\/\//.test(pubCfg)) pass('云服务 endpoint 为 HTTPS');
+else warn('云服务 endpoint 非 HTTPS', '真机 request 会直接被微信拦截');
+
 // ---------- 7. 可选能力 ----------
 var ff = cp.spawnSync('ffmpeg', ['-version'], { timeout: 3000, encoding: 'utf8' });
 if (!ff.error && ff.status === 0) pass('ffmpeg 可用（可直出 mp4）');

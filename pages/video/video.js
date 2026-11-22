@@ -218,6 +218,11 @@ Page({
     const art = this.data.result && this.data.result.artifacts;
     if (!art || !art[key]) return;
     const url = produce.artifactUrl(art[key]);
-    wx.navigateTo({ url: '/pages/video/preview?url=' + encodeURIComponent(url) + '&key=' + key });
+    if (!url) {
+      wx.showToast({ title: '产物地址为空，请检查视频服务 baseUrl', icon: 'none' });
+      return;
+    }
+    // 路径必须与 app.json 注册的 pages/video/preview/preview 完全一致，少一段会跳转失败
+    wx.navigateTo({ url: '/pages/video/preview/preview?url=' + encodeURIComponent(url) + '&key=' + key });
   },
 });

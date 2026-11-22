@@ -22,6 +22,9 @@ node server/ops/selftest.js
 echo "=== SQL 台账 ==="
 node scripts/sql-manifest.cjs
 
+echo "=== 路由静态校验 ==="
+node scripts/check-routes.cjs
+
 echo "=== 文档一致性 ==="
 node scripts/check-docs.cjs
 
