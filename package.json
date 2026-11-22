@@ -1,12 +1,24 @@
 {
-  "name": "2026-11-20-14-19-32",
+  "name": "hedong-property-mp",
   "version": "1.0.0",
-  "description": "",
+  "description": "河栋 · 本地房产租售获客小程序（原生微信小程序 + 被动回复/视频 Node 服务）",
   "main": "app.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node server/douyin/selftest.js && node server/social/selftest.js && node server/video/selftest.js && node scripts/check-docs.cjs",
+    "test:douyin": "node server/douyin/selftest.js",
+    "test:social": "node server/social/selftest.js",
+    "test:video": "node server/video/selftest.js",
+    "check:docs": "node scripts/check-docs.cjs",
+    "start:douyin": "node server/douyin/server.js",
+    "start:social": "node server/social/server.js",
+    "start:video": "node server/video/server.js"
   },
-  "keywords": [],
+  "keywords": [
+    "wechat-miniprogram",
+    "property",
+    "compliance",
+    "leads"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {

@@ -26,7 +26,7 @@ server/social/
   config.js              平台能力矩阵 + 配置读取（前缀 WECHAT_KF_ / KUAISHOU_ / XIAOHONGSHU_）
   core.js                平台无关会话：窗口频控、话术指纹去重、需求记忆、转人工
   server.js              统一入口：/webhook/:platform、/health、/stats、/outbox
-  selftest.js            24 项自测
+  selftest.js            30 项自测
   adapters/
     wechat-kf.js         视频号微信客服：msg_signature 验签、AES-256-CBC 解密、kf/send_msg 发送
     kuaishou.js          快手电商客服：披露校验、一键关闭、sign 占位、默认 dry-run
@@ -39,7 +39,7 @@ server/social/
 
 1. `cp .env.example .env`，按要开通的平台填凭证（见模板注释）。
 2. 把 `catalog.example.json` 换成**真实已核验房源**（示例文件是占位，不能拿去发；字段没填的不会输出）。
-3. 先自测：`node selftest.js`（应 24/24）。
+3. 先自测：`node selftest.js`（应 30/30）。
 4. 先 dry-run 跑几天：`WECHAT_KF_DRY_RUN=true node server.js`，回复写入 `data/<平台>/replies.jsonl` 供人工核对。
 5. 确认无误后：
    - **视频号**：`WECHAT_KF_DRY_RUN=false`，回调 URL 配 `https://你的域名/webhook/wechat-kf`（必须 HTTPS）。
@@ -57,11 +57,11 @@ server/social/
 
 ## 与抖音服务的关系
 
-抖音服务在独立的 `server/douyin/`，已验证 18/18。本服务复用了它的需求抽取、房源匹配和回复引擎；对回复引擎做了一处**向后兼容**改动：模板选择新增可选 `seed`，不同用户即使说相同需求也从不同模板起始，不传 seed 时旧行为完全不变。两个服务可独立部署。
+抖音服务在独立的 `server/douyin/`，已验证 48/48。本服务复用了它的需求抽取、房源匹配和回复引擎；对回复引擎做了一处**向后兼容**改动：模板选择新增可选 `seed`，不同用户即使说相同需求也从不同模板起始，不传 seed 时旧行为完全不变。两个服务可独立部署。
 
 ## 校验状态
 
-- 多平台自测：24/24
+- 多平台自测：30/30
 - 真实 HTTP 端到端：9/9（验签、错误签名 403、Msg-Id 去重、小红书入队、平台隔离）
-- 抖音自测（向后兼容）：18/18
+- 抖音自测（向后兼容）：48/48
 - 全量 JS / JSON / WXML 事件绑定：通过
