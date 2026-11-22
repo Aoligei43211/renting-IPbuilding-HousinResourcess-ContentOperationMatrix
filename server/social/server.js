@@ -24,6 +24,7 @@ var intentScore = require('../../utils/intent-score.js');
 var replyEngine = require('../douyin/reply-engine.js');
 var matching = require('../douyin/matching.js');
 var demandUtil = require('../douyin/demand.js');
+var ops = require('../ops');
 
 var ADAPTER_PATH = {
   'wechat-kf': './adapters/wechat-kf.js',
@@ -31,8 +32,9 @@ var ADAPTER_PATH = {
   'xiaohongshu': './adapters/xiaohongshu.js',
 };
 
+var logger = ops.logger('social');
 function log(tag, obj) {
-  console.log('[' + new Date().toISOString() + '] ' + tag, obj === undefined ? '' : JSON.stringify(obj));
+  logger.tag(tag, obj);
 }
 function appendJsonl(file, row) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -64,8 +66,10 @@ Object.keys(ADAPTER_PATH).forEach(contextOf);
 
 var queue = [];
 var draining = false;
-var queueFile = path.join(__dirname, 'data', 'queue.jsonl');
-var queueDoneFile = path.join(__dirname, 'data', 'queue-done.jsonl');
+// 队列目录可覆盖：自测/多实例部署时避免读写同一份 queue.jsonl
+var QUEUE_DIR = process.env.SOCIAL_QUEUE_DIR ? path.resolve(process.env.SOCIAL_QUEUE_DIR) : path.join(__dirname, 'data');
+var queueFile = path.join(QUEUE_DIR, 'queue.jsonl');
+var queueDoneFile = path.join(QUEUE_DIR, 'queue-done.jsonl');
 function jobKey(job) { return job.platform + ':' + job.msgId; }
 function appendLine(file, row) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -209,14 +213,54 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+var health = ops.createHealth('social', {
+  checks: [
+    {
+      name: 'dataDirsWritable', run: function () {
+        var bad = [];
+        Object.keys(CTX).forEach(function (p) {
+          var r = ops.writable(CTX[p].cfg.dataDir);
+          if (!r.ok) bad.push(p);
+        });
+        return { ok: bad.length === 0, detail: bad.length ? '不可写: ' + bad.join(',') : '3 个平台数据目录可写' };
+      },
+    },
+    {
+      name: 'configSafe', run: function () {
+        // 任一平台开了真实发送却关验签 → 未就绪（公网可伪造回调刷回复）
+        var bad = Object.keys(CTX).filter(function (p) {
+          return !CTX[p].cfg.dryRun && !CTX[p].cfg.verifyStrict;
+        });
+        return { ok: bad.length === 0, detail: bad.length ? '危险配置: ' + bad.join(',') : '' };
+      },
+    },
+    {
+      name: 'catalogLoaded', critical: false, run: function () {
+        var empty = Object.keys(CTX).filter(function (p) { return !CTX[p].catalog.length; });
+        return { ok: empty.length === 0, detail: empty.length ? '无房源目录: ' + empty.join(',') : '' };
+      },
+    },
+  ],
+  extra: function () {
+    var p = {};
+    Object.keys(CTX).forEach(function (k) {
+      p[k] = { dryRun: CTX[k].cfg.dryRun, autoSend: CTX[k].adapter.autoSend !== false, queue: queue.length };
+    });
+    return { platforms: p };
+  },
+});
+
 var server = http.createServer(function (req, res) {
   var u = new URL(req.url, 'http://localhost');
   var route = u.pathname;
 
+  if (health.handle(req, res, logger.counters())) return;
+
   if (route === '/health' && req.method === 'GET') {
-    var health = { ok: true, platforms: {} };
+    // 注意：变量名不要与上面的 health 实例同名（var 提升会让整段函数都取到局部 undefined）
+    var legacy = { ok: true, platforms: {} };
     Object.keys(CTX).forEach(function (p) {
-      health.platforms[p] = {
+      legacy.platforms[p] = {
         limit: CTX[p].cfg.limit.label,
         windowHours: CTX[p].cfg.limit.windowMs / 3600000,
         maxReplies: CTX[p].cfg.limit.maxReplies,
@@ -225,7 +269,7 @@ var server = http.createServer(function (req, res) {
         autoSend: CTX[p].adapter.autoSend !== false,
       };
     });
-    return json(res, 200, health);
+    return json(res, 200, legacy);
   }
 
   if (route === '/stats' && req.method === 'GET') {
@@ -278,14 +322,14 @@ var server = http.createServer(function (req, res) {
         log('IGNORE_EVENT', { platform: platform, reason: msg.reason });
       } else {
         var dedupeId = platform + ':' + msg.msgId;
-        if (!ctx.isProcessed(dedupeId)) {
-          log('DUPLICATE', { platform: platform, msgId: msg.msgId });
-        } else {
+        if (ctx.isProcessed(dedupeId)) {
           enqueue({
             platform: platform, msgId: msg.msgId, conversationId: msg.conversationId,
             userId: msg.userId, text: msg.text, replyMeta: msg.replyMeta,
           });
           log('ACCEPTED', { platform: platform, msgId: msg.msgId, queue: queue.length });
+        } else {
+          log('DUPLICATE', { platform: platform, msgId: msg.msgId, action: 'skip' });
         }
       }
       // 解析成功后才 ACK（微信客服 ackBody 为约定的空响应）
@@ -317,4 +361,17 @@ server.listen(PORT, function () {
   }
 });
 
-module.exports = { server: server, handleJob: handleJob, contextOf: contextOf };
+module.exports = { server: server, handleJob: handleJob, contextOf: contextOf, health: health };
+
+// 优雅退出：多平台共用一个队列，退出时把在途回复处理完，避免重复/半截私信。
+function drainAll() {
+  return new Promise(function (resolve) {
+    var deadline = Date.now() + 8000;
+    (function tick() {
+      if (!draining && queue.length === 0) return resolve();
+      if (Date.now() > deadline) { log('SHUTDOWN_DRAIN_TIMEOUT', { left: queue.length }); return resolve(); }
+      setTimeout(tick, 100);
+    })();
+  });
+}
+ops.installLifecycle({ name: 'social', server: server, logger: logger, drain: drainAll });

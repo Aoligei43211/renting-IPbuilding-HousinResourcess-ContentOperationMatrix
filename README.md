@@ -10,8 +10,8 @@
 | 技术栈 | 原生微信小程序 + WorkBuddy Cloud SDK + PostgreSQL/PostgREST + Node ≥ 18（零第三方依赖） |
 | 应用卡 | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie` |
 | 页面数 | 13（`app.json`） |
-| 自测 | 抖音 48 / 多平台 30 / 视频 67，**共 145 项全绿** |
-| 最近提交 | `bdc8ef8` feat: 房源身份/真实性核验/联系分流 + 云端SQL/RLS迁移脚本 + 公开读列白名单 |
+| 自测 | 抖音 48 / 多平台 30 / 视频 67 / 运维 26，**共 171 项全绿** |
+| 最近提交 | `a179346` docs: 新增协作 README（项目进度/功能清单/痛点/协作约定）+ 文档一致性校验 |
 | 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册 |
 
 ---
@@ -30,6 +30,7 @@
 10. [新功能落地清单](#10-新功能落地清单)
 11. [Roadmap](#11-roadmap)
 12. [文档订正记录](#12-文档订正记录)
+13. [上线测试路径](#13-上线测试路径)
 
 ---
 
@@ -76,28 +77,51 @@ npm install          # 只有一个依赖：@tencent-ai/workbuddy-cloud-sdk
 ### 跑自测（**改代码前必跑**，全绿再提交）
 
 ```bash
-npm test                # 一条命令串起三套自测 + 文档一致性校验（推荐）
+npm test                # 四套自测 + SQL 台账 + 文档一致性（推荐，CI 同一入口）
 
 node server/douyin/selftest.js    # 48/48  合规 / 分流 / 隐私边界 / 回复引擎
 node server/social/selftest.js    # 30/30  三平台适配器 / 会话 / 原子去重
 node server/video/selftest.js     # 67/67  分镜 / 封面 / 报价 / 预算护栏 / 鉴权
-node scripts/check-docs.cjs        # 25 项  README 锚点/表格/数字与代码一致性
+node server/ops/selftest.js       # 26/26  日志脱敏 / 健康检查 / 优雅退出 / 运维脚本
+node scripts/sql-manifest.cjs     # 8 项    SQL 脚本头 / 执行顺序 / 危险语句
+node scripts/check-docs.cjs       # 文档数字与代码一致性（会真跑上面四套）
 ```
 
-三个 selftest **不联网、不消耗算力、不发真实消息**；`check-docs` 只读本地文件。
-`check-docs` 的作用是**防止文档与代码漂移**（比如改了自测数量却忘了改 README），
-你也可以单独跑 `npm run check:docs`。
+四套 selftest **不联网、不消耗算力、不发真实消息**；其余脚本只读本地文件。
+`check-docs` 会**实际执行四套自测**并核对 README 里的数字，防止"改了测试忘了改文档"。
+
+### 本机一键联调（不用记三条命令）
+
+```bash
+npm run doctor          # 上线前预检：端口/页面/事件绑定/.env 占位值/数据目录
+npm run dev             # 同时启动 8787 + 8790 + 8795，等到 /healthz 全绿
+npm run health          # 外部拨测三个服务的 /readyz
+```
 
 ### 跑服务
 
 ```bash
-cd server/douyin && cp .env.example .env && node server.js   # :8787 抖音被动回复
-cd server/social && cp .env.example .env && node server.js   # :8790 视频号/快手/小红书
-cd server/video  && cp .env.example .env && node server.js   # :8795 文案转短视频
+npm run dev                                                  # 三个一起起（推荐）
+```
+
+也可以单独起某一个（适合只调一条线）：
+
+```bash
+cd server/douyin && cp .env.example .env && node server.js    # :8787 抖音被动回复
+cd server/social && cp .env.example .env && node server.js    # :8790 视频号/快手/小红书
+cd server/video  && cp .env.example .env && node server.js    # :8795 文案转短视频
 ```
 
 > `.env` 已被 `.gitignore` 忽略，**真实凭证绝不提交**。
 > 三个服务默认 `DRY_RUN=true`：只写本地队列文件供人工核对，不联网。
+
+每个服务都提供三个运维端点（`npm run health` 已在用）：
+
+| 端点 | 语义 | 失败含义 |
+|---|---|---|
+| `GET /healthz` | liveness：进程活着就 200 | 进程挂了，该重启 |
+| `GET /readyz` | readiness：依赖可用才 200，否则 503 | 配置/目录/合规不可用，**别接流量** |
+| `GET /metrics` | 文本指标：uptime / 内存 / 日志计数 | 供外部采集 |
 
 ### 开小程序
 
@@ -109,13 +133,16 @@ cd server/video  && cp .env.example .env && node server.js   # :8795 文案转�
 
 ### ⚠️ 云端数据库（**上线前必做**）
 
-数据库表结构、RLS、RPC **在云端 SQL 编辑器里，不在 Git 仓库**。换环境部署必须重放脚本：
+数据库表结构、RLS、RPC **在云端 SQL 编辑器里，不在 Git 仓库**。换环境部署必须按台账重放脚本：
 
 ```bash
-server/db/2026-11-22-listing-identity-audit.sql   # 幂等，整段执行
+server/db/2026-11-22-listing-identity-audit.sql   # 顺序 1，幂等
+server/db/2026-11-22-bootstrap-code-hash.sql      # 顺序 2，激活码改哈希
+node scripts/sql-manifest.cjs                     # 校验脚本头/顺序，CI 会拦
 ```
 
-脚本含 7 组验证查询（Part 7）与验收清单。**不执行则新增列缺失，发布会直接报错。**
+执行顺序、验证查询与执行记录见 **[`server/db/README.md`](server/db/README.md)**。
+**不执行则新增列缺失，发布会直接报错**；激活码哈希迁移还需按脚本 Part 4 改一行 `claim_owner` 查询条件。
 
 ---
 
@@ -166,12 +193,27 @@ hedong/
 ├── server/                             # 三个独立 Node 服务 + 共享原语
 │   ├── atomic-state.js    ★ 跨进程原子声明（mkdir SETNX），去重/幂等
 │   ├── hash-code.js       激活码哈希工具（明文只走 stdin，不落盘）
-│   ├── db/               ★ 云端 SQL 迁移脚本
+│   ├── ops/              ★ 运维公共层（三个服务共用，改一处三处生效）
+│   │   ├── logger.js      结构化 JSONL 日志 + 敏感字段脱敏 + 写盘失败降级
+│   │   ├── health.js      /healthz 存活、/readyz 就绪、/metrics 指标
+│   │   ├── lifecycle.js   SIGTERM 优雅退出 + 未捕获异常兜底
+│   │   └── selftest.js    运维层自测（26 项）
+│   ├── db/               ★ 云端 SQL 迁移脚本 + 执行台账（README.md）
 │   ├── douyin/           抖音一对一差异化被动回复
 │   ├── social/           视频号 / 快手 / 小红书统一服务
-│   └── video/            文案转短视频产线
+│   ├── video/            文案转短视频产线
+│   └── logs/             （运行时生成，已 gitignore）按天切分的 JSONL 日志
 ├── scripts/
-│   └── check-docs.cjs    文档一致性校验（README 锚点/表格/数字 vs 代码），已接入 npm test
+│   ├── check-docs.cjs    文档一致性校验（会真跑四套自测核对数字）
+│   ├── sql-manifest.cjs  SQL 脚本头 / 执行顺序 / 危险语句校验
+│   ├── doctor.cjs        上线前预检（端口/页面/事件绑定/.env/数据目录）
+│   ├── dev-all.cjs       一键启动三个服务并等待就绪
+│   ├── healthcheck.cjs   外部拨测 /healthz 与 /readyz
+│   └── ci.sh             CI 统一入口（Gitee Go / GitHub Actions 共用）
+├── docs/
+│   └── LAUNCH.md         ★ 上线测试路径（0→6 关，含通过标准与失败对照表）
+├── .workflow/ci.yml      Gitee Go 流水线
+├── .github/workflows/    GitHub Actions 流水线（同一份 ci.sh）
 └── BOOTSTRAP-CODE.txt    主管理员激活码（仅 SHA-256 指纹，禁止入库）
 ```
 
@@ -273,6 +315,23 @@ hedong/
 | AI 显式标识（画面 + 剧情 + 元数据） | ✅ |
 | API Token 鉴权 + 类型白名单 + fail-closed 合规闸门 | ✅ |
 
+### 5.7 部署与运维（本轮补齐）
+
+| 功能 | 位置 | 状态 |
+|---|---|---|
+| 结构化 JSONL 日志（按天切分、token/手机号自动脱敏、写盘失败降级） | `server/ops/logger.js` | ✅ |
+| 存活 / 就绪 / 指标三端点（`/healthz` `/readyz` `/metrics`） | `server/ops/health.js` | ✅ 三个服务已接入 |
+| SIGTERM 优雅退出（先停新请求，再 drain 在途私信，超时强制退出） | `server/ops/lifecycle.js` | ✅ |
+| 未捕获异常 / Promise 拒绝兜底（记 fatal 后退出，不带病运行） | `server/ops/lifecycle.js` | ✅ |
+| 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
+| 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
+| 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
+| CI 统一入口（四套自测 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 配置就绪，**需在 Gitee 开启流水线** |
+| SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
+| 上线测试路径（6 关 + 验收总表 + 失败对照表） | `docs/LAUNCH.md` | ✅ |
+
+> 运维层是"三个服务共用一份"：日志格式、健康语义、退出行为只在这里改，不在各服务里各写一套。
+
 ---
 
 ## 6. 数据模型与权限模型
@@ -339,8 +398,8 @@ hedong/
 | 小红书 | 70% | 平台限制，半自动是终点 |
 | 短视频产线（零成本档） | 90% | 需人工剪映合成，非一键成片 |
 | 短视频产线（付费档） | 60% | 端点/action/version 是骨架，未实发验证 |
-| **部署与运维** | **10%** | **最大缺口：无 CI、无一键部署、无监控** |
-| **测试自动化** | **35%** | 有 145 项自测但**全靠手跑**，未接 CI |
+| **部署与运维** | **65%** | 已有日志/健康检查/优雅退出/一键启动/预检；**缺**进程守护与告警落地 |
+| **测试自动化** | **80%** | 171 项自测 + 单一 CI 入口；**缺** Gitee 侧真正开启流水线与失败拦截 |
 
 ---
 
@@ -350,11 +409,11 @@ hedong/
 
 | # | 问题 | 影响 | 建议动作 |
 |---|---|---|---|
-| P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有一份迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | 执行 `server/db/2026-11-22-listing-identity-audit.sql`；后续所有 DDL 走版本化脚本目录 |
-| P0-2 | **无 CI**：145 项自测全靠人肉敲三条命令 | 回归靠自觉，协作时极易漏跑 | ✅ 已加 `npm test`（三套自测 + `check-docs` 防文档漂移）；**待**接 Gitee Go / CI 自动触发 |
-| P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | 加 `scripts/` 一键启动、健康检查、基础日志与告警 |
-| P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` 脚本 |
-| P0-5 | 小程序真机未系统验证（WechatSI 插件授权、`wx.login` 静默登录、定位授权、`createSignedUrls`） | 功能在开发者工具正常、真机可能失败 | 找一台真机跑一遍全流程并记录问题清单 |
+| P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 已补 `server/db/README.md` 台账 + `sql-manifest` 校验（头/顺序/危险语句）；**待**在云端执行并回填执行记录 |
+| P0-2 | **无 CI**：171 项自测仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ 已加 `npm test` 单一入口 + `.workflow/ci.yml` / `.github/workflows/ci.yml`；**待**在 Gitee 仓库里真正开启流水线并设为合并前必过 |
+| P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
+| P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
+| P0-5 | 小程序真机未系统验证（WechatSI 插件授权、`wx.login` 静默登录、定位授权、`createSignedUrls`） | 功能在开发者工具正常、真机可能失败 | 按 [`docs/LAUNCH.md`](docs/LAUNCH.md) 第 4 关跑 14 条端到端 + 6 条真机专项，问题逐条建 Issue |
 
 ### P1 — 严重影响开发效率 / 一致性
 
@@ -363,8 +422,8 @@ hedong/
 | P1-1 | **单仓库四项目**（小程序 + 3 个 Node 服务）无根级编排 | 改动边界模糊，不知道谁该改哪 | 在 README §9 明确模块归属；必要时拆 `packages/` |
 | P1-2 | **冲突高发区集中**：`utils/compliance.js`、`utils/listings.js`、`data/listing-schema.js`、`pages/index/*` | 两人同时改必冲突 | 约定"同一文件单写者"，改前先同步进度 |
 | P1-3 | **无 issue / 需求台账**，需求散在聊天记录里 | 协作方无法接手上下文 | 把 §7 看板与 §8 清单搬进 Gitee Issue |
-| P1-4 | `server/social/README.md`、`server/video/README.md` 里的自测数**已过时**（写 24/24、18/24，实际 30/30、48/48） | 误导协作者 | 见 §12 |
-| P1-5 | 云端 SQL 手工执行，无版本记录、无回滚演练 | 出错难定位 | 每次执行留存脚本快照；Part 7 验证查询贴回 Issue |
+| P1-4 | `server/social/README.md`、`server/video/README.md` 里的自测数**已过时**（写 24/24、18/24，实际 30/30、67/67） | 误导协作者 | ✅ 见 §12；现由 `check-docs` 真跑自测核对数字 |
+| P1-5 | 云端 SQL 手工执行，无版本记录、无回滚演练 | 出错难定位 | ✅ 已加执行台账 + 脚本头校验 + 回滚说明（`server/db/README.md`）；**待**每次执行后回贴验证输出 |
 | P1-6 | `pages/scripts/` 空目录残留 | 无功能影响但显脏 | ✅ 已删除 |
 | P1-7 | 零成本视频档需要人工剪映合成（无 ffmpeg） | 产能瓶颈 | 评估引入 ffmpeg 或云端合成 API 的成本收益 |
 | P1-8 | 图片数字人 / TokenHub 为**接口骨架**，端点与 action 是占位 | 付费档无法实发 | 拿到控制台参数后按真实字段补齐，并补集成自测 |
@@ -374,7 +433,7 @@ hedong/
 
 | # | 问题 | 说明 |
 |---|---|---|
-| P2-1 | `bootstrap_codes` 云端仍按**明文**比对（`claim_owner(p_code)`） | 建议云端改存哈希并轮换旧码；本地已脱敏（`BOOTSTRAP-CODE.txt` 只留 SHA-256 指纹） |
+| P2-1 | `bootstrap_codes` 云端仍按**明文**比对（`claim_owner(p_code)`） | ✅ 已提供哈希迁移脚本（加列/回填/唯一索引/`find_bootstrap_code`）+ 精确替换说明；**待**云端改那一行查询条件并轮换旧码 |
 | P2-2 | 跨主机多实例去重依赖本地文件系统（`server/atomic-state.js`） | 只解决同机多进程；多机部署需 Redis 集中式 SETNX |
 | P2-3 | `ADMIN::<城市>` 是稳定枚举码，非真实管理员 uid | 仓库内无 SQL/RPC 可查"某城市管理员 uid"；依赖 RLS + 城市收窄显示。若要精确派单需补一张受理表 |
 | P2-4 | 小红书永久半自动 | 平台无公开私信 API，属设计上限，非缺陷 |
@@ -382,7 +441,7 @@ hedong/
 | P2-6 | 多角色跨镜头一致性依赖固定参考图 | 主流模型仍可能换脸，需人工抽检 |
 | P2-7 | `web-view` 预览需 HTTPS 业务域名 | 正式部署前置条件，容易踩坑 |
 | P2-8 | 价格是 2026-11 公开快照 | 调价改 `server/video/budget.js` 的 `PRICES` 一处即可 |
-| P2-9 | 无结构化日志 / 链路追踪 | 排障靠翻本地 jsonl |
+| P2-9 | 无结构化日志 / 链路追踪 | ✅ 已有 JSONL 结构化日志 + 脱敏 + `/metrics`；**缺**跨服务 traceId（需在回调入口透传） |
 
 ### 合规风险（长期，**每次迭代都要复查**）
 
@@ -399,8 +458,8 @@ hedong/
 
 - 分支：`main`（可发布）、`feat/<模块>-<简述>`、`fix/<模块>-<简述>`。
 - 提交信息沿用现有风格：`feat: / fix: / chore: / docs:` + 中文简述，正文用 `-` 分条写清改了什么、为什么。
-- **提交前必跑三条 selftest**，全绿再 push。
-- 不提交：`.env`、`*.local`、`server/data/`、`node_modules/`、任何真实凭证、任何激活码明文。
+- **提交前必跑 `npm test`**（四套自测 + SQL 台账 + 文档一致性），全绿再 push；CI 配好后同一入口会在流水线再跑一次。
+- 不提交：`.env`、`*.local`、`server/data/`、`server/logs/`、`node_modules/`、任何真实凭证、任何激活码明文。
 
 ### 模块归属建议（避免两个人改同一个文件）
 
@@ -457,10 +516,10 @@ hedong/
 ## 11. Roadmap
 
 **近期（两周内）**
-1. 执行云端 SQL 脚本 + 旧房源批量补核验（Part 5 模板）
-2. 把三套 selftest 接进 Gitee Go / CI（`npm test` 已有，缺自动触发与失败拦截）
-3. 真机全流程验证并出问题清单
-4. 补 `scripts/` 一键启动与健康检查
+1. 执行云端 SQL 脚本 + 旧房源批量补核验（`server/db/README.md` 模板）
+2. ✅ 三套自测已扩到四套并统一 `npm test`；CI 配置已就绪 → **待**在 Gitee 开启流水线并设为合并前必过
+3. 真机全流程验证并出问题清单（按 `docs/LAUNCH.md` 第 4 关）
+4. ✅ 已补 `scripts/` 一键启动（`npm run dev`）、健康检查（`npm run health`）、预检（`npm run doctor`）
 5. 建立 Gitee Issue 台账，把 §7 看板与 §8 清单搬进去
 
 **中期（一个月内）**
@@ -484,11 +543,35 @@ hedong/
 |---|---|---|
 | `server/social/README.md` | 写「24/24」「18/18」 | ✅ 已订正为 30/30、48/48 |
 | `server/video/README.md` | 无自测数 | ✅ 已补「校验状态 67/67」 |
-| `package.json` | name `2026-11-20-14-19-32`、`test` 脚本报错 | ✅ 已改为 `hedong-property-mp` + `npm test` / `test:*` / `start:*` |
+| `package.json` | name `2026-11-20-14-19-32`、`test` 脚本报错 | ✅ 已改为 `hedong-property-mp` + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | `pages/scripts/` | 空目录残留 | ✅ 已删除 |
-| — | README 无自检，数字易与代码漂移 | ✅ 新增 `scripts/check-docs.cjs`（25 项），已接入 `npm test` |
+| — | README 无自检，数字易与代码漂移 | ✅ `scripts/check-docs.cjs` 改为**真跑四套自测**再核对数字 |
+| — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（171 项）+ CI 配置 |
+| — | 无健康检查、无结构化日志、无优雅退出 | ✅ 新增 `server/ops/`（logger/health/lifecycle）并接入三个服务 |
+| — | 云端 SQL 无台账 | ✅ 新增 `server/db/README.md` + `scripts/sql-manifest.cjs` |
+| — | 激活码云端明文比对 | ✅ 新增 `2026-11-22-bootstrap-code-hash.sql`（哈希基础设施 + 替换说明） |
 
 > 后续新增服务时，请同步更新本 README 与对应子目录 README 的自测数，避免再次漂移。
+> 现在漏改会被 `npm test` 直接拦下，不需要靠自觉。
+
+---
+
+## 13. 上线测试路径
+
+完整版见 **[`docs/LAUNCH.md`](docs/LAUNCH.md)**（含每条命令、期望输出、失败对照表）。这里只给骨架：
+
+| 关卡 | 做什么 | 通过标志 |
+|:--:|---|---|
+| 0 | 环境与代码：Node ≥ 18、仓库最新 | `node --version`、`git log -1` |
+| 1 | 静态校验：`npm test` + `npm run doctor` | 48/30/67/26 全绿，SQL 8 项，文档 0 失败 |
+| 2 | 本机三服务：`npm run dev` + `npm run health` + 三个 curl 用例 | 3/3 健康；抖音 dry-run 出话术且幂等；视频拦违规 |
+| 3 | 云端 SQL：两个脚本按序执行 + 7 条越权用例 | 匿名读只剩已核验、改价回退、自审被拒 |
+| 4 | 小程序真机：四类账号 + 14 条端到端 + 6 条专项 | 抓包无 `building`/`business_phone`/`evidence_no` |
+| 5 | 平台联调：抖音先 dry-run 验签，再灰度 1 会话 | 不重复、不超 24h/6 条窗口 |
+| 6 | 上线与回滚：守护进程、拨测、日志脱敏、预算上限 | 每项演练一次 |
+
+> 上线前的**唯一硬门槛**：第 3 关的 7 条越权用例必须全部被拒。
+> 只要有一条能成功，前端做得再漂亮也等于把真实房源和用户隐私放在公网上。
 
 ---
 

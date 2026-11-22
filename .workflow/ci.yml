@@ -1,0 +1,33 @@
+# 河栋 CI —— Gitee Go 流水线
+#
+# 说明：
+#   - 所有校验逻辑都在 scripts/ci.sh 里，流水线只负责触发与收集结果；
+#     这样换到 GitHub Actions / Jenkins / 本地 pre-push 都不用改脚本。
+#   - 不执行 npm install：三套 Node 服务零第三方依赖，避免私有 SDK 在 CI 拉不到导致假红。
+#   - 若你的 Gitee Go 版本不认 `shell@1` 插件（报未知插件），把该 step 换成
+#     "自定义脚本"节点，内容仍填 `bash scripts/ci.sh`，效果一致。
+version: 1.0
+name: ci
+displayName: 河栋 CI（自测 + 台账 + 文档 + 预检）
+triggers:
+  push:
+    branches:
+      include:
+        - main
+        - 'feat/*'
+        - 'fix/*'
+  pull_request:
+    branches:
+      include:
+        - main
+stages:
+  - stage:
+      name: verify
+      displayName: 校验
+      steps:
+        - step: shell@1
+          name: run-ci
+          displayName: 运行全部校验
+          inputs:
+            script: |
+              bash scripts/ci.sh

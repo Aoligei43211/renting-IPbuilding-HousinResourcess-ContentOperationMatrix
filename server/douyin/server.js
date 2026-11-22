@@ -20,14 +20,15 @@ var replyEngine = require('./reply-engine.js');
 var matching = require('./matching.js');
 var api = require('./douyin-api.js');
 var atomic = require('../atomic-state.js');
+var ops = require('../ops');
 
 var cfg = C.load();
 var store = storeLib.createStore(cfg);
 var catalog = matching.loadCatalog(cfg.catalogPath);
 
-function log(tag, obj) {
-  console.log('[' + new Date().toISOString() + '] ' + tag, obj === undefined ? '' : JSON.stringify(obj));
-}
+// 结构化日志：保留 log(tag, obj) 调用形态，输出改为一行 JSON（含脱敏）+ 按天文件。
+var logger = ops.logger('douyin');
+function log(tag, obj) { logger.tag(tag, obj); }
 
 function appendJsonl(file, row) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -185,8 +186,26 @@ function readBody(req) {
   });
 }
 
+// 健康检查：/healthz（活着）、/readyz（依赖可用）、/metrics（文本指标）
+var health = ops.createHealth('douyin', {
+  checks: [
+    { name: 'dataDirWritable', run: function () { return ops.writable(cfg.dataDir); } },
+    { name: 'catalogLoaded', run: function () { return { ok: catalog.length > 0, detail: catalog.length + ' 条房源' }; } },
+    {
+      name: 'configSafe', critical: true, run: function () {
+        // 真实发送却关了验签 = 公网可伪造私信刷回复，视为未就绪
+        var ok = cfg.dryRun || cfg.verifyStrict;
+        return { ok: ok, detail: ok ? '' : 'DRY_RUN=false 但 VERIFY_STRICT=false' };
+      },
+    },
+  ],
+  extra: function () { return { dryRun: cfg.dryRun, vertical: cfg.vertical, catalog: catalog.length, queue: queue.length }; },
+});
+
 var server = http.createServer(function (req, res) {
   var url = (req.url || '').split('?')[0];
+
+  if (health.handle(req, res, logger.counters())) return;
 
   if (url === '/health' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -242,12 +261,16 @@ var server = http.createServer(function (req, res) {
       }
 
       // 3) 去重后入队，最后应答成功（此时消息已被可靠接收）
+      //    claim 成功 = 首次收到，才入队；失败 = 重复投递，直接 ACK 不重复回复。
       var dedupeId = (req.headers['msg-id'] || msg.msgId);
-      if (!isProcessed(dedupeId)) { log('DUPLICATE', { msgId: msg.msgId }); }
-      else enqueue(msg);
+      if (isProcessed(dedupeId)) {
+        enqueue(msg);
+        log('ACCEPTED', { msgId: msg.msgId, queue: queue.length });
+      } else {
+        log('DUPLICATE', { msgId: msg.msgId, action: 'skip' });
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end('{"errcode":0}');
-      log('ACCEPTED', { msgId: msg.msgId, stageQueue: queue.length });
     }).catch(function (e) {
       log('WEBHOOK_ERROR', { error: String(e && e.message || e) });
       if (!res.headersSent) { res.writeHead(400); res.end('bad request'); }
@@ -280,3 +303,19 @@ server.listen(cfg.port, function () {
     log('NOTICE', { text: '当前为调试配置：上线前请把 DOUYIN_VERIFY_STRICT=true、DOUYIN_DRY_RUN=false' });
   }
 });
+
+// 优雅退出：收到 SIGTERM 先停止接新请求，把队列里正在处理的私信处理完再退出，
+// 避免"回复发到一半进程被杀"导致用户只收到半句话。
+function drainAll() {
+  return new Promise(function (resolve) {
+    var deadline = Date.now() + 8000;
+    (function tick() {
+      if (!draining && queue.length === 0) return resolve();
+      if (Date.now() > deadline) { log('SHUTDOWN_DRAIN_TIMEOUT', { left: queue.length }); return resolve(); }
+      setTimeout(tick, 100);
+    })();
+  });
+}
+ops.installLifecycle({ name: 'douyin', server: server, logger: logger, drain: drainAll });
+
+module.exports = { server: server, health: health, log: log };

@@ -1,14 +1,21 @@
 {
   "name": "hedong-property-mp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "河栋 · 本地房产租售获客小程序（原生微信小程序 + 被动回复/视频 Node 服务）",
   "main": "app.js",
   "scripts": {
-    "test": "node server/douyin/selftest.js && node server/social/selftest.js && node server/video/selftest.js && node scripts/check-docs.cjs",
+    "test": "node server/douyin/selftest.js && node server/social/selftest.js && node server/video/selftest.js && node server/ops/selftest.js && node scripts/sql-manifest.cjs && node scripts/check-docs.cjs",
     "test:douyin": "node server/douyin/selftest.js",
     "test:social": "node server/social/selftest.js",
     "test:video": "node server/video/selftest.js",
+    "test:ops": "node server/ops/selftest.js",
     "check:docs": "node scripts/check-docs.cjs",
+    "check:sql": "node scripts/sql-manifest.cjs",
+    "doctor": "node scripts/doctor.cjs",
+    "doctor:strict": "node scripts/doctor.cjs --strict",
+    "health": "node scripts/healthcheck.cjs --ready",
+    "dev": "node scripts/dev-all.cjs",
+    "start:all": "node scripts/dev-all.cjs",
     "start:douyin": "node server/douyin/server.js",
     "start:social": "node server/social/server.js",
     "start:video": "node server/video/server.js"
@@ -21,6 +28,9 @@
   ],
   "author": "",
   "license": "ISC",
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "@tencent-ai/workbuddy-cloud-sdk": "^0.1.4-dev.71e5d1e.202611161655"
   }

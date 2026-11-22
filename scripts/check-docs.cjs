@@ -1,9 +1,12 @@
 'use strict';
 // 文档一致性校验：防止 README 与代码/配置漂移。
 //   node scripts/check-docs.cjs
-// 不联网、无依赖，可放进 CI 与 npm test 链路。
+// 会真跑四套自测并核对 README 里的数字，因此能拦住"改了测试忘了改文档"。
+// 不联网、无第三方依赖，可放进 CI 与 npm test 链路。
+
 var fs = require('fs');
 var path = require('path');
+var cp = require('child_process');
 
 var root = path.resolve(__dirname, '..');
 var fail = 0, pass = 0;
@@ -34,7 +37,10 @@ function slug(t) {
     .replace(/ /g, '-');
 }
 var heads = [];
+var inFence = false;
 md.split('\n').forEach(function (l) {
+  if (/^```/.test(l)) { inFence = !inFence; return; }
+  if (inFence) return; // 代码块里的 # 不是标题
   var m = l.match(/^(#{1,4})\s+(.+)$/);
   if (m) heads.push({ level: m[1].length, slug: slug(m[2]) });
 });
@@ -54,46 +60,88 @@ for (var i = 0; i < lines.length; i++) {
 }
 ck('README 表格分隔行完整（' + tbl + ' 张表）', badTbl === 0, 'bad=' + badTbl);
 
-['项目进度', '已实现功能', '痛点', '协作约定', '快速开始', 'Roadmap'].forEach(function (k) {
+['项目进度', '已实现功能', '痛点', '协作约定', '快速开始', 'Roadmap', '上线测试路径'].forEach(function (k) {
   ck('README 含章节关键词「' + k + '」', md.indexOf(k) >= 0);
 });
 
-// ---------- README 数字与代码一致 ----------
+// ---------- package.json ----------
 var pkg = JSON.parse(read('package.json') || '{}');
 ck('package.json 名称已正规化', pkg.name === 'hedong-property-mp', pkg.name);
-ck('npm test 串联三套自测', ((pkg.scripts || {}).test || '').split('selftest.js').length - 1 === 3);
-
-// 自测数量：README 声明的 48 / 30 / 67 与实际脚本结尾输出对不上时告警
-var declared = { douyin: 48, social: 30, video: 67 };
-Object.keys(declared).forEach(function (k) {
-  var src = read('server/' + k + '/selftest.js');
-  ck('selftest 存在：' + k, src.length > 0);
+ck('npm test 串联四套自测', ((pkg.scripts || {}).test || '').split('selftest.js').length - 1 === 4);
+ck('npm test 含 SQL 台账校验', ((pkg.scripts || {}).test || '').indexOf('sql-manifest.cjs') >= 0);
+['doctor', 'health', 'dev', 'start:all'].forEach(function (s) {
+  ck('npm 脚本存在：' + s, !!(pkg.scripts || {})[s]);
 });
-ck('README 声明自测合计 145', md.indexOf('145') >= 0);
+ck('engines.node >= 18', />=18|\^18|>= 18/.test(String((pkg.engines || {}).node || '')));
+
+// ---------- 自测真跑：数字必须与 README 一致 ----------
+var suites = [
+  { key: 'douyin', label: '抖音', file: 'server/douyin/selftest.js' },
+  { key: 'social', label: '多平台', file: 'server/social/selftest.js' },
+  { key: 'video', label: '视频', file: 'server/video/selftest.js' },
+  { key: 'ops', label: '运维', file: 'server/ops/selftest.js' },
+];
+var counts = {}, total = 0;
+suites.forEach(function (s) {
+  if (!has(s.file)) { ck('自测文件存在：' + s.label, false, s.file); return; }
+  var r = cp.spawnSync(process.execPath, [path.join(root, s.file)], { encoding: 'utf8', timeout: 180000 });
+  var out = String(r.stdout || '');
+  var m = out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+  if (!m) { ck('自测产出结果行：' + s.label, false, out.slice(-160)); return; }
+  var p = Number(m[1]), f = Number(m[2]);
+  ck('自测全绿：' + s.label + '（' + p + '/' + (p + f) + '）', f === 0 && r.status === 0, 'FAIL=' + f);
+  counts[s.key] = p;
+  total += p;
+});
+if (counts.douyin && counts.social && counts.video && counts.ops) {
+  ck('README 声明自测合计 ' + total + ' 项', md.indexOf('共 ' + total + ' 项全绿') >= 0, 'README 未同步合计');
+  suites.forEach(function (s) {
+    var n = counts[s.key];
+    ck('README 含 ' + s.label + ' 自测数 ' + n + '/' + n, n !== undefined && md.indexOf(n + '/' + n) >= 0);
+  });
+}
 
 // ---------- 子服务 README 自测数不漂移 ----------
 var social = read('server/social/README.md');
-ck('social README 自测数已订正（30/30）', social.indexOf('30/30') >= 0 && social.indexOf('24/24') < 0);
+ck('social README 自测数与实际一致', counts.social !== undefined && social.indexOf(counts.social + '/' + counts.social) >= 0 && social.indexOf('24/24') < 0);
 var video = read('server/video/README.md');
-ck('video README 自测数已补（67/67）', video.indexOf('67/67') >= 0);
+ck('video README 自测数与实际一致', counts.video !== undefined && video.indexOf(counts.video + '/' + counts.video) >= 0);
 
 // ---------- 文档引用的关键文件确实存在 ----------
-['server/db/2026-11-22-listing-identity-audit.sql',
- 'utils/listing-policy.js',
- 'utils/compliance.js',
- 'utils/listings.js',
- 'server/atomic-state.js',
- 'server/hash-code.js'].forEach(function (f) {
+[
+  'server/db/2026-11-22-listing-identity-audit.sql',
+  'server/db/2026-11-22-bootstrap-code-hash.sql',
+  'server/db/README.md',
+  'utils/listing-policy.js',
+  'utils/compliance.js',
+  'utils/listings.js',
+  'server/atomic-state.js',
+  'server/hash-code.js',
+  'server/ops/logger.js',
+  'server/ops/health.js',
+  'server/ops/lifecycle.js',
+  'server/ops/selftest.js',
+  'scripts/doctor.cjs',
+  'scripts/healthcheck.cjs',
+  'scripts/dev-all.cjs',
+  'scripts/sql-manifest.cjs',
+  'scripts/ci.sh',
+  '.workflow/ci.yml',
+  '.github/workflows/ci.yml',
+  'docs/LAUNCH.md',
+].forEach(function (f) {
   ck('文件存在：' + f, has(f));
 });
 
-// ---------- 敏感信息不得进仓库 ----------
-var tracked = ['BOOTSTRAP-CODE.txt'];
-tracked.forEach(function (f) {
+// ---------- 敏感信息与产物不得进仓库 ----------
+['BOOTSTRAP-CODE.txt'].forEach(function (f) {
   var c = read(f);
   // 只允许哈希指纹，不允许形如 WB487B-1234 的明文激活码
   ck(f + ' 不含明文激活码', !/[A-Z0-9]{4,}-[0-9]{3,6}/.test(c.replace(/[0-9a-f]{32,}/g, '')));
 });
+var gitignore = read('.gitignore');
+ck('.gitignore 忽略日志目录', gitignore.indexOf('server/logs/') >= 0);
+ck('README 未写入真实手机号', !/1[3-9]\d{9}/.test(md));
 
 console.log('\n==== 文档一致性检查: ' + pass + ' passed, ' + fail + ' failed ====');
 process.exit(fail ? 1 : 0);

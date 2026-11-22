@@ -1,0 +1,342 @@
+# 上线测试路径（从零到可对外）
+
+> 目标：用**可复现的命令 + 明确的通过标准**，把"本地能跑"推进到"真机可用、平台可回调、云端权限生效"。
+> 每一关都有"做什么 / 命令 / 通过标准"，任一项不通过就不要进下一关。
+>
+> 预计耗时：第 0–2 关 30 分钟；第 3 关 40 分钟（含云端 SQL）；第 4 关 1.5 小时（真机）；第 5 关按平台资质。
+
+---
+
+## 第 0 关 · 环境与代码
+
+**做什么**：确认本机 Node、仓库、依赖到位。
+
+```bash
+node --version            # 期望 v18 及以上
+git -C . log --oneline -1 # 确认是最新提交
+npm install               # 只有一个云 SDK 依赖；纯服务端联调可跳过
+```
+
+**通过标准**
+
+- `node --version` ≥ 18（低于 18 直接停，`fetch`/`closeIdleConnections` 等 API 不可用）。
+- `git status` 干净，或你清楚自己在改什么。
+
+---
+
+## 第 1 关 · 静态校验（不联网、不发消息）
+
+**做什么**：一条命令跑完四套自测、SQL 台账、文档一致性。
+
+```bash
+npm test
+```
+
+**通过标准**
+
+| 项 | 期望输出 |
+|---|---|
+| 抖音自测 | `PASS=48  FAIL=0` |
+| 多平台自测 | `PASS=30  FAIL=0` |
+| 视频自测 | `PASS=67  FAIL=0` |
+| 运维自测 | `PASS=26  FAIL=0` |
+| SQL 台账 | `8 passed, 0 failed` |
+| 文档一致性 | `0 failed`，且自测数字与 README 完全一致 |
+
+再做一次配置预检（会检查端到端最容易踩的坑：端口占用、页面缺文件、WXML 绑定了不存在的方法、`.env` 占位值）：
+
+```bash
+npm run doctor          # 人读
+npm run doctor:strict   # 上线前：WARN 也算失败
+```
+
+**通过标准**：`doctor` 无 `FAIL`；`--strict` 下无 `WARN`（`.env` 未配置这类会在配好凭证后消失）。
+
+---
+
+## 第 2 关 · 本机三服务联调（dry-run，不碰真实平台）
+
+### 2.1 准备 `.env`
+
+```bash
+cd server/douyin && cp .env.example .env && cd ../..
+cd server/social && cp .env.example .env && cd ../..
+cd server/video  && cp .env.example .env && cd ../..
+```
+
+本地联调只需要确认这几个开关（其余留空即可）：
+
+```ini
+# server/douyin/.env
+DOUYIN_DRY_RUN=true
+DOUYIN_VERIFY_STRICT=false     # 仅本地：允许不带签名构造回调
+DOUYIN_VERTICAL=rental
+
+# server/social/.env —— 小红书半自动最容易验证
+XIAOHONGSHU_DRY_RUN=true
+XIAOHONGSHU_VERIFY_STRICT=false
+
+# server/video/.env
+VIDEO_DRY_RUN=true
+VIDEO_PROVIDER=free
+VIDEO_MAX_YUAN=1
+```
+
+### 2.2 一键启动 + 健康巡检
+
+```bash
+npm run dev          # 同时起 8787 / 8790 / 8795，自动等到 /healthz 通过
+# 另开一个终端：
+npm run health       # 探 /readyz，输出 3/3 健康
+```
+
+**通过标准**
+
+- `npm run dev` 打印三行 `READY`，最后一行 `全部就绪`。
+- `npm run health` 输出 `healthcheck: 3/3 健康`。
+- `curl http://127.0.0.1:8787/metrics` 能看到 `hedong_uptime_seconds`。
+- `Ctrl+C` 后打印 `全部服务已停止`，无残留进程（`netstat -ano | findstr 8787` 为空）。
+
+### 2.3 抖音被动回复（dry-run）
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/webhook/douyin \
+  -H "Content-Type: application/json" \
+  -d '{"event":"im_message","content":{"msg_type":"text","text":"国贸附近两居多少钱，预算八千","server_message_id":"m-1001","conversation_short_id":"c-1001","from_user_id":"u-1"}}'
+```
+
+**通过标准**
+
+- 返回 `{"errcode":0}`。
+- `server/douyin/data/replies.jsonl` 新增一行，`dryRun:true`，`reply` 含真实房源信息与合规尾板。
+- 同一条 `server_message_id` 再 POST 一次：日志出现 `DUPLICATE`，`replies.jsonl` **不再新增**（幂等）。
+- `curl http://127.0.0.1:8787/stats` 能看到该会话已回复 1 条。
+
+### 2.4 小红书半自动（只出话术，不发私信）
+
+```bash
+curl -s -X POST http://127.0.0.1:8790/webhook/xiaohongshu \
+  -H "Content-Type: application/json" \
+  -d '{"text":"在国贸租个两居，预算八千，什么时候能看房","sessionId":"hs-test-1"}'
+curl -s http://127.0.0.1:8790/outbox
+```
+
+**通过标准**
+
+- `/outbox` 返回 `autoSend:false`，`items` 里有刚生成的话术。
+- `server/social/data/xiaohongshu/outbox.jsonl` 有记录，`note` 明确写"需人工发送"。
+- 日志中**没有**任何对外发送请求（半自动是设计终点，不是缺陷）。
+
+### 2.5 视频产线与成本护栏
+
+```bash
+# 报价（预览=实付，同一套分镜器算时长）
+curl -s -X POST http://127.0.0.1:8795/quote \
+  -H "Content-Type: application/json" \
+  -d '{"type":"talking","vertical":"rental","text":"国贸地铁口两居，步行五分钟，随时看房。"}'
+
+# 零成本分镜 + 字幕
+curl -s -X POST http://127.0.0.1:8795/job \
+  -H "Content-Type: application/json" \
+  -d '{"type":"script","vertical":"rental","text":"国贸地铁口两居，步行五分钟，随时看房。"}'
+
+# 封面（注意：封面也要传 text，合规闸门扫的是正文，title/subtitle 只是排版用）
+curl -s -X POST http://127.0.0.1:8795/job \
+  -H "Content-Type: application/json" \
+  -d '{"type":"cover","vertical":"rental","text":"国贸地铁口两居，步行五分钟。","title":"国贸两居","subtitle":"地铁口 5 分钟"}'
+```
+
+**通过标准**
+
+- `/quote` 返回 `quote.total` 与 `guard.ok`，`talking` 档默认在 1 元护栏内。
+- `/job` 的 `script` 返回 `artifacts.srt`；`cover` 返回 `artifacts.cover`（SVG）。
+- 产物能用浏览器打开且**含 AI 标识**（`AI生成 · 内容仅供房源信息参考`）。
+- 故意提交违规文案（如"学区房 guaranteed 落户"）：返回 `status:"blocked"`，**不产出任何文件**。
+- 故意把 `type` 改成 `constructor`：返回参数错误，而不是免费报价（原型链防护）。
+
+---
+
+## 第 3 关 · 云端数据库（权限与真实性，必须做）
+
+> 这一关不做，前端所有"核验/分流/隐私"都只是 UI 装饰。
+
+### 3.1 执行迁移（顺序不可颠倒）
+
+1. 在**测试库** SQL 编辑器整段执行：
+   [`server/db/2026-11-22-listing-identity-audit.sql`](../server/db/2026-11-22-listing-identity-audit.sql)
+2. 执行 [`server/db/2026-11-22-bootstrap-code-hash.sql`](../server/db/2026-11-22-bootstrap-code-hash.sql) 的 Part 1–3，
+   按该文件 Part 4 的说明把云端 `claim_owner` 的查询条件换成 `public.find_bootstrap_code(p_code)`。
+3. 跑两个脚本末尾的验证查询（Part 7 / Part 5），把输出贴进 Gitee Issue，并在
+   [`server/db/README.md`](../server/db/README.md) 的"执行记录"表追加一行。
+
+**通过标准**
+
+- `listings` 新增列全部存在，`audit_status` 默认 `pending`。
+- 匿名读取只返回 `published + approved`，且**不含** `building` / `business_phone` / `evidence_no`。
+- `public.find_bootstrap_code()` 存在；`anon` 可执行、不可直接 `select` 表。
+
+### 3.2 越权用例（必须全部被拒）
+
+| 用例 | 期望 |
+|---|---|
+| 客户端把 `owner_id` 改成别人 uid 插入房源 | 触发器覆盖为 `auth.uid()`，**不能**冒名 |
+| 房东自己 `update` 自己的 `audit_status='approved'` | 被拒绝或回退，不能自审 |
+| 房东 `update` 自己的 `show_phone=true` | 触发器恒置 `false` |
+| 改价后房源仍公开 | 自动回退 `pending`，公开列表消失 |
+| 城市管理员 A 读城市 B 的待核验房源 | 返回空 |
+| 客户角色读 `leads` | 返回空 |
+| 普通用户调用 `set_user_role` | 拒绝（`SECURITY DEFINER` + 角色校验） |
+
+**通过标准**：7 条全部符合预期；有任何一条"能成功"，停在这里修 SQL，不要继续。
+
+### 3.3 旧数据补核验
+
+历史房源默认 `audit_status='pending'` → 公开列表会**突然变空**，这是预期行为。
+用脚本 Part 5 的模板批量补 `truth_pledged/evidence/audit_status`，或在「管理员后台 → 真实性核验」逐条过。
+
+**通过标准**：公开列表房源数与业务确认的一致，且每条都有发布者身份与凭证类型。
+
+---
+
+## 第 4 关 · 小程序真机（开发者工具 → 真机）
+
+### 4.1 配置
+
+1. `public-config.js`：`endpoint` / `publishableKey` / `workBuddyOAuthClientId` 已由应用卡生成，确认未过期。
+2. `video-service.config.js`：真机不能用 `127.0.0.1`，填局域网 IP（如 `http://192.168.1.10:8795`）或 HTTPS 域名。
+3. 小程序后台：
+   - **request 合法域名** 加云服务域名与视频服务域名；
+   - **业务域名** 加视频预览页域名（`web-view` 必须 HTTPS）；
+   - **插件** 添加 `WechatSI`（`wx069ba97219f66d99`），未授权时语音会降级为文字输入；
+   - **隐私协议** 勾选位置信息（`getLocation` / `chooseLocation`）。
+
+### 4.2 四类账号矩阵（每个都要真机跑）
+
+| 账号 | 怎么来 | 必测 |
+|---|---|---|
+| 主管理员 | 激活码 `claim_owner` | 后台统计、核验队列、权限设置、城市管理、工作台可见 |
+| 城市管理员 | 邀请码 + `set_user_role` | 只看本城、可核验本城、可受理个人房东咨询 |
+| 房东/经纪人 | 邀请码 | 发布（身份+凭证+承诺）、上下架、改价、只能操作本人房源 |
+| 客户 | 普通微信登录 | 必须先说需求 → 地图 → 详情 → 留资；看不到楼栋/电话；无工作台入口 |
+
+### 4.3 端到端用例（按顺序做，每步都有断言）
+
+| # | 操作 | 通过标准 |
+|:--:|---|---|
+| 1 | 客户打开首页，直接点"地图找房" | 被拦截并提示先描述需求，**进不去**地图 |
+| 2 | 输入"国贸 两居 预算八千 随时看房" | 自动追问补齐缺失项；确认后跳地图，只显示匹配房源 |
+| 3 | 地图卡片 | 显示封面缩略图、有视频标记、发布者身份、**小区级地址**（无楼栋号） |
+| 4 | 点"AI 助手 · 重说需求" | 回到需求对话，改需求后地图结果随之变化 |
+| 5 | 进房源详情 | 无楼栋号、无电话、无凭证编号、无拨号按钮 |
+| 6 | 点"联系看房"（机构房源） | 提示联系推送者本人；留资落库且 `route` 指向该机构 |
+| 7 | 点"联系看房"（个人房东房源） | 提示由城市/主管理员受理；`route` 为 `ADMIN::<城市>` |
+| 8 | 提交留资（必填缺失） | 被拦，提示具体缺哪项 |
+| 9 | 房东发布房源，少填凭证 | 提交被拦；补齐后状态为"待核验" |
+| 10 | 房东在"我的房源"改价 | 改价成功但状态回退"待核验"，地图上消失 |
+| 11 | 城市管理员核验通过 | 房源重新出现在地图/列表 |
+| 12 | 房东直接输 `pages/studio/studio` / `pages/video/video` | 被 `navigateBack` 拦回，**看不到工作台** |
+| 13 | 主管理员进工作台 | 可生成四平台文案、可进视频工作台、可看到报价 |
+| 14 | 客户抓包（开发者工具 Network） | `listings` 响应里**没有** `building` / `business_phone` / `evidence_no` |
+
+**通过标准**：14 条全过。第 14 条是隐私红线，任何一条敏感列出现在客户端响应里都算不通过。
+
+### 4.4 真机专项（开发者工具测不出来）
+
+- [ ] `wx.login` 静默登录成功（换微信号复测一次）
+- [ ] 拒绝定位授权后，地图仍可用（降级到城市中心，不白屏）
+- [ ] 语音输入：授权 `WechatSI` 后能识别；未授权时提示改文字，不报错
+- [ ] 视频预览页 `web-view` 能打开（HTTPS 业务域名配好）
+- [ ] 弱网（开发者工具"网络节流 3G"）下留资不重复提交
+- [ ] 分享卡片进入详情页（带归因码）后留资，线索库里归因码正确
+
+---
+
+## 第 5 关 · 平台联调（有资质才做，没资质保持 dry-run）
+
+> 三个平台的共同前提：**只回复用户主动发来的私信**。任何"主动发第一条"都不做，也不该做。
+
+### 5.1 抖音（唯一已具备完整自动回复代码的）
+
+1. 用内网穿透把 `POST /webhook/douyin` 暴露成 HTTPS（平台只回调 HTTPS）。
+2. `.env` 填 `DOUYIN_APP_ID` / `DOUYIN_APP_SECRET` / `DOUYIN_WEBHOOK_TOKEN` / `DOUYIN_ENCODING_AES_KEY`。
+3. 先保持 `DOUYIN_DRY_RUN=true`、`DOUYIN_VERIFY_STRICT=true`，用真实账号发一条私信：
+   - 日志出现 `ACCEPTED` + `REPLY`，`sent:false`、`dryRun:true` → 验签与解析都对了；
+   - 日志出现 `REJECT_SIGNATURE` → 签名口径不对，核对 `DOUYIN_SIGN_MODE`；
+   - 日志出现 `PARSE_FAILED` → AES key 或事件结构不对（不会静默吞消息）。
+4. 确认无误后改 `DOUYIN_DRY_RUN=false`，重启，用小号灰度 1 个会话。
+5. 观察 24 小时：同一会话回复不超过 6 条；用户不发新消息则不追发。
+
+**通过标准**：dry-run 阶段 `REPLY` 的话术与合规尾板正确；真实发送阶段用户确实收到且不重复。
+
+### 5.2 视频号（微信客服）
+
+需要：视频号小店 + 企业微信 + 微信客服 API 接管。没有资质就**停在 dry-run**，不要用第三方脚本绕。
+
+**通过标准**：`/health` 中 `wechat-kf` 的 `dryRun` 与 `autoSend` 符合预期；真实回调能通过验签并在 48 小时窗口内回复。
+
+### 5.3 快手
+
+需要企业资质与电商客服参数；`buildSign()` 是占位，必须按官方文档补齐后再联调。
+
+**通过标准**：签名用例通过；未配置资质时服务保持 dry-run 且不联网。
+
+### 5.4 小红书
+
+**没有公开私信 API，半自动是终点。** 联调只验证：话术质量、合规尾板、outbox 可读、人工发送后线索能归因。
+
+---
+
+## 第 6 关 · 上线与回滚
+
+### 6.1 上线检查
+
+- [ ] 三个服务用进程守护（PM2 / systemd / 容器）启动，`SIGTERM` 能优雅退出（日志有 `SHUTDOWN_DONE`）
+- [ ] 外部拨测 `/healthz`（存活）与 `/readyz`（就绪），失败告警到人
+- [ ] 日志落到 `server/logs/<service>-YYYY-MM-DD.jsonl`，确认**不含** token / 手机号明文
+- [ ] 视频服务绑定非本机地址时 `VIDEO_API_TOKEN` 已设置（否则 `/readyz` 会报 `authConfigured` 失败）
+- [ ] `VIDEO_MAX_YUAN` 与 `budget.js` 的 `PRICES` 与实际账单核对过
+- [ ] 云端 SQL 两个脚本已执行并留执行记录
+- [ ] 激活码改哈希、旧码已轮换（见 `BOOTSTRAP-CODE.txt`）
+
+### 6.2 回滚
+
+| 场景 | 动作 |
+|---|---|
+| 自动回复话术异常 | `DOUYIN_DRY_RUN=true` 重启，立即停止真实发送（无需回滚代码） |
+| 房源被误公开 | 数据库把该房源 `audit_status` 改回 `pending`；前端列表立即消失 |
+| 视频付费档超支 | `VIDEO_PROVIDER=free` 重启；`VIDEO_MAX_YUAN=0` 可硬拦 |
+| SQL 迁移出问题 | 按脚本头部注释回滚该 Part；哈希迁移可把 `where` 改回 `code = p_code` |
+| 服务整体不可用 | `git revert` 到上一个 tag，重放 `npm test` + `npm run health` |
+
+---
+
+## 验收总表
+
+| 关卡 | 通过标志 | 状态 |
+|---|---|---|
+| 0 环境 | Node ≥ 18，仓库最新 | ☐ |
+| 1 静态 | `npm test` 全绿（48/30/67/26 + SQL 8 + 文档） | ☐ |
+| 2 本机 | 三服务健康，抖音 dry-run 出话术且幂等，视频出分镜/封面且拦截违规 | ☐ |
+| 3 云端 | 两个 SQL 执行完，7 条越权用例全部被拒 | ☐ |
+| 4 真机 | 14 条端到端用例 + 6 条真机专项全过，抓包无敏感列 | ☐ |
+| 5 平台 | 至少抖音 dry-run 验签通过；真实发送灰度 1 会话无重复 | ☐ |
+| 6 上线 | 守护进程、拨测、日志脱敏、预算上限、回滚演练各一次 | ☐ |
+
+---
+
+## 失败对照表（先查这里，别急着改代码）
+
+| 现象 | 最可能原因 | 处理 |
+|---|---|---|
+| 启动即 `EADDRINUSE` | 端口被占用（多半是上一次没退干净） | `npm run doctor` 看端口；`netstat -ano \| findstr 8787` 找 PID |
+| `/readyz` 503 且 `configSafe` 失败 | `DRY_RUN=false` 但 `VERIFY_STRICT=false` | 真实发送必须开验签，这是故意拦的 |
+| `/readyz` 503 且 `complianceLoaded` 失败 | 合规规则文件路径不对 | 检查 `VIDEO_COMPLIANCE_PATH`，视频服务 fail-closed 是设计 |
+| 抖音回调一直 `REJECT_SIGNATURE` | `DOUYIN_SIGN_MODE` 与后台口径不一致 | 试 `body_hmac`；或核对 `timestamp+nonce+body` 顺序 |
+| 抖音 `PARSE_FAILED` | AES key 长度/编码不对 | key 需 43 位 base64（自动补 `=`），解出 32 字节 |
+| 用户收到两条一样的回复 | 多机部署且去重走本地文件 | 单机多进程可；多机需集中式去重（Roadmap） |
+| 地图空白但数据库有房源 | 房源不是 `published + approved` | 走管理员核验；或补旧数据 |
+| 详情页能看到电话 | 前端用了 `select('*')` | 必须走 `PUBLIC_COLUMNS` / 公开视图 |
+| 视频封面中文溢出 | 文案过长 | 已按字数折行；仍溢出就把标题压到 12 字内 |
+| 视频工作台 401 | `VIDEO_API_TOKEN` 与前端 `apiToken` 不一致 | 两边改成同一个值并重启 |
+| 真机请求失败但工具正常 | 合法域名未配 / 用了 `127.0.0.1` | 配 request 域名；真机填局域网 IP 或 HTTPS |
+| 语音没反应 | `WechatSI` 插件未授权 | 后台添加插件；未授权时走文字输入（预期降级） |

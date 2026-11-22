@@ -16,6 +16,7 @@ var storyboard = require('./providers/storyboard.js');
 var cover = require('./providers/cover.js');
 var talking = require('./providers/talking.js');
 var drama = require('./providers/drama.js');
+var ops = require('../ops');
 
 var cfg = C.load();
 var compliance = null;
@@ -27,6 +28,34 @@ if (!compliance) {
 }
 var crypto = require('crypto');
 function newJobId() { return crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + crypto.randomBytes(16).toString('hex')); }
+
+var logger = ops.logger('video');
+var health = ops.createHealth('video', {
+  checks: [
+    {
+      name: 'complianceLoaded', critical: true, run: function () {
+        return { ok: !!compliance, detail: compliance ? '' : String(complianceError || '') };
+      },
+    },
+    { name: 'outDirWritable', critical: true, run: function () { return ops.writable(cfg.outDir); } },
+    { name: 'dataDirWritable', critical: true, run: function () { return ops.writable(cfg.dataDir); } },
+    {
+      name: 'authConfigured', critical: true, run: function () {
+        var loopbackHost = cfg.host === '127.0.0.1' || cfg.host === 'localhost';
+        var ok = !!cfg.apiToken || loopbackHost;
+        return { ok: ok, detail: ok ? '' : '绑定 ' + cfg.host + ' 但未设 VIDEO_API_TOKEN' };
+      },
+    },
+    {
+      name: 'providerConfigured', critical: false, run: function () {
+        if (cfg.provider === 'tokenhub') return { ok: C.tokenhubReady(cfg), detail: 'tokenhub 凭证不全会自动降级 free' };
+        if (cfg.provider === 'lowcost') return { ok: lowcost.ready(cfg), detail: 'lowcost 端点/凭证不全会降级' };
+        return { ok: true, detail: 'free 档无需凭证' };
+      },
+    },
+  ],
+  extra: function () { return { provider: cfg.provider, dryRun: cfg.dryRun, compliance: !!compliance, auth: !!cfg.apiToken, bind: cfg.host }; },
+});
 
 // 共享令牌鉴权：常量时间比对；未配置令牌时仅允许本机回环访问。
 function authOk(req, u) {
@@ -42,7 +71,7 @@ function authOk(req, u) {
 }
 
 function log(tag, obj) {
-  console.log('[' + new Date().toISOString() + '] ' + tag, obj === undefined ? '' : JSON.stringify(obj));
+  logger.tag(tag, obj);
 }
 function json(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -187,6 +216,9 @@ var server = http.createServer(function (req, res) {
   var u = new URL(req.url, 'http://localhost');
   var p = u.pathname;
 
+  // 健康与指标端点公开且免鉴权（探针不该带业务令牌）
+  if (health.handle(req, res, logger.counters())) return;
+
   // /health 与 /types 供探测与菜单展示，保持公开；其余接口全部鉴权。
   if (p !== '/health' && p !== '/types' && !authOk(req, u)) {
     return json(res, 401, { error: '未授权：请配置 X-Video-Token，或从本机访问' });
@@ -317,6 +349,8 @@ if (require.main === module) {
       log('WARN', { text: '付费档实发模式已开启，请确保已配置鉴权与预算上限 VIDEO_API_TOKEN / VIDEO_MAX_YUAN' });
     }
   });
+  // 优雅退出：视频任务多为秒级同步完成，这里只需停止接新请求并给在途任务 8s 收尾。
+  ops.installLifecycle({ name: 'video', server: server, logger: logger, timeoutMs: 8000 });
 }
 
-module.exports = { server: server, runJob: runJob, gate: gate, authOk: authOk, rateOk: rateOk, newJobId: newJobId, cfg: cfg, complianceReady: !!compliance };
+module.exports = { server: server, runJob: runJob, gate: gate, authOk: authOk, rateOk: rateOk, newJobId: newJobId, cfg: cfg, complianceReady: !!compliance, health: health, logger: logger };
