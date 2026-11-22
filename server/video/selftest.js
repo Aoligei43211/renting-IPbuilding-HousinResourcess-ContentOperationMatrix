@@ -71,6 +71,15 @@ check('口播按配置选lowcost', budget.providerFor('talking', { provider: 'lo
 check('剧情低价档不逐帧', budget.providerFor('drama', { provider: 'lowcost' }) === 'free');
 check('成本说明含合计', /合计/.test(budget.explain(qLow)));
 
+console.log('\n=== 提交前报价预览 ===');
+var quoteBoard = sb.buildStoryboard({ text: TEXT, cfg: cfg, vertical: 'rental' });
+var quoteByText = budget.estimate('talking', quoteBoard.totalDurationSec, 'lowcost', { includeTTS: true });
+check('按文案时长报价金额为正且进1元', quoteByText.total > 0 && quoteByText.withinOneYuan, quoteByText);
+check('报价时长取自分镜器', quoteByText.seconds === quoteBoard.totalDurationSec, quoteByText.seconds);
+check('封面/字幕报价恒为免费', budget.providerFor('cover', { provider: 'lowcost' }) === 'free'
+  && budget.estimate('cover', 60, 'free', { includeTTS: true }).total === 0);
+check('超预算护栏可拦截逐帧档', budget.guard(budget.estimate('talking', 60, 'tokenhub', { includeTTS: true }), 1).ok === false);
+
 console.log('\n=== 低成本通道（无凭证不联网）===');
 var cfgLow = Object.assign({}, cfg, { provider: 'lowcost', dryRun: true });
 check('低成本未配置端点视为未就绪', lowcost.ready(cfgLow) === false);
@@ -98,6 +107,7 @@ server.runJob(j1).then(function () {
     var j3 = { id: 'T3', type: 'talking', input: { text: TEXT, vertical: 'rental', avatarSource: 'public' } };
     return server.runJob(j3).then(function () {
       check('talking 任务完成', j3.status === 'done' && !!j3.artifacts.reel);
+      check('任务结果携带实际账单字段', !!j3.quote && !!j3.budget && j3.quote.seconds === quoteBoard.totalDurationSec);
       var j4 = { id: 'T4', type: 'drama', input: { text: TEXT, vertical: 'rental', roles: ['A', 'B'] } };
       return server.runJob(j4).then(function () {
         check('drama 任务完成', j4.status === 'done' && !!j4.result.roleAssignments);

@@ -12,6 +12,11 @@ const AVATARS = [
   { key: 'photo', name: '真人照片', desc: '需肖像授权' },
   { key: 'clone', name: '形象+声音复刻', desc: '需书面授权' },
 ];
+const PROVIDER_NAMES = {
+  free: '零成本分镜骨架',
+  lowcost: '图片数字人口播档',
+  tokenhub: '逐帧人像驱动档',
+};
 
 Page({
   data: {
@@ -31,25 +36,108 @@ Page({
     error: '',
     configured: false,
     aiLabel: 'AI生成 · 内容仅供房源信息参考',
+    // 提交前的成本预览（由服务端 /quote 按文案真实时长计算）
+    quote: null,
+    quoteLoading: false,
+    quoteError: '',
+    provider: 'free',
+    providerName: '零成本分镜骨架',
+    maxYuan: 1,
   },
 
   onLoad() {
+    this._quoteTimer = null;
+    this._quoteSeq = 0;
     this.setData({ configured: produce.configured() });
     if (!produce.configured()) return;
     produce.getTypes().then((t) => {
-      if (t && t.aiLabel) this.setData({ aiLabel: t.aiLabel });
+      if (!t) return;
+      const patch = {};
+      if (t.aiLabel) patch.aiLabel = t.aiLabel;
+      if (t.provider) {
+        patch.provider = t.provider;
+        patch.providerName = PROVIDER_NAMES[t.provider] || t.provider;
+      }
+      if (typeof t.maxYuanPerVideo === 'number') patch.maxYuan = t.maxYuanPerVideo;
+      this.setData(patch);
     }).catch(() => {});
   },
 
-  onType(e) { this.setData({ typeIndex: Number(e.currentTarget.dataset.i), result: null, error: '' }); },
+  onUnload() {
+    if (this._quoteTimer) clearTimeout(this._quoteTimer);
+  },
+
+  onType(e) {
+    this.setData({ typeIndex: Number(e.currentTarget.dataset.i), result: null, error: '' });
+    this.scheduleQuote();
+  },
   onAvatar(e) { this.setData({ avatarIndex: Number(e.currentTarget.dataset.i) }); },
-  onVertical(e) { this.setData({ verticalIndex: Number(e.currentTarget.dataset.i) }); },
-  onInput(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value }); },
+  onVertical(e) {
+    this.setData({ verticalIndex: Number(e.currentTarget.dataset.i) });
+    this.scheduleQuote();
+  },
+  onInput(e) {
+    this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
+    if (e.currentTarget.dataset.field === 'text') this.scheduleQuote();
+  },
   onCheck(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value }); },
 
   needAuth() {
     const a = AVATARS[this.data.avatarIndex].key;
     return a === 'photo' || a === 'clone';
+  },
+
+  // 防抖：文案连续输入时只在停手 400ms 后请求一次
+  scheduleQuote() {
+    if (this._quoteTimer) clearTimeout(this._quoteTimer);
+    this._quoteTimer = setTimeout(() => this.refreshQuote(), 400);
+  },
+
+  refreshQuote() {
+    if (!this.data.configured) return;
+    const text = (this.data.text || '').trim();
+    if (!text) {
+      this.setData({ quote: null, quoteLoading: false, quoteError: '' });
+      return;
+    }
+    const payload = {
+      text: text,
+      type: TYPES[this.data.typeIndex].key,
+      vertical: this.data.verticalIndex === 1 ? 'property' : 'rental',
+    };
+    // 竞态保护：输入过程中可能连发多次，只接受最新一次的响应
+    const seq = (this._quoteSeq || 0) + 1;
+    this._quoteSeq = seq;
+    this.setData({ quoteLoading: true, quoteError: '' });
+    produce.quoteJob(payload).then((r) => {
+      if (seq !== this._quoteSeq) return;
+      if (r.error) {
+        this.setData({ quoteLoading: false, quoteError: r.error });
+        return;
+      }
+      this.applyQuote(r.quote, r.guard);
+    }).catch(() => {
+      if (seq !== this._quoteSeq) return;
+      this.setData({ quoteLoading: false, quoteError: '成本预览暂不可用（不影响生成）' });
+    });
+  },
+
+  applyQuote(q, guard) {
+    if (!q) return;
+    this.setData({
+      quoteLoading: false,
+      quoteError: '',
+      quote: {
+        total: q.total,
+        videoCost: q.videoCost,
+        ttsCost: q.ttsCost,
+        seconds: q.seconds,
+        withinOneYuan: !!q.withinOneYuan,
+        ok: guard ? !!guard.ok : (Number(q.total) <= this.data.maxYuan),
+        reason: guard ? guard.reason : '',
+        provider: q.provider,
+      },
+    });
   },
 
   submit() {
@@ -80,14 +168,20 @@ Page({
       if (payload.roles.length < 2) { this.setData({ error: '剧情类至少需要 2 个角色，用逗号分隔' }); return; }
     }
 
+    // 超预算只提示、不硬拦截：dry-run 档仍可预览，真实发送由服务端护栏兜底
+    const q = this.data.quote;
+    const budgetWarn = q && !q.ok ? '\n注意：本条预估 ' + q.total + ' 元，超出 ' + this.data.maxYuan + ' 元上限，真实发送时会被服务端拦截。' : '';
+
     this.setData({ submitting: true, error: '', result: null });
     produce.submitJob(payload).then((r) => {
       this.setData({ submitting: false });
       if (r.error || r.status === 'blocked') {
-        this.setData({ error: r.error || '内容被合规拦截' });
+        this.setData({ error: (r.error || '内容被合规拦截') + budgetWarn });
         return;
       }
-      this.setData({ result: r, resultText: this.summarize(r) });
+      // 用服务端实际计费口径刷新报价（若文案被合规降级，时长可能与预览不同）
+      if (r.quote) this.applyQuote(r.quote, r.budget);
+      this.setData({ result: r, resultText: this.summarize(r) + budgetWarn });
     }).catch((e) => {
       this.setData({ submitting: false, error: (e && e.message) || '生成失败' });
     });
@@ -97,6 +191,7 @@ Page({
     const res = r.result || {};
     const lines = [];
     if (res.storyboard) lines.push('分镜：' + res.storyboard.shotCount + ' 个，总时长 ' + res.storyboard.totalDurationSec + ' 秒');
+    if (r.quote) lines.push('成本：约 ' + r.quote.total + ' 元（画面 ' + r.quote.videoCost + ' + 配音 ' + r.quote.ttsCost + '）');
     if (res.meta) lines.push('标识：' + (res.meta.label || this.data.aiLabel));
     if (res.note) lines.push('说明：' + res.note);
     if (res.editList) lines.push('剪映清单：' + res.editList.length + ' 条，按镜头顺序导入即可');

@@ -164,12 +164,38 @@ var server = http.createServer(function (req, res) {
     });
   }
   // 成本预估算式：提交前给前端算一条多少钱（不落库、不联网）
-  if (p === '/quote' && req.method === 'GET') {
-    var sec = Math.max(1, Math.min(600, Number(u.searchParams.get('seconds')) || 60));
-    var t = u.searchParams.get('type') || 'talking';
-    var pr = budget.providerFor(t, cfg);
-    var q = budget.estimate(t, sec, pr, { includeTTS: true });
-    return json(res, 200, { quote: q, guard: budget.guard(q, cfg.maxYuanPerVideo), explain: budget.explain(q, budget.guard(q, cfg.maxYuanPerVideo)) });
+  // POST {text,type,vertical}：按分镜真实时长报价，与 runJob 完全同口径（预览=实付）；
+  // GET ?seconds=&type=：保留兼容，供脚本快速试算。
+  if (p === '/quote') {
+    var finishQuote = function (seconds, t, from) {
+      var sec = Math.max(1, Math.min(600, Number(seconds) || 60));
+      var pr = budget.providerFor(t, cfg);
+      var q = budget.estimate(t, sec, pr, { includeTTS: true });
+      var gd = budget.guard(q, cfg.maxYuanPerVideo);
+      return json(res, 200, {
+        quote: q, guard: gd, explain: budget.explain(q, gd), durationFrom: from,
+      });
+    };
+    if (req.method === 'POST') {
+      return readBody(req).then(function (raw) {
+        var body = {};
+        try { body = JSON.parse(raw || '{}'); } catch (e) { body = {}; }
+        var t = body.type || 'talking';
+        var vertical = body.vertical === 'property' ? 'property' : 'rental';
+        var text = String(body.text || '').slice(0, 6000);
+        if (text) {
+          // 与 runJob 一致：用同一分镜器算时长（纯规则，不联网、不落库）
+          var board = storyboard.buildStoryboard({ text: text, cfg: cfg, vertical: vertical });
+          return finishQuote(board.totalDurationSec, t, 'storyboard');
+        }
+        return finishQuote(body.seconds || 60, t, 'param');
+      }).catch(function (e) {
+        return json(res, 400, { error: '报价失败：' + (e && e.message || e) });
+      });
+    }
+    if (req.method === 'GET') {
+      return finishQuote(u.searchParams.get('seconds') || 60, u.searchParams.get('type') || 'talking', 'param');
+    }
   }
   // 产物静态读取：/out/<jobId>/<file>，仅允许 out 目录内文件，防目录穿越
   if (p.indexOf('/out/') === 0 && req.method === 'GET') {
@@ -197,11 +223,15 @@ var server = http.createServer(function (req, res) {
       saveJob(job);
       return runJob(job).then(function () {
         log('JOB_DONE', { id: id, type: job.type, status: job.status });
-        json(res, 200, { id: id, status: job.status, result: job.result, error: job.error, artifacts: job.artifacts });
+        // 带上实际计费口径，前端提交后可用服务端账单校正预览（预览=实付闭环）
+        json(res, 200, {
+          id: id, status: job.status, result: job.result, error: job.error,
+          artifacts: job.artifacts, quote: job.quote, budget: job.budget,
+        });
       }).catch(function (e) {
         job.status = 'failed'; job.error = String(e && e.message || e); saveJob(job);
         log('JOB_FAILED', { id: id, error: job.error });
-        json(res, 200, { id: id, status: job.status, error: job.error });
+        json(res, 200, { id: id, status: job.status, error: job.error, quote: job.quote, budget: job.budget });
       });
     }).catch(function (e) { json(res, 400, { error: String(e && e.message || e) }); });
     return;

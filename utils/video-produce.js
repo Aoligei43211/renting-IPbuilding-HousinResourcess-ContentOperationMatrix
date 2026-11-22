@@ -32,6 +32,9 @@ function request(path, method, data) {
 
 function getTypes() { return request('/types', 'GET'); }
 
+// 提交前按文案精确报价（服务端用同一分镜器算时长，预览=实付）；不落库、不联网生成
+function quoteJob(payload) { return request('/quote', 'POST', payload); }
+
 function submitJob(payload) { return request('/job', 'POST', payload); }
 
 function getJob(id) { return request('/job/' + encodeURIComponent(id), 'GET'); }
@@ -46,6 +49,7 @@ function artifactUrl(artifactPath) {
 module.exports = {
   configured: configured,
   getTypes: getTypes,
+  quoteJob: quoteJob,
   submitJob: submitJob,
   getJob: getJob,
   artifactUrl: artifactUrl,
