@@ -6,6 +6,8 @@ var cover = require('./providers/cover.js');
 var talking = require('./providers/talking.js');
 var drama = require('./providers/drama.js');
 var tokenhub = require('./tokenhub.js');
+var budget = require('./budget.js');
+var lowcost = require('./lowcost.js');
 var server = require('./server.js');
 
 var pass = 0, fail = 0;
@@ -56,6 +58,29 @@ check('剧情含情景演绎标识', dr.reelHTML.indexOf(cfg.sceneLabel) >= 0);
 check('剧情含角色参考图提示', /角色参考图/.test(dr.editList[0].referenceImage));
 check('剧情含一致性策略', !!dr.consistency);
 
+console.log('\n=== 成本预算器 ===');
+var qLow = budget.estimate('talking', 60, 'lowcost', { includeTTS: true });
+check('图片数字人含配音进1元', qLow.total <= 1 && qLow.total > 0, qLow);
+check('图片数字人不足1分钟按1分钟', budget.billableMinutes(20, 'lowcost') === 1);
+check('逐帧档远高于1元', budget.estimate('talking', 60, 'tokenhub').total > 50);
+check('免费档成本为0', budget.estimate('cover', 60, 'free').total === 0);
+check('超预算被识别', budget.guard(budget.estimate('talking', 60, 'tokenhub'), 1).ok === false);
+check('低价档预算内', budget.guard(qLow, 1).ok === true);
+check('封面永远走free档', budget.providerFor('cover', { provider: 'tokenhub' }) === 'free');
+check('口播按配置选lowcost', budget.providerFor('talking', { provider: 'lowcost' }) === 'lowcost');
+check('剧情低价档不逐帧', budget.providerFor('drama', { provider: 'lowcost' }) === 'free');
+check('成本说明含合计', /合计/.test(budget.explain(qLow)));
+
+console.log('\n=== 低成本通道（无凭证不联网）===');
+var cfgLow = Object.assign({}, cfg, { provider: 'lowcost', dryRun: true });
+check('低成本未配置端点视为未就绪', lowcost.ready(cfgLow) === false);
+var lcDry = lowcost.dryResult(cfgLow, 60);
+check('低成本 dry-run 返回成本规格', lcDry.mode === 'dry-run' && lcDry.costEstimate.total <= 1);
+check('低成本不编造固定端点', /未配置/.test(lcDry.request.endpoint) || /控制台/.test(lcDry.request.note));
+var lcDrama = lowcost.renderDrama(cfgLow, { board: board });
+check('剧情低价档明确拒绝逐帧', lcDrama.mode === 'not-supported' && /无法/.test(lcDrama.reason));
+check('剧情给出混合路由建议', /口播用/.test(lcDrama.advice) && /tokenhub/.test(lcDrama.advice));
+
 console.log('\n=== 合规闸门 ===');
 var g1 = server.gate(TEXT, 'rental');
 check('干净文案通过', g1.passed === true);
@@ -79,6 +104,14 @@ server.runJob(j1).then(function () {
         var j5 = { id: 'T5', type: 'cover', input: { text: '學區房保证升学', vertical: 'property' } };
         return server.runJob(j5).then(function () {
           check('违禁任务被拦截', j5.status === 'blocked');
+          return talking.buildTalking({
+            text: TEXT, cfg: cfgLow, vertical: 'rental', avatarSource: 'public', storyboard: board,
+          });
+        }).then(function (talkLow) {
+          check('口播lowcost档附成本预览且出骨架', !!talkLow.reelHTML && !!talkLow.lowcostPreview);
+          return drama.buildDrama({ text: TEXT, cfg: cfgLow, vertical: 'rental', storyboard: board });
+        }).then(function (dramaLow) {
+          check('剧情lowcost档附成本建议且出骨架', !!dramaLow.reelHTML && !!dramaLow.costAdvice);
           return tokenhub.renderTalking(cfg, { board: board, avatarSource: 'photo' });
         }).then(function (dry) {
           check('付费档 dry-run 不联网', dry.mode === 'dry-run' && !!dry.reason);

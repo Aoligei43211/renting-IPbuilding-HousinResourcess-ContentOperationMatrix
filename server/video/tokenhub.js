@@ -41,7 +41,7 @@ function signRequest(cfg, payload, action) {
   };
 }
 
-function post(cfg, payload, action) {
+function post(cfg, payload, action, version) {
   return new Promise(function (resolve, reject) {
     var s = signRequest(cfg, payload, action);
     var u = new URL(cfg.tokenhubEndpoint);
@@ -54,7 +54,7 @@ function post(cfg, payload, action) {
         'Authorization': s.authorization,
         'X-TC-Action': action,
         'X-TC-Timestamp': String(s.timestamp),
-        'X-TC-Version': '2024-01-01',
+        'X-TC-Version': version || '2024-01-01',
       },
     }, function (res) {
       var chunks = [];
@@ -123,4 +123,9 @@ async function renderDrama(cfg, input) {
   return { type: 'drama', provider: 'tokenhub', mode: 'live', tasks: tasks, note: '需按官方接口轮询任务并用剪辑/合成接口拼接', createdAt: new Date().toISOString() };
 }
 
-module.exports = { renderTalking: renderTalking, renderDrama: renderDrama, signRequest: signRequest };
+module.exports = {
+  renderTalking: renderTalking, renderDrama: renderDrama,
+  signRequest: signRequest,
+  // 供低成本通道复用同一套 TC3 签名与 HTTP 客户端（端点/凭证由调用方注入）
+  postWithConfig: function (signingCfg, payload, action, version) { return post(signingCfg, payload, action, version); },
+};

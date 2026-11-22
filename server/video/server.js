@@ -10,6 +10,8 @@ var http = require('http');
 var fs = require('fs');
 var path = require('path');
 var C = require('./config.js');
+var budget = require('./budget.js');
+var lowcost = require('./lowcost.js');
 var storyboard = require('./providers/storyboard.js');
 var cover = require('./providers/cover.js');
 var talking = require('./providers/talking.js');
@@ -82,6 +84,24 @@ async function runJob(job) {
   }
   var safeText = g.safeText;
   var board = storyboard.buildStoryboard({ text: safeText, cfg: cfg, vertical: vertical });
+
+  // 成本预算护栏：先算清这一条要花多少钱，再决定是否执行。
+  // 封面/分镜永远 free；口播/剧情按档位估算。dry-run 只告警不拦截，真实发送超上限才拦截。
+  var provider = budget.providerFor(job.type, cfg);
+  var quote = budget.estimate(job.type, board.totalDurationSec, provider, { includeTTS: true });
+  var cap = cfg.maxYuanPerVideo || 0;
+  var gateCost = budget.guard(quote, cap);
+  job.quote = quote;
+  job.budget = gateCost;
+  if (!gateCost.ok && !cfg.dryRun && provider !== 'free') {
+    job.status = 'blocked';
+    job.error = '成本超预算，已拦截：\n' + budget.explain(quote, gateCost);
+    saveJob(job);
+    log('BUDGET_BLOCK', { id: job.id, type: job.type, total: quote.total, cap: cap });
+    return;
+  }
+  if (!gateCost.ok) log('BUDGET_WARN', { id: job.id, total: quote.total, cap: cap, dryRun: cfg.dryRun });
+
   var result = null;
 
   switch (job.type) {
@@ -131,7 +151,25 @@ var server = http.createServer(function (req, res) {
     return json(res, 200, { ok: true, provider: cfg.provider, dryRun: cfg.dryRun, compliance: !!compliance });
   }
   if (p === '/types' && req.method === 'GET') {
-    return json(res, 200, { types: C.JOB_TYPES, avatarSources: C.AVATAR_SOURCES, aiLabel: cfg.aiLabel, configured: !!cfg.tokenhubEndpoint });
+    return json(res, 200, {
+      types: C.JOB_TYPES, avatarSources: C.AVATAR_SOURCES, aiLabel: cfg.aiLabel,
+      provider: cfg.provider,
+      providers: [
+        { key: 'free', label: '零成本分镜骨架', yuanPerMin: budget.PRICES.free.yuanPerMin },
+        { key: 'lowcost', label: '图片数字人口播', yuanPerMin: budget.PRICES.lowcost.yuanPerMin },
+        { key: 'tokenhub', label: '逐帧人像驱动（剧情/精品）', yuanPerMin: budget.PRICES.tokenhub.yuanPerMin },
+      ],
+      maxYuanPerVideo: cfg.maxYuanPerVideo,
+      configured: { tokenhub: !!cfg.tokenhubEndpoint, lowcost: lowcost.ready(cfg) },
+    });
+  }
+  // 成本预估算式：提交前给前端算一条多少钱（不落库、不联网）
+  if (p === '/quote' && req.method === 'GET') {
+    var sec = Math.max(1, Math.min(600, Number(u.searchParams.get('seconds')) || 60));
+    var t = u.searchParams.get('type') || 'talking';
+    var pr = budget.providerFor(t, cfg);
+    var q = budget.estimate(t, sec, pr, { includeTTS: true });
+    return json(res, 200, { quote: q, guard: budget.guard(q, cfg.maxYuanPerVideo), explain: budget.explain(q, budget.guard(q, cfg.maxYuanPerVideo)) });
   }
   // 产物静态读取：/out/<jobId>/<file>，仅允许 out 目录内文件，防目录穿越
   if (p.indexOf('/out/') === 0 && req.method === 'GET') {

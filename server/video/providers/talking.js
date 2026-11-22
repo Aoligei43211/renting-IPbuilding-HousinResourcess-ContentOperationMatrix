@@ -60,6 +60,23 @@ async function buildTalking(input) {
   var lic = requireLicense(avatarSource, input.auth);
   if (!lic.ok) throw new Error(lic.reason);
 
+  // 低成本档：腾讯云图片数字人（≈0.2元/分钟），默认 dry-run，无凭证不联网
+  if (cfg.provider === 'lowcost') {
+    var lc = require('../lowcost.js');
+    var low = await lc.renderTalking(cfg, {
+      board: board, avatarSource: avatarSource, auth: input.auth,
+      audioUrl: input.audioUrl, referenceImage: input.referenceImage, text: input.text,
+    });
+    // dry-run / 无凭证：返回低价通道的成本规格，但附零成本骨架让用户当下就能用
+    if (low.mode === 'dry-run' || low.mode !== 'live') {
+      var fallback = buildFreeTalking(board, cfg, input);
+      fallback.lowcostPreview = low;
+      fallback.requestedProvider = 'lowcost';
+      fallback.downgraded = true; // 无凭证/ dry-run：已降级为零成本骨架
+      return fallback;
+    }
+    return low;
+  }
   if (cfg.provider === 'tokenhub' && C.tokenhubReady(cfg)) {
     var th = require('../tokenhub.js');
     return await th.renderTalking(cfg, { board: board, avatarSource: avatarSource, auth: input.auth, audioUrl: input.audioUrl });

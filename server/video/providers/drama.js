@@ -67,6 +67,13 @@ function buildFreeDrama(board, cfg, input) {
 async function buildDrama(input) {
   var cfg = input.cfg || {};
   var board = input.storyboard || storyboard.buildStoryboard({ text: input.text, cfg: cfg, vertical: input.vertical });
+  if (cfg.provider === 'lowcost') {
+    var lc = require('../lowcost.js');
+    var low = lc.renderDrama(cfg, { board: board, roles: input.roles || ['角色A', '角色B'] });
+    var fb = buildFreeDrama(board, cfg, input);
+    fb.costAdvice = low; // 说明为何剧情不能走低价档，以及混合路由建议
+    return fb;
+  }
   if (cfg.provider === 'tokenhub' && C.tokenhubReady(cfg)) {
     var th = require('../tokenhub.js');
     return await th.renderDrama(cfg, { board: board, roles: input.roles || ['角色A', '角色B'] });

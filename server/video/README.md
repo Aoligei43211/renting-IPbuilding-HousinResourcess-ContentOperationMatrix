@@ -11,7 +11,33 @@
 | 单人口播 | `talking` | 动态字幕分镜预览 HTML + 剪映导入清单 + SRT | 照片/形象 + 音频 → 口型匹配 mp4 |
 | 多角色剧情 | `drama` | 多角色分镜分配 + 情景演绎预览 + 剪映清单 | 逐镜头生成（需按官方接口拼接） |
 
-**必须说清楚**：本机没有 ffmpeg，零成本档**不直接产出 mp4**。它产出的是可直接使用的 SVG 封面、会动的 HTML 分镜预览、SRT 字幕和剪映导入清单——你拿房源实拍照片按清单在剪映里导入即可合成 mp4（约几分钟一条）。想让服务直出 mp4，必须开付费档（TokenHub）。
+**必须说清楚**：本机没有 ffmpeg，零成本档**不直接产出 mp4**。它产出的是可直接使用的 SVG 封面、会动的 HTML 分镜预览、SRT 字幕和剪映导入清单——你拿房源实拍照片按清单在剪映里导入即可合成 mp4（约几分钟一条）。想让服务直出 mp4，必须开付费档。
+
+## 成本：如何做到 1 元/条 1 分钟
+
+先纠正概念：**视频不按 Token 计费，按秒/分钟/分辨率计费**。一条视频的成本 99% 在"画面生成"环节，文案（LLM token）和配音（TTS）加起来不到 0.15 元。所以降本的关键是选对生成范式，不是省 token。
+
+| 档位 | provider | 画面方案 | 1 分钟成本 |
+|---|---|---|---|
+| 零成本骨架 | `free` | 动态字幕 + 剪映清单（不出 mp4） | **0 元** |
+| 低成本口播 | `lowcost` | 腾讯云图片数字人（照片/公模 + 音频→口型） | **约 0.2 元**（+配音 0.13 = **0.33 元**） |
+| 逐帧贵档 | `tokenhub` | 人像驱动/图生视频，逐帧渲染 | 约 72 元 |
+
+**推荐混合路由**：口播走量用 `lowcost`（0.33 元/条，稳进 1 元）；剧情需要多角色真实动作，只能走逐帧贵档或零成本骨架人工合成——图片数字人只能做单人口型，做不了多角色剧情。`cover` / `script` 永远是 free，不受 provider 影响。
+
+### 预算护栏（写死，已自测）
+
+- `budget.js` 在**提交前**按秒算清成本：`GET /quote?seconds=60&type=talking` 可预览报价。
+- `VIDEO_MAX_YUAN`（默认 1）：真实发送时超过上限直接 `status=blocked`；dry-run 时只告警便于调试。
+- 计费口径：图片数字人不足 1 分钟按 1 分钟；逐帧档按实际秒。价格集中在 `budget.js` 的 `PRICES`，按控制台实际价改一处即可。
+- 失败不计费 / 免费额度：腾讯云"先冻后结，失败全退"；形象克隆约 1 元/个、音色复刻约 1 元/个，**一次训练长期复用不再收费**，公模形象免费。
+
+### 开启低成本口播档
+
+1. 腾讯云控制台开通图片数字人/数智人服务（或按你账号实际支持口型驱动的服务），拿 endpoint、密钥、Action、Version。
+2. 填入 `LOWCOST_*` 环境变量，`VIDEO_PROVIDER=lowcost`、`VIDEO_DRY_RUN=false`。
+3. `lowcost.js` 复用 TC3-HMAC-SHA256 签名；**端点/Action/版本不预设假值**，留空则自动降级为零成本骨架并附成本预览，绝不联网。
+4. 真实接口字段（Action/Version/形象ID/音频参数）需按控制台开通服务核对后调整——这是接口骨架，不是已验证的实发配置。
 
 ## 三种形象来源（统一参数 `avatarSource`）
 
@@ -42,9 +68,13 @@ node selftest.js        # 自测
 | 变量 | 作用 | 默认 |
 |---|---|---|
 | `VIDEO_PORT` | 端口 | 8795 |
-| `VIDEO_PROVIDER` | `free` / `tokenhub` | `free` |
+| `VIDEO_PROVIDER` | `free` / `lowcost` / `tokenhub` | `free` |
 | `VIDEO_DRY_RUN` | 付费档是否空跑 | `true` |
-| `TOKENHUB_ENDPOINT` | 腾讯云 TokenHub 端点 | 空 |
+| `VIDEO_MAX_YUAN` | 单条成本上限（元），0=不限 | `1` |
+| `LOWCOST_ENDPOINT` / `LOWCOST_ACTION` / `LOWCOST_VERSION` | 图片数字人端点与接口参数 | 空 |
+| `LOWCOST_SECRET_ID` / `LOWCOST_SECRET_KEY` | 低成本通道密钥 | 空 |
+| `LOWCOST_AVATAR_KEY` | 公模/已克隆形象 ID | 空 |
+| `TOKENHUB_ENDPOINT` | 逐帧贵档 TokenHub 端点 | 空 |
 | `TOKENHUB_SECRET_ID` / `TOKENHUB_SECRET_KEY` | 腾讯云密钥 | 空 |
 | `TOKENHUB_MODEL` | 模型 id | `yt-video-humanactor` |
 | `VIDEO_MAX_SHOTS` / `VIDEO_MAX_DURATION` | 单任务镜头数/时长护栏 | 12 / 90 |
@@ -60,8 +90,9 @@ node selftest.js        # 自测
 ## HTTP API
 
 - `GET /health` — 健康状态、当前 provider、合规模块是否加载
-- `GET /types` — 生成方式 / 形象来源菜单、AI 标识文案
-- `POST /job` — 提交任务，body：`{ type, text, vertical, avatarSource?, auth?, roles?, audioUrl? }`
+- `GET /types` — 生成方式 / 形象来源菜单、档位与单价、AI 标识文案
+- `GET /quote?seconds=60&type=talking` — 提交前预览报价与预算判定（不落库、不联网）
+- `POST /job` — 提交任务，body：`{ type, text, vertical, avatarSource?, auth?, roles?, audioUrl? }`；返回含 `quote`（报价）与 `budget`（预算判定）
 - `GET /job/:id` — 查询任务与产物
 - `GET /out/<jobId>/<file>` — 读取产物（cover.svg / reel.html / subtitle.srt / result.json）
 
@@ -87,5 +118,7 @@ node selftest.js        # 自测
 
 - 零成本档是需要一步剪映合成的"半自动"，不是一键成片；这是没有 ffmpeg + 不想付费时的现实最优解。
 - web-view 显示本地 HTTP 地址在真机会被拦截，正式使用必须 HTTPS + 业务域名。
-- TokenHub 适配器是接口骨架，action/版本需按你账号控制台核对后才能实发。
+- TokenHub 与 lowcost 两个适配器都是接口骨架，端点/action/版本需按你账号控制台核对后才能实发；无凭证一律降级、绝不联网。
+- 图片数字人只能做单人口型，做不了多角色剧情；剧情要么走逐帧贵档（约 72 元/分钟），要么用零成本骨架人工合成。
+- 价格是 2026-11 公开快照，实际以控制台结算为准；调价时改 `budget.js` 的 `PRICES` 一处即可。
 - 多角色跨镜头一致性依赖固定参考图，当前主流模型仍可能换脸，需人工抽检。

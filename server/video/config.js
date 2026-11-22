@@ -39,13 +39,25 @@ function load() {
     port: Number(env('VIDEO_PORT', '8795')) || 8795,
     dataDir: env('VIDEO_DATA_DIR') ? path.resolve(env('VIDEO_DATA_DIR')) : path.resolve(__dirname, 'data'),
     outDir: env('VIDEO_OUT_DIR') ? path.resolve(env('VIDEO_OUT_DIR')) : path.resolve(__dirname, 'out'),
-    // 默认零成本档；设为 tokenhub 走付费直出
-    provider: env('VIDEO_PROVIDER', 'free') === 'tokenhub' ? 'tokenhub' : 'free',
-    // 付费档凭证（腾讯云 TokenHub / 混元生视频）
+    // 生成档位：free（零成本骨架）| lowcost（图片数字人≈0.2元/分钟）| tokenhub（逐帧贵档≈72元/分钟）
+    // 封面与字幕永远是 free，不受此值影响
+    provider: ['free', 'lowcost', 'tokenhub'].indexOf(env('VIDEO_PROVIDER', 'free')) >= 0
+      ? env('VIDEO_PROVIDER', 'free') : 'free',
+    // 付费档凭证（腾讯云 TokenHub / 混元生视频，逐帧贵档）
     tokenhubEndpoint: env('TOKENHUB_ENDPOINT', ''),
     tokenhubSecretId: env('TOKENHUB_SECRET_ID', ''),
     tokenhubSecretKey: env('TOKENHUB_SECRET_KEY', ''),
     tokenhubModel: env('TOKENHUB_MODEL', 'yt-video-humanactor'),
+    // 低成本通道（腾讯云图片数字人/数智人）——端点/action/版本按控制台实际开通服务填，不预设假端点
+    lowcostEndpoint: env('LOWCOST_ENDPOINT', ''),
+    lowcostSecretId: env('LOWCOST_SECRET_ID', ''),
+    lowcostSecretKey: env('LOWCOST_SECRET_KEY', ''),
+    lowcostAction: env('LOWCOST_ACTION', ''),
+    lowcostVersion: env('LOWCOST_VERSION', ''),
+    lowcostModel: env('LOWCOST_MODEL', ''),
+    lowcostAvatarKey: env('LOWCOST_AVATAR_KEY', ''), // 公模/已克隆形象ID
+    // 预算护栏：单条视频成本上限（元），超过默认拦截；0 表示不限制
+    maxYuanPerVideo: Math.max(0, Number(env('VIDEO_MAX_YUAN', '1')) || 0),
     dryRun: flag('VIDEO_DRY_RUN', true),
     // 成本护栏：单任务最大镜数、最大时长（秒），防止一次请求打爆预算
     maxShots: Math.max(1, Math.min(30, Number(env('VIDEO_MAX_SHOTS', '12')) || 12)),
