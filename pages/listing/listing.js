@@ -41,19 +41,22 @@ Page({
       var imgs = await listings.resolveMedia(l.images);
       var vids = await listings.resolveMedia(l.videos);
       var voiceUrls = l.voice ? await listings.resolveMedia(JSON.stringify([l.voice])) : [];
+      var tail = compliance.buildDisclosure({
+        vertical: l.vertical,
+        sourceType: l.source_type,
+        areaType: l.area_type,
+        agencyName: l.agency_name,
+        agentName: l.agent_name,
+        verifyCode: l.verify_code,
+      });
+      // 新版房源 description 已强制拼入尾板；旧数据未拼入时才在此补展示，避免重复。
+      var descHasTail = String(l.description || '').indexOf('本内容仅作房源信息介绍') >= 0;
       this.setData({
         item: l,
         images: imgs,
         videos: vids,
         voiceUrl: voiceUrls[0] || '',
-        disclosure: compliance.buildDisclosure({
-          vertical: l.vertical,
-          sourceType: l.source_type,
-          areaType: l.area_type,
-          agencyName: l.agency_name,
-          agentName: l.agent_name,
-          verifyCode: l.verify_code,
-        }),
+        disclosure: descHasTail ? '' : tail,
         canCall: !!l.show_phone && !!l.business_phone,
         loading: false,
       });

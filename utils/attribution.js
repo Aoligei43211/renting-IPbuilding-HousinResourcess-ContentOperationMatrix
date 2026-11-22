@@ -29,6 +29,13 @@ async function saveGeneration(payload) {
     return null;
   }
   var scan = compliance.scanText(payload.copyText || '', { vertical: payload.vertical });
+  // 二次防线：任何入口漏过来的违规原文都不入库，替换为保守话术并保留审计留痕。
+  var safeText = payload.copyText || '';
+  var override = payload.complianceOverride || '';
+  if (!scan.passed) {
+    safeText = compliance.safeFallback({ vertical: payload.vertical });
+    override = compliance.toAudit(scan);
+  }
   var cityName = payload.city || '';
   if (!cityName) {
     try {
@@ -48,9 +55,10 @@ async function saveGeneration(payload) {
     hook: payload.hook || '',
     model: payload.model || '',
     listing_id: payload.listingId || null,
-    copy_text: payload.copyText || '',
+    copy_text: safeText,
     compliance_passed: scan.passed,
     compliance_hits: compliance.toAudit(scan),
+    compliance_override: override || null,
   };
   var rows = unwrap(await cloud.database.from('generation_records').insert(row).select());
   return rows && rows[0];

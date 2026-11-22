@@ -1,0 +1,4 @@
+<view class="wrap">
+  <web-view wx:if="{{url}}" src="{{url}}"></web-view>
+  <view wx:else class="empty">产物地址为空</view>
+</view>

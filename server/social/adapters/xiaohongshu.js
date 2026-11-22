@@ -19,8 +19,18 @@ var path = require('path');
 
 function signatureValid(rawBody, headers, cfg) {
   // 半自动模式：输入来自运营手动粘贴，没有平台回调签名。
-  // 若将来接聚光官方 webhook，在此按官方文档校验；当前不接受未验签的公网自动触发。
-  return true;
+  // 但 webhook 暴露在公网时，任何人都可 POST 污染 outbox。故要求共享密钥：
+  // 配置 XIAOHONGSHU_VERIFY_TOKEN 后，必须带 X-HS-Token 头且常量时间相等。
+  var token = cfg.verifyToken || '';
+  if (!token) {
+    // 未配置密钥时：严格模式拒绝公网触发（防止outbox被任意污染）；调试模式放行
+    return !cfg.verifyStrict;
+  }
+  var provided = (headers && (headers['x-hs-token'] || headers['X-HS-Token'])) || '';
+  var crypto = require('crypto');
+  var a = Buffer.from(String(token));
+  var b = Buffer.from(String(provided));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 function parseEvent(rawBody, headers, cfg) {
   var obj;

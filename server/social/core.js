@@ -5,6 +5,10 @@
 var fs = require('fs');
 var path = require('path');
 
+// 会话 TTL：超过 7 天未更新即淘汰，防止伪造会话撑爆磁盘（大于最长回复窗口即可）
+var SESSION_TTL_MS = 7 * 24 * 3600 * 1000;
+var MAX_SESSIONS = 5000;
+
 function createStore(cfg) {
   if (!cfg || !cfg.dataDir || !cfg.limit) throw new Error('createStore 需要 cfg.dataDir 与 cfg.limit');
   var file = path.join(cfg.dataDir, 'sessions.json');
@@ -12,7 +16,27 @@ function createStore(cfg) {
   var all = {};
   try { all = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { all = {}; }
 
-  function persist() { fs.writeFileSync(file, JSON.stringify(all, null, 2)); }
+  // 原子写入，避免进程被 kill 时截断 JSON
+  function persist() {
+    var tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
+    fs.renameSync(tmp, file);
+  }
+  function evict() {
+    var now = Date.now();
+    var changed = false;
+    Object.keys(all).forEach(function (k) {
+      var s = all[k];
+      if (!s || !s.updatedAt || now - s.updatedAt > SESSION_TTL_MS) { delete all[k]; changed = true; }
+    });
+    var keys = Object.keys(all);
+    if (keys.length > MAX_SESSIONS) {
+      keys.sort(function (a, b) { return (all[a].updatedAt || 0) - (all[b].updatedAt || 0); });
+      keys.slice(0, keys.length - MAX_SESSIONS).forEach(function (k) { delete all[k]; changed = true; });
+    }
+    return changed;
+  }
+  evict();
   function windowMs() { return cfg.limit.windowMs; }
   function maxReplies() { return cfg.limit.maxReplies; }
 

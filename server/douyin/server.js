@@ -37,14 +37,23 @@ function createDedupe() {
   var file = path.join(cfg.dataDir, 'processed-ids.json');
   var ids = {};
   try { ids = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { ids = {}; }
+  function save() {
+    var tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(ids));
+    fs.renameSync(tmp, file);
+  }
   return function check(id) {
     if (!id || ids[id]) return false;
     ids[id] = Date.now();
+    // 无论条数多少都按 48h TTL 淘汰，避免低流量下陈旧 id 永久堆积
     var keys = Object.keys(ids);
-    if (keys.length > 10000) {
-      keys.forEach(function (k) { if (Date.now() - ids[k] > 48 * 3600 * 1000) delete ids[k]; });
+    keys.forEach(function (k) { if (Date.now() - ids[k] > 48 * 3600 * 1000) delete ids[k]; });
+    if (Object.keys(ids).length > 20000) {
+      // 极端流量下再按最旧裁到 1 万条
+      var k2 = Object.keys(ids).sort(function (a, b) { return ids[a] - ids[b]; });
+      k2.slice(0, k2.length - 10000).forEach(function (k) { delete ids[k]; });
     }
-    fs.writeFileSync(file, JSON.stringify(ids));
+    save(); // 原子写入
     return true;
   };
 }
@@ -52,8 +61,36 @@ function createDedupe() {
 var isProcessed = createDedupe();
 var queue = [];
 var draining = false;
+var queueFile = path.join(cfg.dataDir, 'queue.jsonl');
+var queueDoneFile = path.join(cfg.dataDir, 'queue-done.jsonl');
 
-function enqueue(job) { queue.push(job); if (!draining) setImmediate(drain); }
+function appendLine(file, row) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, JSON.stringify(row) + '\n');
+}
+function readJsonl(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(function (line) {
+      try { return JSON.parse(line); } catch (e) { return null; }
+    }).filter(Boolean);
+  } catch (e) { return []; }
+}
+// 启动时重放：queue.jsonl 里未在 queue-done.jsonl 中标记完成的 job 重新入队（崩溃恢复）
+function replayQueue() {
+  var done = {};
+  readJsonl(queueDoneFile).forEach(function (r) { if (r && r.msgId) done[r.msgId] = true; });
+  var pending = readJsonl(queueFile).filter(function (j) { return j && j.msgId && !done[j.msgId]; });
+  // 同一 msgId 只重放最后一次（避免重复）
+  var byId = {};
+  pending.forEach(function (j) { byId[j.msgId] = j; });
+  return Object.keys(byId).map(function (k) { return byId[k]; });
+}
+
+function enqueue(job) {
+  appendLine(queueFile, { at: Date.now(), msgId: job.msgId, conversationId: job.conversationId, text: job.text });
+  queue.push(job);
+  if (!draining) setImmediate(drain);
+}
 
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -61,11 +98,10 @@ async function drain() {
   draining = true;
   while (queue.length) {
     var job = queue.shift();
-    try {
-      await handleJob(job);
-    } catch (e) {
-      log('HANDLE_ERROR', { msgId: job.msgId, error: String(e && e.message || e) });
-    }
+    var ok = false;
+    try { await handleJob(job); ok = true; }
+    catch (e) { log('HANDLE_ERROR', { msgId: job.msgId, error: String(e && e.message || e) }); }
+    if (ok && job.msgId) appendLine(queueDoneFile, { msgId: job.msgId, at: Date.now() });
     if (queue.length) await wait(C.QUEUE_INTERVAL_MS);
   }
   draining = false;
@@ -92,13 +128,32 @@ async function handleJob(job) {
 
   if (result.handoff) store.markHandoff(session, result.explanation);
 
-  var sent = await api.sendReply(cfg, {
-    scene: 'im_reply_msg',
-    msgId: job.msgId,
-    conversationId: job.conversationId,
-    text: result.text,
-    stage: result.stage,
-  });
+  // 发送失败重试：最多 3 次，指数退避；仍失败则转人工并落死信，绝不静默丢弃。
+  var sent = null;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try {
+      sent = await api.sendReply(cfg, {
+        scene: 'im_reply_msg',
+        msgId: job.msgId,
+        conversationId: job.conversationId,
+        text: result.text,
+        stage: result.stage,
+      });
+      if (sent && sent.ok) break;
+    } catch (e) {
+      log('SEND_ATTEMPT_ERROR', { msgId: job.msgId, attempt: attempt + 1, error: String(e && e.message || e) });
+    }
+    if (attempt < 2) await wait(500 * Math.pow(2, attempt));
+  }
+  if (!sent || !sent.ok) {
+    store.markHandoff(session, '发送失败，已转人工');
+    appendJsonl(path.join(cfg.dataDir, 'dead-letter.jsonl'), {
+      at: new Date().toISOString(), msgId: job.msgId, reason: 'send_failed',
+      text: result.text, response: sent && sent.response,
+    });
+    log('SEND_FAILED', { msgId: job.msgId });
+    return; // 不记 done，留待下次重启重放重试
+  }
 
   if (sent.ok) store.onAutoReply(session, result.text, result.fingerprint);
 
@@ -158,28 +213,51 @@ var server = http.createServer(function (req, res) {
 
   if (url === '/webhook/douyin' && req.method === 'POST') {
     readBody(req).then(function (raw) {
+      // 1) 验签（很快，同步完成）。严格模式下失败直接拒绝，绝不应答 200 后放行。
       var valid = verify.signatureValid(raw, req.headers, cfg);
-      if (!cfg.verifyStrict && !valid) {
-        log('WARN_SIGNATURE', { reason: '验签未通过但 DOUYIN_VERIFY_STRICT=false，仅本地调试可用' });
-      }
-
-      // 先应答，再做重活；回调必须在 5 秒内返回
-      res.writeHead(valid || !cfg.verifyStrict ? 200 : 403, { 'Content-Type': 'application/json' });
-      res.end('{"errcode":0}');
-
       if (!valid && cfg.verifyStrict) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end('{"errcode":1,"errmsg":"signature invalid"}');
         log('REJECT_SIGNATURE', {});
         return;
       }
+      if (!valid) log('WARN_SIGNATURE', { reason: '验签未通过但 DOUYIN_VERIFY_STRICT=false，仅本地调试可用' });
 
-      var event = verify.parseEvent(raw, cfg);
-      var msg = verify.extractUserMessage(event, cfg);
-      if (!msg.ok) { log('IGNORE_EVENT', { reason: msg.reason }); return; }
+      // 2) 解析与抽取同样同步完成，确认是可处理的用户文本私信后才应答成功。
+      //    修复"假 ACK"：绝不在解析前 res.end(200)——否则 AES key 配错/密文损坏时
+      //    平台永远收到 200，消息被静默吞掉，用户等不到回复且无任何告警。
+      var msg = null;
+      var parseError = null;
+      try {
+        var event = verify.parseEvent(raw, cfg);
+        msg = verify.extractUserMessage(event, cfg);
+      } catch (e) {
+        parseError = String(e && e.message || e);
+      }
 
+      if (parseError) {
+        // 死信留痕：不进正常回复队列，但绝不静默丢失，便于排查配置错误。
+        appendJsonl(path.join(cfg.dataDir, 'dead-letter.jsonl'), {
+          at: new Date().toISOString(), platform: 'douyin', reason: 'parse_error', error: parseError,
+        });
+        log('PARSE_FAILED', { error: parseError });
+        res.writeHead(200, { 'Content-Type': 'application/json' }); // 避免平台无限重试轰炸
+        res.end('{"errcode":0}');
+        return;
+      }
+      if (!msg.ok) {
+        log('IGNORE_EVENT', { reason: msg.reason });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{"errcode":0}');
+        return;
+      }
+
+      // 3) 去重后入队，最后应答成功（此时消息已被可靠接收）
       var dedupeId = (req.headers['msg-id'] || msg.msgId);
-      if (!isProcessed(dedupeId)) { log('DUPLICATE', { msgId: msg.msgId }); return; }
-
-      enqueue(msg);
+      if (!isProcessed(dedupeId)) { log('DUPLICATE', { msgId: msg.msgId }); }
+      else enqueue(msg);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"errcode":0}');
       log('ACCEPTED', { msgId: msg.msgId, stageQueue: queue.length });
     }).catch(function (e) {
       log('WEBHOOK_ERROR', { error: String(e && e.message || e) });
@@ -193,6 +271,9 @@ var server = http.createServer(function (req, res) {
 });
 
 server.listen(cfg.port, function () {
+  var replay = replayQueue();
+  replay.forEach(function (job) { queue.push(job); });
+  if (replay.length) { log('QUEUE_REPLAY', { count: replay.length }); setImmediate(drain); }
   log('STARTED', {
     port: cfg.port,
     dryRun: cfg.dryRun,
@@ -201,6 +282,11 @@ server.listen(cfg.port, function () {
     city: cfg.city || '(未限定)',
     catalog: catalog.length,
   });
+  // 生产保护：真实发送时若关闭验签，等于把回复接口裸奔公网，直接拒绝启动。
+  if (!cfg.dryRun && !cfg.verifyStrict) {
+    log('FATAL', { text: 'DOUYIN_DRY_RUN=false 时 DOUYIN_VERIFY_STRICT 必须为 true，拒绝以不安全配置启动' });
+    process.exit(1);
+  }
   if (!cfg.verifyStrict || cfg.dryRun) {
     log('NOTICE', { text: '当前为调试配置：上线前请把 DOUYIN_VERIFY_STRICT=true、DOUYIN_DRY_RUN=false' });
   }

@@ -4,6 +4,34 @@
 // 2026 年各地《关于规范房地产领域网络信息传播秩序的通知》。
 // level: block=禁止发布（硬红线）/ replace=建议改写 / warn=提示确认
 
+// 文本归一化：把常见的绕过写法（繁体、全角、空格插入、零宽字符）还原成简体紧凑串。
+// 扫描一律基于归一化文本进行，返回给用户的命中词仍取自原文，便于举证。
+// 注意：这不是"看懂语义"，只是提高规则匹配对伪装写法的覆盖，仍有同音字等固有局限。
+const TRAD_TO_SIMP = {
+  '學': '学', '區': '区', '書': '书', '對': '对', '簽': '签', '約': '约', '證': '证',
+  '戶': '户', '諾': '诺', '穩': '稳', '賺': '赚', '漲': '涨', '資': '资', '報': '报',
+  '間': '间', '買': '买', '養': '养', '貸': '贷', '壓': '压', '網': '网', '級': '级',
+  '頂': '顶', '絕': '绝', '僅': '仅', '險': '险', '獨': '独', '選': '选', '擇': '择',
+  '墊': '垫', '傭': '佣', '點': '点', '認': '认', '購': '购', '馬': '马', '實': '实',
+  '調': '调', '現': '现', '盤': '盘', '機': '机', '錯': '错', '過': '过', '無': '无',
+  '虧': '亏', '價': '价', '編': '编', '劇': '剧', '繹': '绎', '擺': '摆', '虛': '虚',
+  '構': '构', '隨': '随', '風': '风', '財': '财', '龍': '龙', '脈': '脉', '掃': '扫',
+  '碼': '码', '維': '维', '轉': '转', '賬': '账', '線': '线', '臺': '台', '萬': '万',
+  '樓': '楼', '園': '园', '產': '产', '權': '权', '賠': '赔', '賭': '赌', '競': '竞',
+  '長': '长', '門': '门', '開': '开', '關': '关', '餘': '余', '萬': '万',
+};
+
+function normalizeText(text) {
+  var s = text == null ? '' : String(text);
+  try {
+    if (typeof s.normalize === 'function') s = s.normalize('NFKC'); // 全角字母数字 → 半角
+  } catch (e) {}
+  s = s.replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, ''); // 零宽字符/软连字符
+  s = s.replace(/\s+/g, ''); // 空格插入（含全角空格）
+  s = s.replace(/[\u3400-\u9fff]/g, function (ch) { return TRAD_TO_SIMP[ch] || ch; });
+  return s;
+}
+
 const RULES = [
   {
     id: 'school_promise', level: 'block', group: '教育承诺',
@@ -90,7 +118,18 @@ const REQUIRED_DISCLOSURES = [
   { key: 'priceValid', label: '价格有效期', law: '《房地产广告发布规定》第10条：价格应明示有效期限', check: function (l) { return !!l.price_valid_until; } },
   { key: 'verifyCode', label: '房源核验 / 业主委托', law: '《房地产经纪管理办法》：经委托人书面同意并核验后方可发布', check: function (l) { return !!l.verify_code || l.source_type === 'landlord' || l.source_type === 'owner'; } },
   { key: 'agency', label: '机构备案与从业人员', law: '住建部 2023 意见：线上宣传应主动公示机构备案信息与从业人员信息', check: function (l) { return l.source_type !== 'agent' || (!!l.agency_name && !!l.agent_name); } },
-  { key: 'planning', label: '规划中设施标注', law: '《房地产广告发布规定》第12条：规划/建设中设施须注明', check: function (l) { return !/规划中|建设中/.test(l.facilities || '') || /规划中|建设中/.test(l.facilities || ''); } },
+  {
+    key: 'planning', label: '规划中设施标注', law: '《房地产广告发布规定》第12条：规划/建设中设施须注明',
+    check: function (l) {
+      // 组合配套/描述/学区文本：出现规划或在建类设施描述，必须显式带"规划中/建设中"标注。
+      var s = normalizeText([l.facilities, l.description, l.school_zone].filter(Boolean).join(' '));
+      // 只拦截"用未来兑现口吻宣传配套却未标注状态"的情形；
+      // 已经写了"规划中/建设中/尚未开通"的，本身即完成标注，不再要求。
+      var hasFuture = /待建|在建|拟建|即将开通|未来开通|规划待开通/.test(s);
+      var hasMark = /规划中|建设中|尚未建成|尚未开通|规划待建/.test(s);
+      return !hasFuture || hasMark;
+    },
+  },
 ];
 
 // 合规尾板：按赛道与房源来源生成必须随文案附带的说明
@@ -116,4 +155,5 @@ module.exports = {
   RULES: RULES,
   REQUIRED_DISCLOSURES: REQUIRED_DISCLOSURES,
   buildDisclosure: buildDisclosure,
+  normalizeText: normalizeText,
 };

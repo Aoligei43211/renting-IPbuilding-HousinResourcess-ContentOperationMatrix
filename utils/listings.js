@@ -55,9 +55,20 @@ async function listListings(query) {
   if (q.city) b = b.eq('city', q.city);
   if (q.district) b = b.eq('district', q.district);
   if (q.sourceType) b = b.eq('source_type', q.sourceType);
-  if (q.maxPrice && q.maxPrice > 0) b = b.lte('price', q.maxPrice);
   var rows = unwrap(await b.order('created_at', { ascending: false }).limit(100));
   var list = rows || [];
+  // 价格筛选在客户端按每条房源的单位换算成"元"后比较。
+  // 原因：租房 price 存"元/月"、买房 price 存"万元"，数据库里没有统一单位，
+  // 直接 .lte('price', 元值) 会让买房预算完全失效。maxPrice 约定一律为"元"。
+  var maxPrice = Number(q.maxPrice);
+  if (maxPrice > 0) {
+    list = list.filter(function (l) {
+      var p = Number(l.price);
+      if (!isFinite(p)) return false;
+      var yuan = /万/.test(l.price_unit || '') ? p * 10000 : p;
+      return yuan <= maxPrice;
+    });
+  }
   // 关键词在客户端做（避免 PostgREST or/ilike 的特殊字符转义问题）
   var kw = (q.keyword || '').trim();
   if (kw) {
@@ -122,6 +133,9 @@ async function createListing(payload) {
     if (!check.textScan.passed) reasons.push('文案含违禁表述：' + compliance.summarize(check.textScan));
     throw new Error(reasons.join('\n') || '合规校验未通过');
   }
+  // 合规尾板强制随房源正文落库：任何读取 description 的入口（卡片/地图/分享）都自带声明。
+  // 注意扫描在拼接前完成，避免尾板中的"不作升学承诺"等否定式表述被规则误命中。
+  var fullDescription = [payload.description || '', check.disclosure].filter(Boolean).join('\n\n');
   var row = {
     owner_name: await currentName(),
     owner_type: payload.owner_type || '',
@@ -152,7 +166,8 @@ async function createListing(payload) {
     agent_name: payload.agent_name || '',
     business_phone: payload.business_phone || '',
     show_phone: !!payload.show_phone,
-    description: payload.description || '',
+    description: fullDescription,
+    disclosure: check.disclosure,
     images: JSON.stringify(payload.images || []),
     videos: JSON.stringify(payload.videos || []),
     voice: payload.voice || '',

@@ -41,7 +41,12 @@ function signatureValid(rawBody, headers, cfg) {
   if (!sign || !ts) return false;
   // 占位实现：按官方资质文档替换。默认 HMAC-SHA256(secret, ts + rawBody) 仅用于自测闭环。
   var expected = crypto.createHmac('sha256', token).update(String(ts) + String(rawBody)).digest('hex');
-  return expected === sign;
+  // 常量时间比对，避免时序侧信道
+  try {
+    var a = Buffer.from(expected, 'hex');
+    var b = Buffer.from(String(sign), 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch (e) { return false; }
 }
 
 function parseEvent(rawBody, headers, cfg) {
@@ -103,6 +108,17 @@ async function sendReply(cfg, payload) {
   var disc = assertDisclosure(cfg);
   if (!disc.ok) return { ok: false, dryRun: false, reason: disc.reason };
   var base = cfg.apiBase || 'https://kwai-gw.test.gifshow.com'; // staging 占位，生产按资质文档替换
+  // 生产发送硬门槛：真实发送时禁止使用 staging 占位域名与占位签名，
+  // 避免"只改 DRY_RUN=false"就把真实用户消息发到测试环境或签名被拒。
+  if (!cfg.dryRun) {
+    if (!cfg.apiBase || /test|staging|gifshow\.com/.test(cfg.apiBase)) {
+      return { ok: false, dryRun: false, reason: '未配置生产 KUAISHOU_API_BASE（当前为 staging 占位），拒绝真实发送' };
+    }
+    var signReady = String(process.env.KUAISHOU_SIGN_READY || '').toLowerCase() === 'true';
+    if (!signReady) {
+      return { ok: false, dryRun: false, reason: '快手签名为占位实现（KUAISHOU_SIGN_READY 未开启），拒绝真实发送' };
+    }
+  }
   var now = String(Date.now());
   var query = {
     appKey: cfg.appKey || '',

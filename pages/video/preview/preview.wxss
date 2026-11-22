@@ -1,0 +1,2 @@
+.wrap { width: 100vw; height: 100vh; }
+.empty { padding: 40rpx; color: #999; font-size: 28rpx; }

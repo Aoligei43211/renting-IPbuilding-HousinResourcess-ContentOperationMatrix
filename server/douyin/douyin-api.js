@@ -98,7 +98,10 @@ async function sendReply(cfg, payload) {
   };
   var res = await postJson(SEND_URL, { 'access-token': cfg.businessToken }, body);
   var code = errorCode(res.body);
-  var ok = res.status >= 200 && res.status < 300 && (code === undefined || Number(code) === 0);
+  // 成功必须是 2xx 且响应是合法 JSON 对象且 errcode/code 明确为 0。
+  // 非 JSON 的 200（网关错误页/HTML）code 为 undefined，绝不能算成功。
+  var hasJsonObject = !!res.body && typeof res.body === 'object';
+  var ok = res.status >= 200 && res.status < 300 && hasJsonObject && Number(code) === 0;
 
   record.mode = 'live';
   record.status = res.status;

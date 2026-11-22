@@ -5,6 +5,7 @@
 
 const { cloud } = require('./cloud.js');
 const intent = require('./intent-score.js');
+const roles = require('./roles.js');
 
 const LEAD_PAGE = 'pages/lead/lead';
 
@@ -31,6 +32,18 @@ function unwrap(result) {
   return result.data;
 }
 
+// 纵深防御：RLS 是服务端唯一权限边界，这里再加一层客户端归属过滤。
+// 普通用户只能碰本人 owner_code 的线索；管理员放行，由 RLS 按城市收窄。
+async function scopedQuery(selectFields) {
+  var uid = await getMyCode();
+  if (!uid) throw new Error('请先登录后再操作线索');
+  var q = cloud.database.from('leads').select(selectFields || '*');
+  var isAdmin = false;
+  try { isAdmin = roles.isAdmin(await roles.getProfile(true)); } catch (e) {}
+  if (!isAdmin) q = q.eq('owner_code', uid);
+  return q;
+}
+
 function maskPhone(p) {
   var s = String(p || '');
   if (/^1[3-9]\d{9}$/.test(s)) return s.slice(0, 3) + '****' + s.slice(7);
@@ -44,11 +57,19 @@ async function submitLead(payload) {
   var phone = (payload.phone || '').trim();
 
   if (!ownerCode) throw new Error('缺少留资入口标识，请从正确的入口进入');
+  // 入口参数防伪造：uid/trackCode 走白名单字符集与长度限制，拒绝超长串、控制字符与注入。
+  // 注意：这只能挡住明显伪造；owner_code↔track_code 的真实归属应由服务端 RPC 校验（残余风险）。
+  if (!/^[A-Za-z0-9_\-]{8,64}$/.test(ownerCode)) throw new Error('留资入口标识格式不正确');
+  var tk = (payload.trackCode || '').trim();
+  if (tk && !/^[A-Za-z0-9_\-]{4,32}$/.test(tk)) throw new Error('归因码格式不正确');
   if (!name) throw new Error('请填写称呼');
+  if (name.length > 30) throw new Error('称呼过长');
   if (!phone) throw new Error('请填写联系方式');
   if (!/^[\d+\-\s()]{6,20}$/.test(phone) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(phone)) {
     throw new Error('联系方式格式不正确（手机号或邮箱）');
   }
+  var noteText = String(payload.note || '').slice(0, 500);
+  if (/\u0000|[\u0000-\u001f]/.test(name + phone + noteText)) throw new Error('输入含非法字符');
 
   // 意向打分：纯确定性规则，不消耗算力。用客户自述的需求文本判断强弱与风险。
   var demandText = [payload.demandType, payload.budget, payload.area, payload.moveIn, payload.note]
@@ -64,7 +85,7 @@ async function submitLead(payload) {
     budget: payload.budget || null,
     area: payload.area || null,
     move_in: payload.moveIn || null,
-    note: payload.note || null,
+    note: noteText || null,
     source: payload.source || null,
     vertical: payload.vertical || 'rental',
     city: payload.city || null,
@@ -103,7 +124,7 @@ async function listMyLeads(limit, status) {
   });
 }
 
-// 管理后台视角：RLS 已按角色和城市收窄，这里只补状态过滤
+// 管理后台视角：RLS 已按角色和城市收窄，这里统一排除软删除并补状态过滤
 async function listVisibleLeads(limit, status) {
   var q = cloud.database.from('leads').select('*').is('deleted_at', null);
   if (status && status !== 'all') q = q.eq('status', status);
@@ -112,7 +133,8 @@ async function listVisibleLeads(limit, status) {
 }
 
 async function getLead(id) {
-  var rows = unwrap(await cloud.database.from('leads').select('*').eq('id', id).limit(1));
+  var q = await scopedQuery('*');
+  var rows = unwrap(await q.eq('id', id).is('deleted_at', null).limit(1));
   return rows && rows[0];
 }
 
@@ -120,14 +142,26 @@ async function updateLeadStatus(id, status, note) {
   var patch = { status: status };
   if (status === 'contacted') patch.first_contact_at = new Date().toISOString();
   if (note) patch.follow_up_note = note;
-  var rows = unwrap(await cloud.database.from('leads').update(patch).eq('id', id).select());
+  var isAdmin = false;
+  try { isAdmin = roles.isAdmin(await roles.getProfile(true)); } catch (e) {}
+  var uid = await getMyCode();
+  if (!uid) throw new Error('请先登录后再操作线索');
+  var q = cloud.database.from('leads').update(patch).eq('id', id).is('deleted_at', null);
+  if (!isAdmin) q = q.eq('owner_code', uid);
+  var rows = unwrap(await q.select());
   if (!rows || !rows.length) throw new Error('线索不存在或不是你的');
   await addEvent(id, rows[0].track_code, 'status:' + status, note || '状态更新为 ' + status);
   return rows[0];
 }
 
 async function saveNote(id, note) {
-  var rows = unwrap(await cloud.database.from('leads').update({ follow_up_note: note }).eq('id', id).select());
+  var isAdmin = false;
+  try { isAdmin = roles.isAdmin(await roles.getProfile(true)); } catch (e) {}
+  var uid = await getMyCode();
+  if (!uid) throw new Error('请先登录后再操作线索');
+  var q = cloud.database.from('leads').update({ follow_up_note: note }).eq('id', id).is('deleted_at', null);
+  if (!isAdmin) q = q.eq('owner_code', uid);
+  var rows = unwrap(await q.select());
   if (!rows || !rows.length) throw new Error('线索不存在或不是你的');
   await addEvent(id, rows[0].track_code, 'note', note);
   return rows[0];
@@ -149,12 +183,21 @@ async function addEvent(leadId, trackCode, action, note) {
 }
 
 async function listEvents(leadId) {
+  // 先确认当前用户有权访问该线索，再读其时间线
+  var lead = await getLead(leadId);
+  if (!lead) return [];
   var rows = unwrap(await cloud.database.from('lead_events').select('*').eq('lead_id', leadId).order('created_at', { ascending: false }).limit(100));
   return rows || [];
 }
 
 async function softDeleteLead(id) {
-  var rows = unwrap(await cloud.database.from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', id).select());
+  var isAdmin = false;
+  try { isAdmin = roles.isAdmin(await roles.getProfile(true)); } catch (e) {}
+  var uid = await getMyCode();
+  if (!uid) throw new Error('请先登录后再操作线索');
+  var q = cloud.database.from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', id).is('deleted_at', null);
+  if (!isAdmin) q = q.eq('owner_code', uid);
+  var rows = unwrap(await q.select());
   return rows && rows.length > 0;
 }
 

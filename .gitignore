@@ -31,3 +31,6 @@ server/douyin/data-selftest/
 server/social/.env
 server/social/data/
 server/social/data-selftest/
+server/video/.env
+server/video/data/
+server/video/out/

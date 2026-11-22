@@ -6,6 +6,10 @@ var fs = require('fs');
 var path = require('path');
 var C = require('./config.js');
 
+// 会话 TTL：超过该时长未更新的会话在加载/写入时淘汰，防止伪造 conversationId 撑爆磁盘。
+var SESSION_TTL_MS = 7 * 24 * 3600 * 1000; // 7 天，远大于最长回复窗口
+var MAX_SESSIONS = 5000;
+
 function createStore(cfg) {
   var file = path.join(cfg.dataDir, 'sessions.json');
   fs.mkdirSync(cfg.dataDir, { recursive: true });
@@ -13,9 +17,29 @@ function createStore(cfg) {
   var all = {};
   try { all = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { all = {}; }
 
+  // 原子写入：临时文件 + rename，避免进程被 kill 时把 sessions.json 截断成坏 JSON。
   function persist() {
-    fs.writeFileSync(file, JSON.stringify(all, null, 2));
+    var tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
+    fs.renameSync(tmp, file);
   }
+
+  // 淘汰过期/超额会话，返回是否有变化
+  function evict() {
+    var now = Date.now();
+    var changed = false;
+    Object.keys(all).forEach(function (k) {
+      var s = all[k];
+      if (!s || !s.updatedAt || now - s.updatedAt > SESSION_TTL_MS) { delete all[k]; changed = true; }
+    });
+    var keys = Object.keys(all);
+    if (keys.length > MAX_SESSIONS) {
+      keys.sort(function (a, b) { return (all[a].updatedAt || 0) - (all[b].updatedAt || 0); });
+      keys.slice(0, keys.length - MAX_SESSIONS).forEach(function (k) { delete all[k]; changed = true; });
+    }
+    return changed;
+  }
+  evict();
 
   function getOrCreate(id) {
     if (!all[id]) {

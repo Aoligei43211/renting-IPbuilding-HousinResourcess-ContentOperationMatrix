@@ -51,6 +51,14 @@
       <text class="entry-arrow">›</text>
     </view>
 
+    <view class="entry" bindtap="goVideo">
+      <view class="entry-left">
+        <text class="entry-title">文案转短视频</text>
+        <text class="entry-desc">分镜/封面/单人口播/多角色剧情任选，带 AI 标识与情景演绎标注</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+
     <view class="entry" bindtap="goLeads">
       <view class="entry-left">
         <text class="entry-title">客户线索与归因</text>

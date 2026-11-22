@@ -5,12 +5,16 @@ const R = require('../data/compliance-rules.js');
 
 function matchRule(rule, text) {
   var hits = [];
+  // 归一化文本用于匹配（覆盖繁体/空格/全角/零宽绕过）；原文仅用于回显命中词。
+  var norm = R.normalizeText(text);
   rule.patterns.forEach(function (p) {
     if (p instanceof RegExp) {
-      var m = text.match(p);
+      // 正则也走归一化文本，确保 \s* 等空白写法与去空格后仍能匹配
+      var m = norm.match(p);
       if (m) hits.push(m[0]);
-    } else if (text.indexOf(p) >= 0) {
-      hits.push(p);
+    } else if (norm.indexOf(R.normalizeText(p)) >= 0) {
+      // 命中词优先回显原文中的对应片段（若有），否则回显归一化词，便于用户定位
+      hits.push(text.indexOf(p) >= 0 ? p : R.normalizeText(p));
     }
   });
   return hits;
@@ -82,6 +86,15 @@ function toAudit(result) {
   });
 }
 
+// 合规兜底话术：命中硬红线时替换违规文本，保证出网与落库的都是安全内容。
+function safeFallback(ctx) {
+  var v = ctx && ctx.vertical === 'property' ? 'property' : 'rental';
+  var base = v === 'property'
+    ? '这套房源的具体情况，以现场核验和书面合同为准。价格、面积与配套信息以证照及主管部门公布为准，欢迎通过平台内咨询了解详情。'
+    : '这套房源的具体情况，以现场核验和租赁合同为准。租金、押付方式与租期以合同约定为准，欢迎通过平台内咨询了解详情。';
+  return base;
+}
+
 // 人性化提示（给前端展示）
 function summarize(result) {
   if (result.passed && !result.hits.length) return '合规扫描通过，未发现违禁表述。';
@@ -96,6 +109,7 @@ module.exports = {
   scanListing: scanListing,
   toAudit: toAudit,
   summarize: summarize,
+  safeFallback: safeFallback,
   buildDisclosure: R.buildDisclosure,
   RULES: R.RULES,
 };

@@ -221,6 +221,9 @@ Page({
     var m = meta || {};
     return (results || []).map(function (r) {
       var scan = compliance.scanText(r.text, { vertical: v });
+      // 硬红线：原文既不落库也不展示，整体替换为保守兜底话术。
+      var blocked = !scan.passed;
+      var finalText = blocked ? compliance.safeFallback({ vertical: v }) : r.text;
       var tk = attribution.makeTrackCode();
       attribution.saveGeneration({
         trackCode: tk,
@@ -231,14 +234,18 @@ Page({
         direction: m.direction || '',
         hook: m.hook || '',
         model: m.model || '',
-        copyText: r.text,
+        copyText: finalText,
+        complianceOverride: blocked ? compliance.toAudit(scan) : '',
       }).catch(function () {});
       return {
         platformKey: r.platformKey,
         platformName: r.platformName,
-        text: r.text,
-        compliancePassed: scan.passed,
-        complianceSummary: compliance.summarize(scan),
+        text: finalText,
+        compliancePassed: !blocked,
+        complianceBlocked: blocked,
+        complianceSummary: blocked
+          ? '已拦截违规生成并替换为合规话术：\n' + compliance.summarize(scan)
+          : compliance.summarize(scan),
         trackCode: tk,
       };
     });

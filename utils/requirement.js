@@ -169,12 +169,15 @@ function summarize(req) {
 // 转成房源查询条件
 function toQuery(req, cityKey) {
   var f = req.fields || {};
-  var q = { vertical: req.vertical, city: req.city || cityKey || '', district: req.district || '', sourceType: '', maxPrice: 0, keyword: '' };
-  var budget = f.budget || '';
-  var nums = String(budget).match(/\d+(\.\d+)?/g);
+  // 城市以用户当前选择为准：LLM 抽取的 city 不作为覆盖，避免地图标题与结果城市不一致。
+  var q = { vertical: req.vertical, city: cityKey || req.city || '', district: req.district || '', sourceType: '', maxPrice: 0, keyword: '' };
+  var budget = String(f.budget || '');
+  var nums = budget.match(/\d+(\.\d+)?/g);
   if (nums && nums.length) {
     var n = Number(nums[nums.length - 1]);
-    if (req.vertical === 'property' && /万/.test(budget)) n = n * 10000;
+    // maxPrice 统一为"元"：买房"300万"→3,000,000；租房"3000"→3000；"3000元/月"仍为3000。
+    if (/万/.test(budget)) n = n * 10000;
+    else if (/亿/.test(budget)) n = n * 100000000;
     q.maxPrice = n;
   }
   if (f.sourceType) {

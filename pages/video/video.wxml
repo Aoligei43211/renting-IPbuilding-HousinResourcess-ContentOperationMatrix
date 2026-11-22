@@ -1,0 +1,63 @@
+<view class="page">
+  <view class="hd">
+    <view class="title">文案 → 短视频</view>
+    <view class="sub">四种生成方式任选 · 全部带 AI 生成标识与房产合规扫描</view>
+  </view>
+
+  <view wx:if="{{!configured}}" class="warn">
+    尚未配置视频服务地址。请在 video-service.config.js 填写 baseUrl（局域网 IP 或 HTTPS 域名）后重新编译。
+  </view>
+
+  <view class="sec">
+    <view class="lab">1. 赛道</view>
+    <view class="chips">
+      <view wx:for="{{verticals}}" wx:key="*this" class="chip {{verticalIndex===index?'on':''}}" data-i="{{index}}" bindtap="onVertical">{{item}}</view>
+    </view>
+  </view>
+
+  <view class="sec">
+    <view class="lab">2. 生成方式</view>
+    <view class="opts">
+      <view wx:for="{{types}}" wx:key="key" class="opt {{typeIndex===index?'on':''}}" data-i="{{index}}" bindtap="onType">
+        <view class="opt-n">{{item.name}}</view>
+        <view class="opt-d">{{item.desc}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{typeIndex===2 || typeIndex===3}}" class="sec">
+    <view class="lab">3. 形象来源</view>
+    <view class="chips">
+      <view wx:for="{{avatars}}" wx:key="key" class="chip {{avatarIndex===index?'on':''}}" data-i="{{index}}" bindtap="onAvatar">{{item.name}}</view>
+    </view>
+    <view class="hint">{{avatars[avatarIndex].desc}}</view>
+    <view wx:if="{{typeIndex===3}}" class="field">
+      <view class="lab">角色名单（逗号分隔，至少2个）</view>
+      <input class="input" value="{{roles}}" data-field="roles" bindinput="onInput" placeholder="房东,租客" />
+    </view>
+    <view wx:if="{{avatarIndex>0}}" class="authbox">
+      <label class="ck"><checkbox checked="{{portraitConsent}}" data-field="portraitConsent" bindchange="onCheck"/> 我已获得该人物肖像授权</label>
+      <label wx:if="{{avatarIndex===2}}" class="ck"><checkbox checked="{{voiceConsent}}" data-field="voiceConsent" bindchange="onCheck"/> 我已获得书面声音授权</label>
+    </view>
+  </view>
+
+  <view class="sec">
+    <view class="lab">文案内容</view>
+    <textarea class="ta" value="{{text}}" data-field="text" bindinput="onInput" placeholder="粘贴已生成的合规短视频文案，或用首页对话生成的文案" maxlength="6000"/>
+    <view class="hint">{{text.length}}/6000 字</view>
+  </view>
+
+  <button class="btn" loading="{{submitting}}" disabled="{{submitting || !configured}}" bindtap="submit">生成视频方案</button>
+  <view wx:if="{{error}}" class="err">{{error}}</view>
+
+  <view wx:if="{{result}}" class="result">
+    <view class="lab">生成结果</view>
+    <view class="rt">{{resultText}}</view>
+    <view class="arts">
+      <view wx:for="{{['cover','reel','srt','json']}}" wx:key="*this" wx:if="{{result.artifacts && result.artifacts[item]}}" class="art" data-key="{{item}}" bindtap="openArtifact">
+        {{item === 'cover' ? '查看封面' : item === 'reel' ? '播放分镜' : item === 'srt' ? '查看字幕' : '完整数据'}}
+      </view>
+    </view>
+    <view class="hint">AI 生成内容发布时请保留画面内的“AI生成”标识，并主动声明；剧情类须标注“情景演绎”。</view>
+  </view>
+</view>

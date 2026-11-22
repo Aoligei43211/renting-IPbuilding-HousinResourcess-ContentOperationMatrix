@@ -48,14 +48,21 @@ function contextOf(platform) {
   var idsFile = path.join(cfg.dataDir, 'processed-ids.json');
   var ids = {};
   try { ids = JSON.parse(fs.readFileSync(idsFile, 'utf8')) || {}; } catch (e) { ids = {}; }
+  function saveIds() {
+    var tmp = idsFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(ids));
+    fs.renameSync(tmp, idsFile);
+  }
   function isProcessed(id) {
     if (!id || ids[id]) return false;
     ids[id] = Date.now();
     var keys = Object.keys(ids);
-    if (keys.length > 10000) {
-      keys.forEach(function (k) { if (Date.now() - ids[k] > 48 * 3600 * 1000) delete ids[k]; });
+    keys.forEach(function (k) { if (Date.now() - ids[k] > 48 * 3600 * 1000) delete ids[k]; });
+    if (Object.keys(ids).length > 20000) {
+      var k2 = Object.keys(ids).sort(function (a, b) { return ids[a] - ids[b]; });
+      k2.slice(0, k2.length - 10000).forEach(function (k) { delete ids[k]; });
     }
-    fs.writeFileSync(idsFile, JSON.stringify(ids));
+    saveIds(); // 原子写入
     return true;
   }
   CTX[platform] = { cfg: cfg, store: store, catalog: catalog, isProcessed: isProcessed, adapter: require(ADAPTER_PATH[platform]) };
@@ -66,15 +73,47 @@ Object.keys(ADAPTER_PATH).forEach(contextOf);
 
 var queue = [];
 var draining = false;
-function enqueue(job) { queue.push(job); if (!draining) setImmediate(drain); }
+var queueFile = path.join(__dirname, 'data', 'queue.jsonl');
+var queueDoneFile = path.join(__dirname, 'data', 'queue-done.jsonl');
+function jobKey(job) { return job.platform + ':' + job.msgId; }
+function appendLine(file, row) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, JSON.stringify(row) + '\n');
+}
+function readJsonl(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(function (line) {
+      try { return JSON.parse(line); } catch (e) { return null; }
+    }).filter(Boolean);
+  } catch (e) { return []; }
+}
+function replayQueue() {
+  var done = {};
+  readJsonl(queueDoneFile).forEach(function (r) { if (r && r.key) done[r.key] = true; });
+  var byKey = {};
+  readJsonl(queueFile).forEach(function (j) {
+    if (!j || !j.platform || !j.msgId) return;
+    var k = jobKey(j);
+    if (!done[k]) byKey[k] = j;
+  });
+  return Object.keys(byKey).map(function (k) { return byKey[k]; });
+}
+
+function enqueue(job) {
+  appendLine(queueFile, Object.assign({ at: Date.now() }, job));
+  queue.push(job);
+  if (!draining) setImmediate(drain);
+}
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
 async function drain() {
   draining = true;
   while (queue.length) {
     var job = queue.shift();
-    try { await handleJob(job); }
+    var ok = false;
+    try { await handleJob(job); ok = true; }
     catch (e) { log('HANDLE_ERROR', { platform: job.platform, msgId: job.msgId, error: String(e && e.message || e) }); }
+    if (ok) appendLine(queueDoneFile, { key: jobKey(job), at: Date.now() });
     if (queue.length) await wait(600);
   }
   draining = false;
@@ -83,6 +122,11 @@ async function drain() {
 async function handleJob(job) {
   var ctx = contextOf(job.platform);
   var cfg = ctx.cfg;
+  // 生产保护：dryRun=false 但验签关闭时拒绝该平台发送，防止公网伪造私信刷回复
+  if (!cfg.dryRun && !cfg.verifyStrict) {
+    log('UNSAFE_CONFIG', { platform: job.platform, reason: 'DRY_RUN=false 且 VERIFY_STRICT=false，拒绝自动回复' });
+    return;
+  }
   var session = ctx.store.getOrCreate(job.conversationId);
   var score = intentScore.scoreText(job.text, { vertical: cfg.vertical, source: job.platform });
   ctx.store.onUserMessage(session, job.text, score);
@@ -98,16 +142,34 @@ async function handleJob(job) {
   });
   if (result.handoff) ctx.store.markHandoff(session, result.explanation);
 
-  var sent = await ctx.adapter.sendReply(cfg, {
-    scene: 'reply_only',
-    msgId: job.msgId,
-    conversationId: job.conversationId,
-    replyMeta: job.replyMeta,
-    reply: result.text,
-    userText: job.text,
-    stage: result.stage,
-    compliance: result.compliance,
-  });
+  var sent = null;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try {
+      sent = await ctx.adapter.sendReply(cfg, {
+        scene: 'reply_only',
+        msgId: job.msgId,
+        conversationId: job.conversationId,
+        replyMeta: job.replyMeta,
+        reply: result.text,
+        userText: job.text,
+        stage: result.stage,
+        compliance: result.compliance,
+      });
+      if (sent && sent.ok) break;
+    } catch (e) {
+      log('SEND_ATTEMPT_ERROR', { platform: job.platform, msgId: job.msgId, attempt: attempt + 1, error: String(e && e.message || e) });
+    }
+    if (attempt < 2) await wait(500 * Math.pow(2, attempt));
+  }
+  if (!sent || !sent.ok) {
+    ctx.store.markHandoff(session, '发送失败，已转人工');
+    appendJsonl(path.join(cfg.dataDir, 'dead-letter.jsonl'), {
+      at: new Date().toISOString(), platform: job.platform, msgId: job.msgId,
+      reason: 'send_failed', text: result.text, response: sent && sent.response,
+    });
+    log('SEND_FAILED', { platform: job.platform, msgId: job.msgId });
+    return; // 不记 done，留待重启重放
+  }
   if (sent.ok) ctx.store.onAutoReply(session, result.text, result.fingerprint);
 
   appendJsonl(path.join(cfg.dataDir, 'replies.jsonl'), {
@@ -196,20 +258,37 @@ var server = http.createServer(function (req, res) {
         res.end('forbidden');
         return;
       }
-      // 5 秒内先应答，再做重活
+      // 先同步解析再应答：修复"假 ACK"——AES key 配错/密文损坏时不再静默吞消息。
+      var msg = null;
+      var parseError = null;
+      try {
+        var event = adapter.parseEvent(raw, headers, ctx.cfg);
+        msg = adapter.extractUserMessage(event, ctx.cfg);
+      } catch (e) {
+        parseError = String(e && e.message || e);
+      }
+      if (parseError) {
+        appendJsonl(path.join(ctx.cfg.dataDir, 'dead-letter.jsonl'), {
+          at: new Date().toISOString(), platform: platform, reason: 'parse_error', error: parseError,
+        });
+        log('PARSE_FAILED', { platform: platform, error: parseError });
+      } else if (!msg.ok) {
+        log('IGNORE_EVENT', { platform: platform, reason: msg.reason });
+      } else {
+        var dedupeId = platform + ':' + msg.msgId;
+        if (!ctx.isProcessed(dedupeId)) {
+          log('DUPLICATE', { platform: platform, msgId: msg.msgId });
+        } else {
+          enqueue({
+            platform: platform, msgId: msg.msgId, conversationId: msg.conversationId,
+            userId: msg.userId, text: msg.text, replyMeta: msg.replyMeta,
+          });
+          log('ACCEPTED', { platform: platform, msgId: msg.msgId, queue: queue.length });
+        }
+      }
+      // 解析成功后才 ACK（微信客服 ackBody 为约定的空响应）
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end(adapter.ackBody());
-
-      var event = adapter.parseEvent(raw, headers, ctx.cfg);
-      var msg = adapter.extractUserMessage(event, ctx.cfg);
-      if (!msg.ok) { log('IGNORE_EVENT', { platform: platform, reason: msg.reason }); return; }
-      var dedupeId = platform + ':' + msg.msgId;
-      if (!ctx.isProcessed(dedupeId)) { log('DUPLICATE', { platform: platform, msgId: msg.msgId }); return; }
-      enqueue({
-        platform: platform, msgId: msg.msgId, conversationId: msg.conversationId,
-        userId: msg.userId, text: msg.text, replyMeta: msg.replyMeta,
-      });
-      log('ACCEPTED', { platform: platform, msgId: msg.msgId, queue: queue.length });
     }).catch(function (e) {
       log('WEBHOOK_ERROR', { platform: platform, error: String(e && e.message || e) });
       if (!res.headersSent) json(res, 400, { error: 'bad request' });
@@ -222,6 +301,9 @@ var server = http.createServer(function (req, res) {
 
 var PORT = Number(process.env.PORT || '8790') || 8790;
 server.listen(PORT, function () {
+  var replay = replayQueue();
+  replay.forEach(function (job) { queue.push(job); });
+  if (replay.length) { log('QUEUE_REPLAY', { count: replay.length }); setImmediate(drain); }
   log('STARTED', {
     port: PORT,
     platforms: Object.keys(CTX),
