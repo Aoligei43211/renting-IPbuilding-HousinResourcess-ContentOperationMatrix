@@ -104,8 +104,17 @@ Page({
     this.setData({ facilityOptions: list });
   },
 
+  // 选小区位置：优先用微信地图选点；个人主体无 chooseLocation 权限时降级为
+  // 用所选城市中心点近似（地图大致落在正确的城市/区域），保证房源可发布、可在地图显示。
   chooseLocation() {
     var self = this;
+    var fallback = function (reason) {
+      var c = cities.getCity(self.data.cities[self.data.cityIndex].key);
+      var center = cities.getCenter(c.key);
+      self.setData({ lat: center.latitude, lng: center.longitude });
+      wx.showToast({ title: '已用' + c.name + '中心点，小区位置请填在下方', icon: 'none', duration: 2500 });
+    };
+    if (typeof wx.chooseLocation !== 'function') { fallback(); return; }
     wx.chooseLocation({
       success: function (r) {
         self.setData({
@@ -115,7 +124,12 @@ Page({
           lng: r.longitude,
         });
       },
-      fail: function () { wx.showToast({ title: '未选择位置', icon: 'none' }); },
+      fail: function (res) {
+        var msg = (res && res.errMsg) || '';
+        // 用户主动取消不强行填中心点；无权限/接口未开通才降级
+        if (/cancel/i.test(msg)) { wx.showToast({ title: '未选择位置', icon: 'none' }); return; }
+        fallback(msg);
+      },
     });
   },
 

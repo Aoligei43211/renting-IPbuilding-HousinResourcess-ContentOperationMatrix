@@ -12,7 +12,9 @@
       <view class="picker-box">{{sourceTypes[sourceIndex].name}} ▾</view>
     </picker>
     <view class="switch-box" bindtap="toggleView"><text>{{viewMode === 'map' ? '看列表' : '看地图'}}</text></view>
-    <view class="switch-box" bindtap="locate"><text>定位</text></view>
+    <picker mode="selector" range="{{cityNames}}" value="{{cityIndex}}" bindchange="onCityChange">
+      <view class="picker-box">{{cityName}} ▾</view>
+    </picker>
   </view>
 
   <view class="card filter-more">

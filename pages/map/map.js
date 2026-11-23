@@ -9,6 +9,9 @@ Page({
   data: {
     city: '',
     cityName: '',
+    cityList: [],
+    cityNames: [],
+    cityIndex: 0,
     districts: [],
     districtIndex: 0,
     districtNames: [],
@@ -42,6 +45,9 @@ Page({
     }
     var cityKey = q.city || app.globalData.city || cities.DEFAULT_CITY;
     var c = cities.getCity(cityKey) || cities.getCity(cities.DEFAULT_CITY);
+    var cityList = cities.listCities();
+    var cityNames = cityList.map(function (x) { return x.name; });
+    var cityIndex = Math.max(0, cityList.findIndex(function (x) { return x.key === c.key; }));
     var ds = cities.getDistricts(cityKey);
     var st = SCHEMA.getVertical(q.vertical || 'rental').sourceTypes;
     this._reqId = 0;
@@ -52,8 +58,11 @@ Page({
     var sourceIndex = q.sourceType ? sourceTypes.findIndex(function (s) { return s.key === q.sourceType; }) : 0;
     if (sourceIndex < 0) sourceIndex = 0;
     this.setData({
-      city: cityKey,
+      city: c.key,
       cityName: c.name,
+      cityList: cityList,
+      cityNames: cityNames,
+      cityIndex: cityIndex,
       districts: ds,
       districtNames: ['全部区域'].concat(ds),
       vertical: q.vertical || 'rental',
@@ -130,16 +139,26 @@ Page({
 
   toggleView() { this.setData({ viewMode: this.data.viewMode === 'map' ? 'list' : 'map' }); },
 
-  locate() {
-    var self = this;
-    wx.getLocation({
-      type: 'gcj02',
-      success: function (r) {
-        // 仅用于本地地图视野，不上传、不落库
-        self.setData({ center: { latitude: r.latitude, longitude: r.longitude }, scale: 14 });
-      },
-      fail: function () { wx.showToast({ title: '未获得定位授权，已用城市中心', icon: 'none' }); },
-    });
+  // 手动切换城市（不依赖 wx.getLocation / wx.chooseLocation）。
+  // 个人主体小程序无定位接口权限，提审时声明了会被拦；地图视野改用所选城市的公开中心点。
+  onCityChange(e) {
+    var idx = Number(e.detail.value);
+    var picked = this.data.cityList[idx];
+    if (!picked) return;
+    var c = cities.getCity(picked.key);
+    var ds = cities.getDistricts(picked.key);
+    // 换城市后区域选择重置为"全部区域"，避免沿用上一城的区名导致筛选为空
+    var q = Object.assign({}, this.data.query, { city: c.name, district: '' });
+    this.setData({
+      city: c.key,
+      cityName: c.name,
+      cityIndex: idx,
+      districts: ds,
+      districtNames: ['全部区域'].concat(ds),
+      districtIndex: 0,
+      center: cities.getCenter(c.key),
+      query: q,
+    }, () => this.applyFilter());
   },
 
   onMarkerTap(e) {

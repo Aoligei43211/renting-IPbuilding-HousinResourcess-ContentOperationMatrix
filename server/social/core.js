@@ -4,6 +4,7 @@
 
 var fs = require('fs');
 var path = require('path');
+var atomicWriteJson = require('../atomic-write.js').atomicWriteJson;
 
 // 会话 TTL：超过 7 天未更新即淘汰，防止伪造会话撑爆磁盘（大于最长回复窗口即可）
 var SESSION_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -16,11 +17,9 @@ function createStore(cfg) {
   var all = {};
   try { all = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { all = {}; }
 
-  // 原子写入，避免进程被 kill 时截断 JSON
+  // 原子写入，避免进程被 kill 时截断 JSON（跨平台，含 Windows EPERM 重试）
   function persist() {
-    var tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
-    fs.renameSync(tmp, file);
+    atomicWriteJson(file, all);
   }
   function evict() {
     var now = Date.now();

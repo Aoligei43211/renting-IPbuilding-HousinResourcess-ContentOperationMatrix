@@ -7,6 +7,9 @@ node_modules/
 # WorkBuddy 应用卡标记文件（运行时生成）
 *.genie
 
+# 微信开发者工具本地私有配置（设备/端口等个人设置，不入协作仓库）
+project.private.config.json
+
 # 隐私清单（含应用 ID，随应用卡管理，不入代码仓）
 .wbapp_*.privacy.json
 

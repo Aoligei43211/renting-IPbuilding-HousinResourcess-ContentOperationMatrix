@@ -13,6 +13,7 @@
 | 应用卡  | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`                                    |
 | 页面数  | 13（`app.json`）                                                           |
 | 自测   | 抖音 48/48 · 多平台 30/30 · 视频 67/67 · 运维 26/26 · 路由 9/9，**共 180 项全绿** |
+| 真机验收 | ✅ 2026-11-23 用户真机全过（14 条端到端 + 抓包 + 6 条专项）；个人主体提审拦截项（定位声明）已走路 B 根治 |
 | 最近提交 | `909af1c` feat: 商业化零风险预留 + 真机手册脱敏修正 |
 | 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册 |
 
@@ -142,7 +143,7 @@ cd server/video  && cp .env.example .env && node server.js    # :8795 文案转�
 |---|---|
 | 应用 | 「爆款文案生成器」`wbapp_9gvSFicXUHFoHLcXrdbcBY` |
 | API 端点 | `https://mp-api.app.workbuddy.host`（`public-config.js`） |
-| SDK | `@tencent-ai/workbuddy-cloud-sdk/miniprogram`（`utils/cloud.js`） |
+| SDK | 已固化为本地 `vendor/workbuddy-cloud-sdk.js`（源自 `@tencent-ai/workbuddy-cloud-sdk` 小程序版，零依赖），`utils/cloud.js` 用相对路径引用——**真机/预览无需「构建 npm」** |
 
 表结构、RLS、RPC **只存在于云端**，Git 里只有可重放脚本。换环境部署按台账顺序执行：
 
@@ -413,11 +414,11 @@ hedong/
 
 | 模块 | 完成度 | 卡在哪 |
 |---|:--:|---|
-| 小程序前端（租售双赛道） | 85% | 真机未系统验证 |
+| 小程序前端（租售双赛道） | 90% | ✅ 2026-11-23 真机全过；白屏/插件/定位三处真机坑已根治 |
 | 合规后置层 | 90% | 规则需持续跟政策更新 |
-| 房源真实性闭环（前端） | 95% | 真机未系统验证 |
-| 房源真实性闭环（云端） | 90% | ✅ 2026-11-22 已在生产执行；剩真机走一遍发布→核验→上架 |
-| 权限体系与管理员后台 | 90% | RLS 已生效；剩真机用四类账号验越权 |
+| 房源真实性闭环（前端） | 95% | ✅ 真机已验发布→核验→上架、无楼栋/电话、改价回退 |
+| 房源真实性闭环（云端） | 95% | ✅ 云端越权 11 项 + 真机发布核验流程均通过 |
+| 权限体系与管理员后台 | 95% | ✅ RLS + 真机四类账号越权已验 |
 | 线索 / 归因 / 跟进 | 85% | 缺真实运营数据校准打分阈值 |
 | 商业化（签约/分账/会员） | 10% | ✅ 结构预留已完成（脚本 3 待执行）；功能后置，卡在企业主体与支付/电子签资质 |
 | 抖音被动回复 | 85% | 真实凭证未联调 |
@@ -441,7 +442,7 @@ hedong/
 | P0-2 | **无 CI**：180 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
 | P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
 | P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
-| P0-5 | 小程序真机未系统验证（WechatSI 插件授权、`wx.login` 静默登录、定位授权、`createSignedUrls`） | 功能在开发者工具正常、真机可能失败 | 按 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) 执行：先改 `appid`（现为 `touristappid`，真机全链路不可用），再配 6 项后台配置，跑 14 条用例 + 抓包断言 + 6 条专项 |
+| P0-5 | ~~小程序真机未系统验证~~ | — | ✅ **2026-11-23 真机全过**（14 条端到端 + 抓包 + 6 条专项，见 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md)）。白屏（云 SDK 改本地 vendor）、80082（去 WechatSI）、80058（desc 缩字）、定位（走路 B 改手动选城市）、体验权限（加成员）五个真机坑逐个根治；`appid` 已换真实号 |
 
 ### P1 — 严重影响开发效率 / 一致性
 
@@ -574,7 +575,7 @@ hedong/
 **近期（两周内）**
 1. ✅ **已执行云端两个 SQL**（2026-11-22，生产库）。库里 `listings/profiles/leads` 均为 0 行，**不存在旧房源补核验这回事**
 2. ✅ 五套校验统一 `npm test`；✅ `scripts/ci.sh` 本地实测全绿；✅ `.githooks/pre-push` 已加；✅ **Gitee 流水线已开启**
-3. 真机全流程验证（按 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) 执行）——**这是当前唯一卡上线的环节**。第一步是先改 `appid`（现为 `touristappid`），再配 6 项后台配置
+3. ✅ **真机全流程验证已完成**（2026-11-23，14 条端到端 + 抓包 + 6 条专项，见 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md)）；提审拦截项（定位声明）已走路 B 根治。剩：真机确认激活码激活一次成功+二次被拒 → 执行 Part 6 清明文列
 4. ✅ 已补 `scripts/` 一键启动（`npm run dev`）、健康检查（`npm run health`）、预检（`npm run doctor`）
 5. 建立 Gitee Issue 台账，把 §7 看板与 §8 清单搬进去
 
@@ -611,7 +612,7 @@ hedong/
 | — | `saveListing` 插入 `audited_at: ''` | ✅ 改传 `null`，避免 timestamptz 类型错误 |
 | `pages/video/video.js` | 跳转 `/pages/video/preview`，而注册路径是 `pages/video/preview/preview` | ✅ 已修；并新增 `scripts/check-routes.cjs` 让这类错误 CI 可拦 |
 | `pages/video/preview` | HTTP / 本地路径下 `web-view` 白屏且无提示 | ✅ 先判 HTTPS 再渲染，否则显示原因 + 复制链接 |
-| `project.config.json` | `appid: touristappid`（游客号，真机/插件/云服务全不可用） | ⚠️ **待你替换为已注册小程序 AppID**；`npm run doctor` 会持续提醒 |
+| `project.config.json` | `appid: touristappid`（游客号，真机/插件/云服务全不可用） | ✅ 已换成真实 AppID（`wxb9f6…`），真机全过；`npm run doctor` 该项已 PASS |
 
 > 后续新增服务时，请同步更新本 README 与对应子目录 README 的自测数，避免再次漂移。
 > 现在漏改会被 `npm test` 直接拦下，不需要靠自觉。

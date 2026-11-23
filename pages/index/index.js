@@ -141,10 +141,11 @@ Page({
       },
       onFallback: function (msg) {
         self.setData({ asrOn: false, asrText: '' });
-        wx.showToast({ title: msg, icon: 'none', duration: 2500 });
+        wx.showToast({ title: msg || '请改用文字输入', icon: 'none', duration: 2500 });
       },
     });
-    if (!ok) wx.showToast({ title: '请改用文字输入', icon: 'none' });
+    // startASR 的所有失败路径都会调 onFallback，这里不再重复弹 toast（避免连弹两次、第二次覆盖第一次）
+    void ok;
   },
 
   stopVoice() {

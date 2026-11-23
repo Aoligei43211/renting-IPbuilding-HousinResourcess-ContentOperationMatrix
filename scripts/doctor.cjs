@@ -154,6 +154,35 @@ if (!notWritable.length) pass('运行数据目录可写（' + dbs.length + ' 个
 else fail('数据目录不可写', notWritable.join(', '));
 
 // ---------- 6.5 真机前置（本地联调不受影响，但真机/提审必踩） ----------
+// 云服务 SDK 已固化为 vendor/ 本地文件，真机/预览不需要「构建 npm」。
+// 校验：vendor 副本存在 + 能加载出 createMiniProgramWorkBuddyCloud，避免白屏。
+var SDK_VENDOR = 'vendor/workbuddy-cloud-sdk.js';
+if (exists(SDK_VENDOR)) {
+  try {
+    var sdkMod = require('../' + SDK_VENDOR);
+    if (sdkMod && typeof sdkMod.createMiniProgramWorkBuddyCloud === 'function') {
+      pass('云服务 SDK 本地副本可加载', SDK_VENDOR + ' 存在且导出正常，真机/预览无需构建 npm');
+    } else {
+      fail('云服务 SDK 副本导出异常', SDK_VENDOR + ' 加载后找不到 createMiniProgramWorkBuddyCloud，app.js 会崩溃白屏');
+    }
+  } catch (e) {
+    fail('云服务 SDK 副本加载报错', SDK_VENDOR + ' require 失败：' + (e && e.message));
+  }
+  // 兜底：若代码里又退回 npm 包引用，真机会重新白屏，必须拦住
+  var npmReq = [];
+  ['app.js'].concat(list('.', 'js'), list('utils', 'js').map(function (f) { return 'utils/' + f; })).forEach(function (rel) {
+    var m = read(rel).match(/require\(['"]@[a-z0-9-]+\/[a-z0-9-]+/gi) || [];
+    m.forEach(function (x) {
+      var pkg = x.replace(/require\(['"]/i, '').toLowerCase();
+      if (npmReq.indexOf(pkg) < 0) npmReq.push(pkg);
+    });
+  });
+  if (npmReq.length) {
+    fail('代码又引用了 npm 包（真机必白屏）', '发现 ' + npmReq.join(', ') + '；真机只认 miniprogram_npm/，请改回 vendor/ 本地副本');
+  }
+} else {
+  fail('缺少云服务 SDK 本地副本（真机必白屏）', SDK_VENDOR + ' 不存在。从 node_modules/@tencent-ai/workbuddy-cloud-sdk/miniprogram_dist/miniprogram.js 复制生成');
+}
 var projCfg = {};
 try { projCfg = JSON.parse(read('project.config.json') || '{}'); } catch (e) { projCfg = {}; }
 var appid = String(projCfg.appid || '');
@@ -166,11 +195,18 @@ if (!appid || appid === 'touristappid') {
   pass('project.config.json appid 已配置', appid.slice(0, 6) + '…');
 }
 
+// 定位接口：个人主体无法开通 getLocation/chooseLocation，若声明会被代码审核拦截。
+// 已从定位降级为手动选城市（地图核心不依赖定位），因此要求 app.json 不再声明受限接口。
 var priv = Array.isArray(appJson.requiredPrivateInfos) ? appJson.requiredPrivateInfos : [];
-var needPriv = ['getLocation', 'chooseLocation'];
-var missPriv = needPriv.filter(function (k) { return priv.indexOf(k) < 0; });
-if (!missPriv.length) pass('app.json 已声明受限接口', needPriv.join(', '));
-else warn('app.json 缺少 requiredPrivateInfos', missPriv.join(', ') + ' 会在真机被拦截');
+var riskyPriv = ['getLocation', 'chooseLocation'].filter(function (k) { return priv.indexOf(k) >= 0; });
+if (!riskyPriv.length) pass('app.json 未声明定位受限接口', '个人主体提审安全；地图用手动选城市，核心不依赖定位');
+else fail('app.json 声明了定位接口（提审会被拦）', '发现 ' + riskyPriv.join(', ') + '；个人主体无法开通，需移除声明并改用手动选城市');
+
+var hasLocPerm = !!(appJson.permission && appJson.permission['scope.userLocation']);
+if (hasLocPerm) warn('app.json 仍保留 scope.userLocation 权限声明', '定位已降级为手动选城市，此声明可移除以彻底避免审核歧义');
+var locDesc = (appJson.permission && appJson.permission['scope.userLocation'] || {}).desc || '';
+if (locDesc && Array.from(locDesc).length > 30) fail('scope.userLocation.desc 超过 30 字', '当前 ' + Array.from(locDesc).length + ' 字，真机会报 80058；需压到 30 字内');
+else if (locDesc) pass('scope.userLocation.desc 合规', Array.from(locDesc).length + '/30 字');
 
 var plugins = appJson.plugins || {};
 if (plugins.WechatSI) {
@@ -178,7 +214,7 @@ if (plugins.WechatSI) {
   if (wsi.provider && wsi.version) pass('WechatSI 插件已声明', wsi.provider + ' @' + wsi.version);
   else warn('WechatSI 插件声明不完整', '需要 provider 与 version，否则编译失败');
 } else {
-  warn('app.json 未声明 WechatSI 插件', '语音输入会降级为文字输入（不影响主链路）');
+  pass('app.json 未声明插件（个人主体降级）', '语音转文字不可用，文字输入 + 录音附件仍可用，真机不会报 80082');
 }
 
 var pubCfg = read('public-config.js');

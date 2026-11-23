@@ -9,6 +9,7 @@
 var http = require('http');
 var fs = require('fs');
 var path = require('path');
+var atomicWriteJson = require('../atomic-write.js').atomicWriteJson;
 var C = require('./config.js');
 var budget = require('./budget.js');
 var lowcost = require('./lowcost.js');
@@ -93,10 +94,7 @@ function readBody(req) {
 function jobFile(id) { return path.join(cfg.dataDir, 'job-' + id + '.json'); }
 function saveJob(job) {
   fs.mkdirSync(cfg.dataDir, { recursive: true });
-  var f = jobFile(job.id);
-  var tmp = f + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(job, null, 2));
-  fs.renameSync(tmp, f);
+  atomicWriteJson(jobFile(job.id), job);
 }
 function loadJob(id) {
   try { return JSON.parse(fs.readFileSync(jobFile(id), 'utf8')); } catch (e) { return null; }

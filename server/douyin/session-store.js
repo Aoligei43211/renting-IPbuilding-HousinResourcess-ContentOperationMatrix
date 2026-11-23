@@ -5,6 +5,7 @@
 var fs = require('fs');
 var path = require('path');
 var C = require('./config.js');
+var atomicWriteJson = require('../atomic-write.js').atomicWriteJson;
 
 // 会话 TTL：超过该时长未更新的会话在加载/写入时淘汰，防止伪造 conversationId 撑爆磁盘。
 var SESSION_TTL_MS = 7 * 24 * 3600 * 1000; // 7 天，远大于最长回复窗口
@@ -18,10 +19,9 @@ function createStore(cfg) {
   try { all = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { all = {}; }
 
   // 原子写入：临时文件 + rename，避免进程被 kill 时把 sessions.json 截断成坏 JSON。
+  // 跨平台，含 Windows EPERM 重试。
   function persist() {
-    var tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
-    fs.renameSync(tmp, file);
+    atomicWriteJson(file, all);
   }
 
   // 淘汰过期/超额会话，返回是否有变化
