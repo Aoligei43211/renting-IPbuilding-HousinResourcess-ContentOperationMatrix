@@ -106,5 +106,31 @@
     </view>
   </view>
 
+  <view wx:if="{{isAdmin}}" class="card coming-soon">
+    <text class="section-title">商业化（待资质完成后开放）</text>
+    <text class="hint">签约与分账属于资质问题而非技术问题：需企业主体、支付/电子签资质与地方资金监管通道。当前仅完成数据结构预留，不开放任何资金入口。</text>
+    <view class="entry muted" data-feature="contract" bindtap="onCommerceSoon">
+      <view class="entry-left">
+        <text class="entry-title">签约管理 · 即将开放</text>
+        <text class="entry-desc">租售合同线上签署，需第三方电子签与网签备案资质</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+    <view class="entry muted" data-feature="payout" bindtap="onCommerceSoon">
+      <view class="entry-left">
+        <text class="entry-title">佣金结算 · 即将开放</text>
+        <text class="entry-desc">资金走持牌分账机构，平台不归集、不二次清算</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+    <view class="entry muted" data-feature="member" bindtap="onCommerceSoon">
+      <view class="entry-left">
+        <text class="entry-title">会员体系 · 即将开放</text>
+        <text class="entry-desc">机构版上架/会员收费，平台自收服务费，不碰分账</text>
+      </view>
+      <text class="entry-arrow">›</text>
+    </view>
+  </view>
+
   <button class="primary-button" bindtap="goHome">返回首页</button>
 </view>

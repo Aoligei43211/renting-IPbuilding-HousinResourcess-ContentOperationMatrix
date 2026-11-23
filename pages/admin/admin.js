@@ -189,4 +189,22 @@ Page({
   goLeads() { wx.navigateTo({ url: '/pages/leads/leads' }); },
   goTeam() { wx.navigateTo({ url: '/pages/team/team' }); },
   goHome() { wx.navigateBack({ delta: 1 }); },
+
+  // 商业化三个入口：只做提示，不开页面、不碰支付/资金。
+  // 资质与主体要求见 README §8「商业化改造时机」与 server/db/2026-11-23-commerce-reserve.sql。
+  onCommerceSoon(e) {
+    var key = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.feature) || '';
+    var detail = {
+      contract: '线上签约需企业主体 + 第三方电子签 + 当地网签备案资质，当前仅完成数据结构预留。',
+      payout: '佣金分账需持牌支付机构或微信电商收付通二级商户，平台严禁归集资金再二次清算（二清红线）。',
+      member: '会员/上架费属于平台自收服务费，可在首批真实成交后评估，当前未开放收费。',
+    }[key] || '该功能需资质完成后开放。';
+    wx.showModal({
+      title: '即将开放',
+      content: detail + '\n上线进度见 README「Roadmap」。',
+      showCancel: false,
+      confirmText: '知道了',
+    });
+  },
+
 });

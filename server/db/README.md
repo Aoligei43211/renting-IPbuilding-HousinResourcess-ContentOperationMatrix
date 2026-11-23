@@ -9,6 +9,7 @@
 |:--:|---|---|:--:|---|
 | 1 | [`2026-11-22-listing-identity-audit.sql`](./2026-11-22-listing-identity-audit.sql) | 房源身份 / 真实性凭证 / 核验态 / 联系分流字段 + 触发器 + RLS + 公开列视图 | 是 | 已有 `listings`、`profiles`、`auth.uid()` |
 | 2 | [`2026-11-22-bootstrap-code-hash.sql`](./2026-11-22-bootstrap-code-hash.sql) | 激活码明文比对 → SHA-256 哈希比对 + 哈希自动同步触发器 + 完整 `claim_owner` 替换 | 是 | pgcrypto（脚本内创建）、脚本 1 的 `lst_*` 函数 |
+| 3 | [`2026-11-23-commerce-reserve.sql`](./2026-11-23-commerce-reserve.sql) | 商业化**纯结构预留**：`contracts`/`payouts`/`memberships` 三张空表（RLS 默认全拒绝、无 policy、无权限）+ `leads`/`inquiries.contract_id` + `profiles.member_tier`/`org_license_no`；无金额/账号/合同正文列、无写接口 | 是 | 脚本 1 的 `profiles`、`leads`、`inquiries` 已存在 |
 
 ## 云端环境（唯一一套）
 
@@ -36,8 +37,10 @@
 |---|---|---|---|---|---|
 | 2026-11-22 | **生产（WorkBuddy 云服务）** | AI Agent | listing-identity-audit | ✅ 通过 | 13 个新列齐、7 约束、4 索引、2 触发器、5 函数、`listings` 6 条策略重建、视图 40 列 0 敏感列；执行前发现并补上缺失的 `disclosure` 列（原表 43 列里没有，前端 `createListing` 却在写，会导致发布直接报错） |
 | 2026-11-22 | **生产（WorkBuddy 云服务）** | AI Agent | bootstrap-code-hash | ✅ 通过 | 哈希覆盖 1/1、碰撞 0、`selfcheck_ok=1`；`claim_owner` 已替换为 3 处哈希比对（明文比对归零）；补建哈希同步触发器；撤销 `anon` 对表的 SELECT；冒烟用例 5/5（精确命中 / 大小写空格归一 / 错误码 / 空串 / NULL） |
+| 2026-11-23 | **待执行（生产）** | 用户 | commerce-reserve | ⏸ 未执行 | 商业化纯结构预留；无写接口、无敏感列，执行后主流程零影响。按脚本 Part 逐条提交，跑 Part 6 验证查询后回填本行 |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
+> ⏸ 表示脚本已入库但尚未在云端执行；执行后由执行人把状态改为 ✅ 并贴实际验证输出。
 
 ## 2026-11-22 执行中发现的三个真实缺陷（已修）
 
@@ -71,3 +74,4 @@ node scripts/doctor.cjs --strict  # 本地配置与端口
 - [x] `bootstrap_codes.code_hash` 覆盖率 100%，且哈希同步触发器就位
 - [x] `claim_owner` 已改为哈希比对（3 处，明文比对 0 处）
 - [ ] **测试激活码可激活一次、第二次被拒**（需真机 + 真实明文，AI 侧无明文）
+- [ ] **商业化预留（脚本 3）已执行**：三张表 RLS 开启且 0 policy、anon/authenticated 权限 0、7 类敏感列不存在、三张表为空（见脚本 Part 6）
