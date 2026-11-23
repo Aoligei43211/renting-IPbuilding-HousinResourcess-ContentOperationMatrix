@@ -67,7 +67,10 @@ Page({
       var pending = (rows || []).filter(function (l) {
         return !l.audit_status || l.audit_status === 'pending';
       });
-      var auditRows = pending.map(this.decorateAuditRow, this);
+      var auditRows = [];
+      for (var i = 0; i < pending.length; i++) {
+        auditRows.push(await this.decorateAuditRowAsync(pending[i]));
+      }
       this.setData(Object.assign(base, {
         stats: {
           listings: rows.length,
@@ -104,7 +107,25 @@ Page({
       pledged: !!l.truth_pledged,
       auditNote: l.audit_note || '',
       status: l.status || '',
+      evidenceUrls: [], // 由 decorateAuditRowAsync 异步填入
     };
+  },
+
+  // 凭证图片是敏感列，签 URL 需在管理端异步换取；失败不阻塞核验队列展示。
+  async decorateAuditRowAsync(l) {
+    var row = this.decorateAuditRow(l);
+    try {
+      if (l.evidence_images) row.evidenceUrls = await listings.resolveMedia(l.evidence_images);
+    } catch (e) {}
+    return row;
+  },
+
+  // 管理员点凭证缩略图时全屏查看（签名 URL）
+  previewEvidence(e) {
+    var id = e.currentTarget.dataset.id;
+    var row = (this.data.auditRows || []).find(function (r) { return r.id === id; });
+    if (!row || !row.evidenceUrls || !row.evidenceUrls.length) return;
+    wx.previewImage({ current: e.currentTarget.dataset.src || row.evidenceUrls[0], urls: row.evidenceUrls });
   },
 
   async refreshAudit() {
@@ -113,7 +134,11 @@ Page({
       if (!roles.isAdmin(p)) return;
       var rows = await listings.listManaged(p);
       var pending = (rows || []).filter(function (l) { return !l.audit_status || l.audit_status === 'pending'; });
-      this.setData({ auditRows: pending.map(this.decorateAuditRow, this) });
+      var auditRows = [];
+      for (var i = 0; i < pending.length; i++) {
+        auditRows.push(await this.decorateAuditRowAsync(pending[i]));
+      }
+      this.setData({ auditRows: auditRows });
     } catch (e) {
       this.setData({ error: (e && e.message) || '刷新核验队列失败' });
     }

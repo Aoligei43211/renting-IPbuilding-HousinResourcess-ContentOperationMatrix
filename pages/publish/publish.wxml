@@ -20,10 +20,10 @@
     <text class="section-title">② 城市 / 区域 / 小区</text>
     <view class="picker-row">
       <picker mode="selector" range="{{cityNames}}" value="{{cityIndex}}" bindchange="onCity">
-        <view class="picker-box">{{cityNames[cityIndex]}} ▾</view>
+        <view class="picker-box flex1">{{cityNames[cityIndex]}} ▾</view>
       </picker>
       <picker mode="selector" range="{{districtNames}}" value="{{districtIndex}}" bindchange="onDistrict">
-        <view class="picker-box">{{districtNames[districtIndex]}} ▾</view>
+        <view class="picker-box flex1">{{districtNames[districtIndex]}} ▾</view>
       </picker>
     </view>
     <picker mode="selector" range="{{communityNames}}" value="{{communityIndex}}" bindchange="onCommunity">
@@ -31,7 +31,7 @@
     </picker>
     <block wx:if="{{communityIndex === 0}}">
       <input class="input" placeholder="新小区名称" value="{{newCommunity}}" data-field="newCommunity" bindinput="onInput" />
-      <button class="mini-button inline-btn" bindtap="chooseLocation">在地图上选小区位置</button>
+      <button class="mini-button inline-btn" bindtap="chooseLocation">在地图上选小区位置（个人主体自动用城市中心）</button>
       <text wx:if="{{lat}}" class="hint">已选位置：{{address || newCommunity}}（{{lat}}, {{lng}}）</text>
     </block>
   </view>
@@ -97,17 +97,38 @@
     <input class="input" placeholder="经纪机构名称（机构类房源必填）" value="{{agencyName}}" data-field="agencyName" bindinput="onInput" />
     <input class="input" placeholder="从业人员姓名 / 证号（机构类房源必填）" value="{{agentName}}" data-field="agentName" bindinput="onInput" />
     <input class="input" placeholder="业务联系电话（不公开展示，仅管理员核验留存）" value="{{businessPhone}}" data-field="businessPhone" bindinput="onInput" />
+    <text class="hint">凭证图片选填：委托/产证/核验码截图，仅管理员核验可见，不向找房用户展示</text>
+    <button class="mini-button inline-btn" bindtap="chooseEvidence">上传凭证图片（最多 6 张）</button>
+    <view wx:if="{{evidencePaths.length}}" class="media-grid">
+      <view wx:for="{{evidencePaths}}" wx:key="*this" class="media-cell">
+        <image src="{{item}}" class="media-thumb" mode="aspectFill" data-key="evidencePaths" data-src="{{item}}" bindtap="previewImage" />
+        <text class="media-del" data-key="evidencePaths" data-index="{{index}}" bindtap="removeMedia">×</text>
+      </view>
+    </view>
   </view>
 
   <view class="card">
     <text class="section-title">⑥ 房源说明与多媒体</text>
     <textarea class="textarea" placeholder="用文字描述这套房，或录一段语音介绍…" value="{{description}}" data-field="description" bindinput="onInput" />
     <view class="media-row">
-      <button class="media-btn" bindtap="chooseImages">图片 {{imagePaths.length}}/9</button>
-      <button class="media-btn" bindtap="chooseVideos">视频 {{videoPaths.length}}/3</button>
+      <button class="media-btn" bindtap="chooseImages">＋图片 {{imagePaths.length}}/9</button>
+      <button class="media-btn" bindtap="chooseVideos">＋视频 {{videoPaths.length}}/3</button>
       <button class="media-btn {{recording ? 'on' : ''}}" bindtap="toggleRecord">{{recording ? '停止录音' : (voicePath ? '重录语音' : '录语音')}}</button>
     </view>
+    <view wx:if="{{imagePaths.length}}" class="media-grid">
+      <view wx:for="{{imagePaths}}" wx:key="*this" class="media-cell">
+        <image src="{{item}}" class="media-thumb" mode="aspectFill" data-key="imagePaths" data-src="{{item}}" bindtap="previewImage" />
+        <text class="media-del" data-key="imagePaths" data-index="{{index}}" bindtap="removeMedia">×</text>
+      </view>
+    </view>
+    <view wx:if="{{videoPaths.length}}" class="media-grid">
+      <view wx:for="{{videoPaths}}" wx:key="*this" class="media-cell video-cell">
+        <video src="{{item}}" class="media-thumb" object-fit="cover" show-play-btn show-fullscreen-btn />
+        <text class="media-del" data-key="videoPaths" data-index="{{index}}" bindtap="removeMedia">×</text>
+      </view>
+    </view>
     <text wx:if="{{voicePath}}" class="hint">已录语音，发布后客户可在详情页播放</text>
+    <text class="hint">点缩略图可全屏预览，点右上角 × 删除</text>
   </view>
 
   <view class="card">

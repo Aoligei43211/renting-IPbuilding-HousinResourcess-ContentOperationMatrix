@@ -113,6 +113,7 @@ ck('video README 自测数与实际一致', counts.video !== undefined && video.
   'server/db/2026-11-22-listing-identity-audit.sql',
   'server/db/2026-11-22-bootstrap-code-hash.sql',
   'server/db/2026-11-23-commerce-reserve.sql',
+  'server/db/2026-11-24-evidence-images.sql',
   'server/db/README.md',
   'utils/listing-policy.js',
   'utils/compliance.js',

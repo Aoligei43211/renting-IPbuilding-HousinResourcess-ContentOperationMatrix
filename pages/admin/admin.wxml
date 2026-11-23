@@ -46,6 +46,13 @@
       <text class="audit-line">{{item.community}} · {{item.priceText}}</text>
       <text class="audit-line">发布身份：{{item.publisherName}}（{{item.publisherKind}}）</text>
       <text class="audit-line">凭证：{{item.evidenceName}} · {{item.evidenceNo}} · 楼栋：{{item.building}}</text>
+      <view wx:if="{{item.evidenceUrls.length}}" class="evidence-thumbs">
+        <image wx:for="{{item.evidenceUrls}}" wx:for-item="ev" wx:key="*this"
+               src="{{ev}}" class="evidence-thumb" mode="aspectFill"
+               data-id="{{item.id}}" data-src="{{ev}}" bindtap="previewEvidence" />
+        <text class="evidence-hint">点图放大核对原件</text>
+      </view>
+      <text wx:else class="audit-line">凭证图片：发布者未上传（请线下核对原件）</text>
       <text class="audit-line">真实性承诺：{{item.pledged ? '已勾选' : '未勾选'}}</text>
       <text wx:if="{{item.auditNote}}" class="audit-line">说明：{{item.auditNote}}</text>
       <view class="audit-actions">

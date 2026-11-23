@@ -1,4 +1,5 @@
 const listings = require('../../utils/listings.js');
+const { explainCloudError } = require('../../utils/cloud.js');
 const compliance = require('../../utils/compliance.js');
 const speech = require('../../utils/speech.js');
 const cities = require('../../data/cities.js');
@@ -27,6 +28,7 @@ Page({
     evidenceTypeIndex: 0, evidenceNo: '', building: '',
     publisherHint: '', truthPledged: false,
     imagePaths: [], videoPaths: [], voicePath: '', recording: false,
+    evidencePaths: [], // 真实性凭证图片（敏感：仅管理员核验可见，不进公开读白名单）
     scan: null, scanSummary: '', agreed: false,
     loading: false, error: '', success: '', recorder: null,
   },
@@ -155,6 +157,39 @@ Page({
     });
   },
 
+  // 真实性凭证图片（委托/产证/核验码截图等）。敏感信息：仅管理员核验可见，
+  // 存到独立的 evidence_images 列，绝不与公开展示的 images 混用。
+  chooseEvidence() {
+    var self = this;
+    wx.chooseMedia({
+      count: 6, mediaType: ['image'], sourceType: ['album', 'camera'],
+      success: function (r) {
+        var paths = (r.tempFiles || []).map(function (f) { return f.tempFilePath; });
+        self.setData({ evidencePaths: self.data.evidencePaths.concat(paths).slice(0, 6) });
+      },
+    });
+  },
+
+  // 预览图片：支持房源实景图与凭证图共用，current 为本地临时路径。
+  previewImage(e) {
+    var key = e.currentTarget.dataset.key || 'imagePaths';
+    var urls = this.data[key] || [];
+    var current = e.currentTarget.dataset.src || '';
+    wx.previewImage({ current: current, urls: urls });
+  },
+
+  // 删除已选媒体：dataset.key 指定数组字段，dataset.index 指定下标。
+  removeMedia(e) {
+    var key = e.currentTarget.dataset.key;
+    var idx = Number(e.currentTarget.dataset.index);
+    if (!key || !Array.isArray(this.data[key])) return;
+    var next = this.data[key].slice();
+    next.splice(idx, 1);
+    var patch = {};
+    patch[key] = next;
+    this.setData(patch);
+  },
+
   toggleRecord() {
     if (this.data.recording) this.stopRecord();
     else this.startRecord();
@@ -180,7 +215,7 @@ Page({
 
   buildPayload(media) {
     var d = this.data;
-    var m = media || { images: [], videos: [], voice: '' };
+    var m = media || { images: [], videos: [], voice: '', evidence: [] };
     var publisherType = d.sourceTypes[d.sourceIndex].key;
     var pt = SCHEMA.getPublisherType(publisherType);
     var sourceType = pt.sourceType; // 旧筛选器粗分类
@@ -227,6 +262,7 @@ Page({
       show_phone: d.showPhone,
       description: d.description.trim(),
       images: m.images, videos: m.videos, voice: m.voice,
+      evidence_images: m.evidence || [],
       price_valid_until: d.priceValidOptions[d.priceValidIndex],
     };
   },
@@ -262,6 +298,7 @@ Page({
       var imgs = await listings.uploadMedia(this.data.imagePaths, 'image');
       var vids = await listings.uploadMedia(this.data.videoPaths, 'video');
       var voice = this.data.voicePath ? (await listings.uploadMedia([this.data.voicePath], 'voice'))[0] : '';
+      var evidenceImgs = await listings.uploadMedia(this.data.evidencePaths, 'evidence');
       if (this.data.communityIndex === 0 && this.data.newCommunity && this.data.lat) {
         var c = await listings.createCommunity({
           city: this.data.cityNames[this.data.cityIndex],
@@ -277,7 +314,7 @@ Page({
           communityIndex: 1,
         });
       }
-      var payload = this.buildPayload({ images: imgs, videos: vids, voice: voice });
+      var payload = this.buildPayload({ images: imgs, videos: vids, voice: voice, evidence: evidenceImgs });
       var row = await listings.createListing(payload);
       this.setData({
         loading: false,
@@ -285,7 +322,7 @@ Page({
       });
       wx.showToast({ title: '已提交待核验', icon: 'success' });
     } catch (e) {
-      this.setData({ loading: false, error: (e && e.message) || '发布失败' });
+      this.setData({ loading: false, error: explainCloudError(e) });
     }
   },
 

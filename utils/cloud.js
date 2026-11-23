@@ -15,4 +15,18 @@ const cloud = createMiniProgramWorkBuddyCloud({
   wx: createDiagnosticWx(wx),
 });
 
-module.exports = { cloud };
+// 把云服务抛出的鉴权/网络错误翻译成用户可操作的提示。
+// 背景：换真实 AppID 后若小程序尚未在 WorkBuddy 云服务授权，微信登录会被云端拒绝，
+// 原始文案（如「小程序未授权给 WorkBuddy」）对使用者没有行动指引，这里统一补充。
+function explainCloudError(e) {
+  var msg = (e && e.message) || String(e || '请求失败');
+  if (/未授权|unauthor|forbidden|403|授权给/i.test(msg)) {
+    return '小程序尚未授权给 WorkBuddy 云服务，无法登录提交。请让管理员在 WorkBuddy 里重新授权本小程序后重试。（原始提示：' + msg + '）';
+  }
+  if (/network|timeout|fetch|ECONN|网络/i.test(msg)) {
+    return '连接云服务失败，请检查网络后重试。（' + msg + '）';
+  }
+  return msg;
+}
+
+module.exports = { cloud, explainCloudError };

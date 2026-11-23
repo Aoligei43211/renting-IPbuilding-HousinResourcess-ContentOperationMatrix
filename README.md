@@ -151,6 +151,7 @@ cd server/video  && cp .env.example .env && node server.js    # :8795 文案转�
 server/db/2026-11-22-listing-identity-audit.sql   # 顺序 1，幂等
 server/db/2026-11-22-bootstrap-code-hash.sql      # 顺序 2，激活码改哈希
 server/db/2026-11-23-commerce-reserve.sql         # 顺序 3，商业化纯结构预留（待执行）
+server/db/2026-11-24-evidence-images.sql          # 顺序 4，凭证图片列（待执行；不执行则凭证图无法存）
 node scripts/sql-manifest.cjs                     # 校验脚本头/顺序，CI 会拦
 ```
 
@@ -349,7 +350,7 @@ hedong/
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（180 项 + 8 + 62 + 预检 28）；Gitee 流水线已开启 |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（180 项 + 8 + 63 + 预检 25）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |

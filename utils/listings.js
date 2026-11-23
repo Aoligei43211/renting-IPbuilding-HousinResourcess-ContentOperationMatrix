@@ -258,7 +258,21 @@ async function createListing(payload) {
     compliance_note: compliance.toAudit(check.textScan),
     price_valid_until: payload.price_valid_until || '',
   };
-  var rows = unwrap(await cloud.database.from('listings').insert(row).select());
+  // 凭证图片：仅当有图时才写该列。列由 server/db/2026-11-24-evidence-images.sql 创建，
+  // 尚未执行迁移时，不传图的用户仍可正常发布（向后兼容）；传了图但列不存在则给出明确提示。
+  if (payload.evidence_images && payload.evidence_images.length) {
+    row.evidence_images = JSON.stringify(payload.evidence_images);
+  }
+  var rows;
+  try {
+    rows = unwrap(await cloud.database.from('listings').insert(row).select());
+  } catch (e) {
+    if (payload.evidence_images && payload.evidence_images.length &&
+        /evidence_images|column/i.test((e && e.message) || '')) {
+      throw new Error('凭证图片字段尚未就绪：请先在 WorkBuddy 云服务执行 server/db/2026-11-24-evidence-images.sql 迁移后再发布（本次请先移除凭证图片）');
+    }
+    throw e;
+  }
   return rows && rows[0];
 }
 
