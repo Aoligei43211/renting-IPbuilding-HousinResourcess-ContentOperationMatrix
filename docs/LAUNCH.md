@@ -38,7 +38,7 @@ npm test
 |---|---|
 | 抖音自测 | `PASS=48  FAIL=0` |
 | 多平台自测 | `PASS=30  FAIL=0` |
-| 视频自测 | `PASS=67  FAIL=0` |
+| 视频自测 | `PASS=71  FAIL=0` |
 | 运维自测 | `PASS=26  FAIL=0` |
 | SQL 台账 | `8 passed, 0 failed` |
 | 文档一致性 | `0 failed`，且自测数字与 README 完全一致 |

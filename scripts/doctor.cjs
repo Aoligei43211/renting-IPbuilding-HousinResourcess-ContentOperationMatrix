@@ -298,6 +298,27 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('零算力文案链路不成立', '需 data/copy-templates.js 模板库 + utils/local-copy.js 本地引擎（不得 require cloud），studio.js 默认 engine: local 并按引擎分流');
   }
+  // 算力可自测：文案能记录真实 usage，视频时长不被封顶（报价=实付）
+  try {
+    var sb = require('../server/video/providers/storyboard.js');
+    var longBoard = sb.buildStoryboard({ text: new Array(301).join('字'), cfg: { aiLabel: 'AI', maxShots: 12 }, vertical: 'rental' });
+    var streamSrc = read('utils/llm-stream.js');
+    var usageSrc = read('utils/usage.js');
+    var studioUsage = read('pages/studio/studio.js');
+    var costSrc = read('scripts/cost-report.cjs');
+    if (longBoard.totalDurationSec >= 70
+      && /onUsage/.test(streamSrc)
+      && /function record/.test(usageSrc)
+      && /usageLine/.test(studioUsage)
+      && costSrc.indexOf('--in-price') > 0) {
+      pass('算力可自测 + 视频报价不偏低', '文案：读网关 usage 并落本地用量（缺返回则标记估算），工作台显示本次 token；视频：300 字长文案时长 ' + longBoard.totalDurationSec + ' 秒（旧逻辑封顶 12 秒会少收费），scripts/cost-report.cjs 可离线复核 token');
+    } else {
+      fail('算力自测链路不完整', '需 utils/usage.js + llm-stream onUsage + studio usageLine + 分镜时长不封顶 + scripts/cost-report.cjs');
+    }
+  } catch (e) {
+    fail('算力自测链路不可运行', String(e && e.message || e));
+  }
+
   // 兜底：若代码里又退回 npm 包引用，真机会重新白屏，必须拦住
   var npmReq = [];
   ['app.js'].concat(list('.', 'js'), list('utils', 'js').map(function (f) { return 'utils/' + f; })).forEach(function (rel) {

@@ -3,6 +3,7 @@
 
 const { cloud } = require('./cloud.js');
 const { readStreamContent } = require('./llm-stream.js');
+const usage = require('./usage.js');
 const RENTAL = require('../data/rental.js');
 const IP_RENTAL = require('../data/ip-framework.js');
 const PROPERTY = require('../data/property.js');
@@ -117,9 +118,28 @@ async function callLLM(systemPrompt, userPrompt, options) {
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('生成超时，请稍后重试')), timeoutMs);
   });
-  const collect = readStreamContent(request);
+  // 用量可自测：优先用网关返回的真实 usage；没返回就按字符估算并标记
+  let realUsage = null;
+  const collect = readStreamContent(request, {
+    onUsage: function (u) { realUsage = u; },
+  });
   try {
-    return await Promise.race([collect, timeout]);
+    const text = await Promise.race([collect, timeout]);
+    if (realUsage) {
+      usage.record({
+        kind: opts.kind || 'copy',
+        prompt: realUsage.prompt_tokens || realUsage.input_tokens || 0,
+        completion: realUsage.completion_tokens || realUsage.output_tokens || 0,
+      });
+    } else {
+      usage.record({
+        kind: opts.kind || 'copy',
+        prompt: usage.estimateTokens(systemPrompt + '\n' + userPrompt),
+        completion: usage.estimateTokens(text),
+        estimated: true,
+      });
+    }
+    return text;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -188,7 +208,7 @@ async function generateFromTopic(params) {
     }).join(' ||| '),
   ].join('\n');
 
-  const raw = await callLLM(system, user);
+  const raw = await callLLM(system, user, { kind: 'topic' });
   return parseMultiPlatform(raw, platformKeys, ctx);
 }
 
@@ -252,7 +272,7 @@ async function distillFromText(params) {
     }).join('\n---\n'),
   ].join('\n');
 
-  const raw = await callLLM(system, user);
+  const raw = await callLLM(system, user, { kind: 'text' });
   return parseDistillResult(raw, platformKeys, ctx);
 }
 
@@ -321,7 +341,7 @@ async function distillFromVideo(params) {
     }).join('\n---\n'),
   ].join('\n');
 
-  const raw = await callLLM(system, user);
+  const raw = await callLLM(system, user, { kind: 'video' });
   const parsed = parseDistillResult(raw, platformKeys, ctx);
   return { skeleton: parsed.skeleton, results: parsed.results };
 }
@@ -377,7 +397,7 @@ async function distillFromFrames(params) {
     }).join('\n---\n'),
   ].join('\n');
 
-  const raw = await callLLM(system, user, { imageUrls: imageUrls });
+  const raw = await callLLM(system, user, { imageUrls: imageUrls, kind: 'frames' });
   const parsed = parseDistillResult(raw, platformKeys, ctx);
   return { skeleton: parsed.skeleton, results: parsed.results };
 }
@@ -437,7 +457,7 @@ async function generateByFramework(params) {
   const ctx = getCtx(params.vertical);
   const system = buildSystemPrompt(ctx);
   const user = buildFrameworkUserPrompt(params, ctx);
-  const raw = await callLLM(system, user);
+  const raw = await callLLM(system, user, { kind: 'framework' });
   return raw.trim();
 }
 

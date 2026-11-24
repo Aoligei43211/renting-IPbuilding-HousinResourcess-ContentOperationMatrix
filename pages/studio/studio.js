@@ -1,5 +1,6 @@
 const distill = require('../../utils/distill.js');
 const localCopy = require('../../utils/local-copy.js');
+const usage = require('../../utils/usage.js');
 const video = require('../../utils/video.js');
 const compliance = require('../../utils/compliance.js');
 const attribution = require('../../utils/attribution.js');
@@ -71,6 +72,7 @@ Page({
     skeletonSummary: '',
     hasResult: false,
     lastAction: '',
+    usageLine: '',
 
     // IP矩阵（增长作战系统）
     ipDirections: [],
@@ -253,11 +255,21 @@ Page({
   },
 
   beginLoading(text) {
-    this.setData({ loading: true, loadingText: text || 'AI 正在生成…', error: '', hasResult: false });
+    this.setData({ loading: true, loadingText: text || 'AI 正在生成…', error: '', hasResult: false, usageLine: '' });
   },
 
   isLocal() {
     return this.data.engine !== 'cloud';
+  },
+
+  // 用量自测：零算力固定 0；云端优先用网关返回的真实 usage，缺失时标记为估算
+  usageLineOf(local) {
+    if (local) return '零算力：本次 0 token（不联网，可断网生成）';
+    try {
+      return usage.describe() || '云端未返回用量明细，可在控制台查看本次消耗';
+    } catch (e) {
+      return '';
+    }
   },
 
   // 零算力是同步计算，给一点延时让"生成中"状态能被看见
@@ -412,7 +424,7 @@ Page({
         platformName: b.subtopic,
         text: b.text,
       })), { mode: 'framework' + (local ? '-local' : ''), topic: this.data.ipSubtopic, direction: this.data.ipDirectionKey, hook: this.data.ipHookKey, model: this.data.ipModelKey });
-      this.setData({ results, hasResult: true, loading: false, skeletonSummary: '' });
+      this.setData({ results, hasResult: true, loading: false, skeletonSummary: '', usageLine: this.usageLineOf(local) });
     } catch (err) {
       this.showError(err);
     }
@@ -442,7 +454,7 @@ Page({
         results0 = await distill.generateFromTopic(params);
       }
       const results = this.processResults(results0, { mode: 'topic' + (local ? '-local' : ''), topic: this.data.topic });
-      this.setData({ results, hasResult: true, loading: false, skeletonSummary: '' });
+      this.setData({ results, hasResult: true, loading: false, skeletonSummary: '', usageLine: this.usageLineOf(local) });
     } catch (err) {
       this.showError(err);
     }
@@ -475,6 +487,7 @@ Page({
         skeletonSummary: res.skeleton,
         hasResult: true,
         loading: false,
+        usageLine: this.usageLineOf(local),
       });
     } catch (err) {
       this.showError(err);
@@ -508,7 +521,7 @@ Page({
         } else {
           res = await distill.distillFromVideo(params);
         }
-        this.setData({ results: this.processResults(res.results, { mode: 'video' + (local ? '-local' : ''), topic: this.data.distillTopic }), skeletonSummary: res.skeleton, hasResult: true, loading: false });
+        this.setData({ results: this.processResults(res.results, { mode: 'video' + (local ? '-local' : ''), topic: this.data.distillTopic }), skeletonSummary: res.skeleton, hasResult: true, loading: false, usageLine: this.usageLineOf(local) });
       } catch (err) {
         this.showError(err);
       }
@@ -557,6 +570,7 @@ Page({
         results: this.processResults(res.results, { mode: 'distill', topic: this.data.distillTopic }),
         skeletonSummary: res.skeleton,
         hasResult: true,
+        usageLine: this.usageLineOf(false),
         loading: false,
         notice: '已从视频的 ' + parsed.frameCount + ' 帧画面完成解析与翻拍',
         loggedIn: true,

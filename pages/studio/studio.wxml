@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}<text class="studio-ver">v2 · 1124</text></text>
+    <text class="title">{{ui.title}}<text class="studio-ver">v3 · 1124</text></text>
     <text class="subtitle">{{ui.subtitle}}</text>
   </view>
 
@@ -250,6 +250,10 @@
   <view wx:if="{{hasResult && skeletonSummary}}" class="card skeleton-card">
     <text class="section-title">爆款骨架提炼</text>
     <text class="result-text">{{skeletonSummary}}</text>
+  </view>
+
+  <view wx:if="{{hasResult && usageLine}}" class="usage-line">
+    <text>{{usageLine}}</text>
   </view>
 
   <view wx:if="{{hasResult}}" class="result-head">

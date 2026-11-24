@@ -21,11 +21,14 @@ function errorOf(chunk) {
 async function readStreamContent(request, options) {
   var opts = options || {};
   var content = '';
+  var usage = null;
   if (!request || typeof request[Symbol.asyncIterator] !== 'function') {
     throw new Error('模型请求未返回可读取的流，请检查云服务与模型配置');
   }
   for await (const chunk of request) {
     if (!chunk) continue;
+    // 网关通常在最后一个 chunk 带 usage（且不带 choices），先留住再跳过
+    if (chunk.usage && typeof chunk.usage === 'object') usage = chunk.usage;
     var choices = chunk.choices;
     if (!Array.isArray(choices) || !choices.length) {
       var em = errorOf(chunk);
@@ -46,6 +49,9 @@ async function readStreamContent(request, options) {
   }
   var out = content.trim();
   if (!out) throw new Error(opts.emptyMessage || '模型没有返回内容，请重试；若持续出现，请在云端确认大模型额度与可用模型');
+  if (usage && typeof opts.onUsage === 'function') {
+    try { opts.onUsage(usage); } catch (e) {}
+  }
   return out;
 }
 

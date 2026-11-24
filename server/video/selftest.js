@@ -28,6 +28,13 @@ check('含 AI 标识', !!board.aiLabel, board.aiLabel);
 var srt = sb.toSRT(board);
 check('SRT 含时间轴', /-->/.test(srt) && /00:00:00,000/.test(srt));
 check('空文本报错', (function () { try { sb.buildStoryboard({ text: '', cfg: cfg }); return false; } catch (e) { return true; } })());
+// 计费口径回归：整段无标点的长文案不能被当成「一句话 12 秒」，否则报价偏低会超预算
+var LONG = '字'.repeat(300);
+var longBoard = sb.buildStoryboard({ text: LONG, cfg: cfg, vertical: 'rental' });
+check('长文案时长按字数算（300字≈75秒+换气停顿）', longBoard.totalDurationSec >= 70 && longBoard.totalDurationSec <= 90, longBoard.totalDurationSec);
+check('长句自动拆镜头', longBoard.shots.length > 1 && longBoard.shots.every(function (s) { return s.durationSec <= 12.1; }), longBoard.shots.length);
+check('分镜条数仍受上限约束', longBoard.shots.length <= cfg.maxShots, longBoard.shots.length);
+check('超长文案标记截断', longBoard.truncatedShots === true);
 
 console.log('\n=== 封面 ===');
 var cov = cover.buildCover({ text: TEXT, vertical: 'rental', cfg: cfg });

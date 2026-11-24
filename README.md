@@ -12,7 +12,7 @@
 | 技术栈  | 原生微信小程序 + WorkBuddy Cloud SDK + PostgreSQL/PostgREST + Node ≥ 18（零第三方依赖） |
 | 应用卡  | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`                                    |
 | 页面数  | 13（`app.json`）                                                           |
-| 自测   | 抖音 52/52 · 多平台 30/30 · 视频 67/67 · 运维 26/26 · 路由 9/9，**共 184 项全绿** |
+| 自测   | 抖音 52/52 · 多平台 30/30 · 视频 71/71 · 运维 26/26 · 路由 9/9，**共 188 项全绿** |
 | 真机验收 | ✅ 2026-11-23 用户真机全过（14 条端到端 + 抓包 + 6 条专项）；个人主体提审拦截项（定位声明）已走路 B 根治 |
 | 最近提交 | `c9fe738` feat: 文案工作台改走零算力路线（本地模板引擎 + 合规自愈 + 换一批） |
 | 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册 |
@@ -84,7 +84,7 @@ npm test                # 五套校验 + SQL 台账 + 文档一致性（推荐�
 
 node server/douyin/selftest.js    # 52/52  合规 / 分流 / 隐私边界 / 回复引擎
 node server/social/selftest.js    # 30/30  三平台适配器 / 会话 / 原子去重
-node server/video/selftest.js     # 67/67  分镜 / 封面 / 报价 / 预算护栏 / 鉴权
+node server/video/selftest.js     # 71/71  分镜 / 封面 / 报价 / 预算护栏 / 鉴权
 node server/ops/selftest.js       # 26/26  日志脱敏 / 健康检查 / 优雅退出 / 运维脚本
 node scripts/check-routes.cjs     # 9 项    页面跳转目标是否都在 app.json 里
 node scripts/sql-manifest.cjs     # 8 项    SQL 脚本头 / 执行顺序 / 危险语句
@@ -357,12 +357,13 @@ hedong/
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（184 项 + SQL 8 + 文档 70 + 预检 36）；Gitee 流水线已开启 |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（188 项 + SQL 8 + 文档 72 + 预检 37）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |
 | 上线测试路径（6 关 + 验收总表 + 失败对照表） | `docs/LAUNCH.md` | ✅ |
 | 真机验收手册（6 项后台配置 + 14 条用例记录表 + 抓包断言 + 踩坑对照） | `docs/DEVICE-TEST.md` | ✅ 待你在真机执行 |
+| 算力与成本（文案 token 实测 · 视频按分钟计费 · 自测命令） | [`docs/COST.md`](docs/COST.md) | ✅ 可复跑 |
 
 > 运维层是"三个服务共用一份"：日志格式、健康语义、退出行为只在这里改，不在各服务里各写一套。
 
@@ -447,7 +448,7 @@ hedong/
 | # | 问题 | 影响 | 建议动作 |
 |---|---|---|---|
 | P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 台账 + `sql-manifest` 校验；✅ 2026-11-22 **已在生产执行并回填执行记录**（`server/db/README.md`） |
-| P0-2 | **无 CI**：184 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
+| P0-2 | **无 CI**：188 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
 | P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
 | P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | P0-5 | ~~小程序真机未系统验证~~ | — | ✅ **2026-11-23 真机全过**（14 条端到端 + 抓包 + 6 条专项，见 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md)）。白屏（云 SDK 改本地 vendor）、80082（去 WechatSI）、80058（desc 缩字）、定位（走路 B 改手动选城市）、体验权限（加成员）五个真机坑逐个根治；`appid` 已换真实号 |
@@ -459,7 +460,7 @@ hedong/
 | P1-1 | **单仓库四项目**（小程序 + 3 个 Node 服务）无根级编排 | 改动边界模糊，不知道谁该改哪 | 在 README §9 明确模块归属；必要时拆 `packages/` |
 | P1-2 | **冲突高发区集中**：`utils/compliance.js`、`utils/listings.js`、`data/listing-schema.js`、`pages/index/*` | 两人同时改必冲突 | 约定"同一文件单写者"，改前先同步进度 |
 | P1-3 | **无 issue / 需求台账**，需求散在聊天记录里 | 协作方无法接手上下文 | 把 §7 看板与 §8 清单搬进 Gitee Issue |
-| P1-4 | `server/social/README.md`、`server/video/README.md` 里的自测数**已过时**（写 24/24、18/24，实际 30/30、67/67） | 误导协作者 | ✅ 见 §12；现由 `check-docs` 真跑自测核对数字 |
+| P1-4 | `server/social/README.md`、`server/video/README.md` 里的自测数**已过时**（写 24/24、18/24，实际 30/30、71/71） | 误导协作者 | ✅ 见 §12；现由 `check-docs` 真跑自测核对数字 |
 | P1-5 | 云端 SQL 手工执行，无版本记录、无回滚演练 | 出错难定位 | ✅ 执行台账 + 脚本头校验 + 回滚说明；✅ 两次执行均已回填验证输出（`server/db/README.md`） |
 | P1-6 | `pages/scripts/` 空目录残留 | 无功能影响但显脏 | ✅ 已删除 |
 | P1-7 | 零成本视频档需要人工剪映合成（无 ffmpeg） | 产能瓶颈 | 评估引入 ffmpeg 或云端合成 API 的成本收益 |
@@ -607,11 +608,11 @@ hedong/
 | 文件 | 原状 | 现状 |
 |---|---|---|
 | `server/social/README.md` | 写「24/24」「18/18」 | ✅ 已订正为 30/30、48/48 |
-| `server/video/README.md` | 无自测数 | ✅ 已补「校验状态 67/67」 |
+| `server/video/README.md` | 无自测数 | ✅ 已补「校验状态 71/71」 |
 | `package.json` | name `2026-11-20-14-19-32`、`test` 脚本报错 | ✅ 已改为 `hedong-property-mp` + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | `pages/scripts/` | 空目录残留 | ✅ 已删除 |
 | — | README 无自检，数字易与代码漂移 | ✅ `scripts/check-docs.cjs` 改为**真跑五套校验**再核对数字 |
-| — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（184 项）+ CI 流水线 |
+| — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（188 项）+ CI 流水线 |
 | — | 无健康检查、无结构化日志、无优雅退出 | ✅ 新增 `server/ops/`（logger/health/lifecycle）并接入三个服务 |
 | — | 云端 SQL 无台账 | ✅ 新增 `server/db/README.md` + `scripts/sql-manifest.cjs` |
 | — | 激活码云端明文比对 | ✅ **已执行**：`claim_owner` 改 3 处哈希比对 + 哈希同步触发器 + 撤销 `anon` 表读 |
@@ -634,7 +635,7 @@ hedong/
 | 关卡 | 做什么 | 通过标志 |
 |:--:|---|---|
 | 0 | 环境与代码：Node ≥ 18、仓库最新 | `node --version`、`git log -1` |
-| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/67/26/9 全绿，SQL 8 项，文档 70 项 0 失败，预检 36/0 |
+| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/71/26/9 全绿，SQL 8 项，文档 72 项 0 失败，预检 37/0 |
 | 2 | 本机三服务：`npm run dev` + `npm run health` + 三个 curl 用例 | 3/3 健康；抖音 dry-run 出话术且幂等；视频拦违规 |
 | 3 | 云端 SQL：两个脚本按序执行 + 7 条越权用例 | 匿名读只剩已核验、改价回退、自审被拒 |
 | 4 | 小程序真机：四类账号 + 14 条端到端 + 6 条专项 | 抓包无 `building`/`business_phone`/`evidence_no` |

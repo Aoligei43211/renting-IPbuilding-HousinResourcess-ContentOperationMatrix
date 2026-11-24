@@ -9,12 +9,32 @@ function splitSentences(text) {
   return parts.map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 0; });
 }
 
-// 估算口播时长：中文约 4 字/秒，英文按词计，加 0.6 秒停顿
+// 估算口播时长：中文约 4 字/秒，英文按词计，加 0.6 秒停顿。
+// 注意：这里只按字数算真实时长，不做封顶——封顶会让长文案的报价偏低，
+// 而报价是预算拦截的依据（报低了就会超支）。单条分镜过长由 chunkSentence 拆开。
 function estimateDuration(text) {
   var zh = (String(text).match(/[\u4e00-\u9fa5]/g) || []).length;
   var en = (String(text).match(/[A-Za-z]+/g) || []).length;
   var sec = zh / 4 + en / 2.6 + 0.6;
-  return Math.max(1.5, Math.min(12, Math.round(sec * 10) / 10));
+  return Math.max(1.5, Math.round(sec * 10) / 10);
+}
+
+// 一句口播超过约 6 秒（24 字）就拆成多条分镜，避免单镜头过长、
+// 也避免「整段无标点」被当成一句而少算时长。优先在逗号/顿号处断开。
+var SHOT_MAX_CHARS = 24;
+function chunkSentence(sentence) {
+  var s = String(sentence || '').trim();
+  if (!s) return [];
+  var out = [];
+  while (s.length > SHOT_MAX_CHARS) {
+    var head = s.slice(0, SHOT_MAX_CHARS);
+    var cut = Math.max(head.lastIndexOf('，'), head.lastIndexOf('、'), head.lastIndexOf(','));
+    if (cut < SHOT_MAX_CHARS / 2) cut = SHOT_MAX_CHARS - 1;
+    out.push(s.slice(0, cut + 1).trim());
+    s = s.slice(cut + 1).trim();
+  }
+  if (s) out.push(s);
+  return out;
 }
 
 // 根据句子内容推断画面类型（供封面/剧情选素材用）
@@ -41,11 +61,19 @@ function buildStoryboard(input) {
   var text = String(input.text || '').trim();
   var sentences = splitSentences(text);
   if (!sentences.length) throw new Error('文案为空，无法生成分镜');
-  if (sentences.length > cfg.maxShots) sentences = sentences.slice(0, cfg.maxShots);
+
+  // 长句拆镜头后再算时长：总时长按「全文」算（计费口径），
+  // 分镜条数仍受 maxShots 限制（限制的是渲染成本，不是口播长度）。
+  var chunks = [];
+  sentences.forEach(function (s) { chunks = chunks.concat(chunkSentence(s)); });
+  var totalDuration = chunks.reduce(function (sum, s) { return sum + estimateDuration(s); }, 0);
+
+  var maxShots = Number(cfg.maxShots) > 0 ? Number(cfg.maxShots) : 12;
+  var shown = chunks.slice(0, maxShots);
 
   var board = [];
   var total = 0;
-  sentences.forEach(function (s, i) {
+  shown.forEach(function (s, i) {
     var dur = estimateDuration(s);
     total += dur;
     board.push({
@@ -67,7 +95,9 @@ function buildStoryboard(input) {
     sourceText: text,
     shots: board,
     shotCount: board.length,
-    totalDurationSec: Math.round(total * 10) / 10,
+    // 计费按全文真实时长，不按截断后的分镜条数，避免长文案报价偏低
+    totalDurationSec: Math.round(totalDuration * 10) / 10,
+    truncatedShots: chunks.length > shown.length,
     aiLabel: cfg.aiLabel,
     createdAt: new Date().toISOString(),
   };
