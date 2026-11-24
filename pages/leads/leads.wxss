@@ -30,9 +30,9 @@
 .empty { margin-top: 40rpx; display: flex; flex-direction: column; align-items: center; }
 .empty-title { font-size: 30rpx; font-weight: 600; color: #595f66; }
 .empty-desc { margin-top: 14rpx; color: #9aa0a8; font-size: 24rpx; text-align: center; line-height: 1.6; }
-.lead-top { display: flex; align-items: center; justify-content: space-between; }
-.lead-name { font-size: 32rpx; font-weight: 700; }
-.lead-top-right { display: flex; align-items: center; }
+.lead-top { display: flex; align-items: flex-start; justify-content: space-between; }
+.lead-name { flex: 1; margin-right: 12rpx; font-size: 32rpx; font-weight: 700; }
+.lead-top-right { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 460rpx; }
 .lead-time { margin-left: 14rpx; color: #9aa0a8; font-size: 23rpx; }
 .lead-line { display: flex; margin-top: 14rpx; font-size: 26rpx; }
 .lead-label { width: 150rpx; color: #9aa0a8; flex-shrink: 0; }
@@ -51,8 +51,8 @@
 .result-refresh.on { background: #1769e0; color: #fff; padding: 4rpx 14rpx; border-radius: 999rpx; }
 
 /* ABCD 意向分级：筛选 + 档案里的判定依据 */
-.grade-filter { display: flex; margin-top: 18rpx; }
-.grade-chip { display: flex; align-items: center; margin-right: 14rpx; padding: 12rpx 20rpx; border-radius: 999rpx; background: #fff; border: 2rpx solid #e5e8eb; color: #5b6168; font-size: 24rpx; }
+.grade-filter { display: flex; flex-wrap: wrap; margin-top: 18rpx; }
+.grade-chip { display: flex; align-items: center; margin: 0 12rpx 12rpx 0; padding: 12rpx 20rpx; border-radius: 999rpx; background: #fff; border: 2rpx solid #e5e8eb; color: #5b6168; font-size: 24rpx; }
 .grade-chip.on { background: #1769e0; border-color: #1769e0; color: #fff; }
 .grade-count { margin-left: 8rpx; font-size: 22rpx; opacity: 0.75; }
 .grade-box { margin-top: 14rpx; padding: 18rpx; border-radius: 12rpx; background: #f7f9fc; }
