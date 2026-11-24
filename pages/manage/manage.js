@@ -4,11 +4,13 @@ const cities = require('../../data/cities.js');
 const speech = require('../../utils/speech.js');
 const command = require('../../utils/listing-command.js');
 const SCHEMA = require('../../data/listing-schema.js');
+const growth = require('../../utils/growth.js');
 
 const CITY_NAMES = ['全部城市'].concat(cities.CITIES.map(function (c) { return c.name; }));
 
 Page({
   data: {
+    pageTitle: '发布与管理房源',
     cityNames: CITY_NAMES,
     cityIndex: 0,
     verticalNames: ['全部', '租房', '买房'],
@@ -29,14 +31,51 @@ Page({
     loading: false,
     error: '',
     success: '',
+    // 邀请与积分（从首页并入本页）
+    shareCode: '',
+    points: 0,
+    invited: 0,
+    childPublished: 0,
+    childLeads: 0,
   },
 
   // audit=1：从管理员后台进入，才显示房源真实性核验队列；
-  // 首页「发布与管理房源」是个人 / 中介 / 经纪人 / 托管入口，不出现核验栏。
+  // 首页「发布与管理房源」是个人 / 中介 / 经纪人 / 托管入口，不出现核验栏，
+  // 但会显示「我的邀请与积分」——邀请与积分明细统一在这里，首页不再单列入口。
   onLoad(options) {
     var auditMode = !!(options && String(options.audit) === '1');
-    this.setData({ auditMode: auditMode });
+    this.setData({
+      auditMode: auditMode,
+      pageTitle: auditMode ? '房源数据管理' : '发布与管理房源',
+    });
     this.load();
+    if (!auditMode) {
+      var self = this;
+      growth.warmCode().then(function (code) {
+        if (code) self.setData({ shareCode: code });
+        self.loadGrowth();
+      });
+    }
+  },
+
+  // 邀请进度只做展示：失败不打扰用户，也不影响上下架/改价
+  async loadGrowth() {
+    try {
+      var mine = await growth.myGrowth();
+      var children = mine.children || [];
+      this.setData({
+        points: mine.points || 0,
+        invited: mine.invited || 0,
+        childPublished: children.filter(function (c) { return (c.published || 0) > 0; }).length,
+        childLeads: children.filter(function (c) { return (c.leads || 0) > 0; }).length,
+        shareCode: mine.shareCode || growth.cachedCode() || this.data.shareCode,
+      });
+      if (mine.shareCode) {
+        try { wx.setStorageSync('shareCode', mine.shareCode); } catch (e) {}
+      }
+    } catch (e) {
+      // 网络或未登录时保持默认值（积分 0 / 邀请码生成中）
+    }
   },
 
   async load() {
@@ -265,4 +304,32 @@ Page({
 
   goPublish() { wx.navigateTo({ url: '/pages/publish/publish' }); },
   goAdmin() { wx.navigateTo({ url: '/pages/admin/admin' }); },
+  goGrowth() { wx.navigateTo({ url: '/pages/growth/growth' }); },
+
+  copyCode() {
+    var code = this.data.shareCode;
+    if (!code) { wx.showToast({ title: '邀请码生成中，稍后再试', icon: 'none' }); return; }
+    wx.setClipboardData({ data: code });
+  },
+
+  // 分享落地页统一指回首页：新用户先看到「一句话找房」，而不是一个要登录的管理页。
+  // 路径带 ref，好友首次进入即绑定当前用户为邀请人（服务端首次绑定不可改）。
+  onShareAppMessage() {
+    var path = growth.withRef('/pages/index/index');
+    growth.recordShare('message', path);
+    return {
+      title: '本地找房：一句话说需求，直接看能租能买的房子',
+      path: path,
+    };
+  },
+
+  onShareTimeline() {
+    var code = growth.cachedCode();
+    var query = code ? 'ref=' + code : '';
+    growth.recordShare('timeline', '/pages/index/index' + (query ? '?' + query : ''));
+    return {
+      title: '本地找房：一句话说需求，直接看房',
+      query: query,
+    };
+  },
 });

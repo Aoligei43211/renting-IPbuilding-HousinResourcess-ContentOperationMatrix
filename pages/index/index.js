@@ -89,8 +89,6 @@ Page({
     return p.role === 'landlord' ? '房东 / 经纪人' : '个人用户';
   },
 
-  goGrowth() { wx.navigateTo({ url: '/pages/growth/growth' }); },
-
   // 分享卡片带 ref，好友首次进入即绑定邀请人（服务端保证不可改）
   onShareAppMessage() {
     var path = growth.withRef('/pages/index/index');

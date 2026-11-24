@@ -33,3 +33,18 @@
 .badge.amber { background: #fff4dd; color: #a06a00; }
 /* 版本徽标：确认真机加载到最新代码 */
 .mng-ver { margin-left: 14rpx; font-size: 22rpx; font-weight: 500; color: #9aa0a8; }
+
+/* 我的邀请与积分：原首页入口并入本页，和发布/管理同一个入口 */
+.growth-card { border-color: #d6e6fb; background: #f9fbff; }
+.growth-card .section-title { margin-bottom: 0; }
+.growth-points { color: #1769e0; font-size: 26rpx; font-weight: 600; }
+.growth-stats { display: flex; margin: 4rpx 0 8rpx; }
+.growth-stat { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 10rpx 0; }
+.growth-num { color: #1f2329; font-size: 34rpx; font-weight: 700; }
+.growth-lab { margin-top: 4rpx; color: #8a9099; font-size: 22rpx; }
+.growth-code { display: block; padding: 14rpx 18rpx; border: 2rpx dashed #cfe0ff; border-radius: 10rpx; background: #fff; color: #1a4f9c; font-size: 24rpx; }
+.growth-copy { color: #1769e0; }
+.growth-actions { display: flex; margin-top: 16rpx; }
+.growth-actions .mini-button { flex: 1; margin-left: 0; }
+.growth-actions .mini-button + .mini-button { margin-left: 16rpx; }
+.growth-actions .mini-button.gray { background: #8a9099; }

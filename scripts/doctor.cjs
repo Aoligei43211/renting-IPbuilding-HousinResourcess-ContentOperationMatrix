@@ -334,6 +334,9 @@ if (exists(SDK_VENDOR)) {
   var publishSrc = read('pages/publish/publish.js');
   var leadSrc = read('pages/lead/lead.js');
   var adminWxml2 = read('pages/admin/admin.wxml');
+  var manageWxml2 = read('pages/manage/manage.wxml');
+  var manageSrc2 = read('pages/manage/manage.js');
+  var indexWxml2 = read('pages/index/index.wxml');
   var growthPage = read('pages/growth/growth.js');
   var growthWxml = read('pages/growth/growth.wxml');
   var appJson = read('app.json');
@@ -346,15 +349,21 @@ if (exists(SDK_VENDOR)) {
     && /trackEvent\('publish'\)/.test(publishSrc)
     && /trackEvent\('lead'\)/.test(leadSrc)
     && /bindtap="goGrowth"/.test(adminWxml2)
+    // 邀请与积分只留一个入口：在「发布与管理房源」页，首页不再单列（避免两处入口各说一套）
+    && /bindtap="goGrowth"/.test(manageWxml2)
+    && /myGrowth/.test(manageSrc2)
+    && /onShareAppMessage/.test(manageSrc2)
+    && /withRef/.test(manageSrc2)
+    && indexWxml2.indexOf('goGrowth') < 0
     && /pages\/growth\/growth/.test(appJson)
     && /INSERT INTO public\.referral_bindings/.test(sql9)
     && /first_code/.test(sql9)
     && /last_code = coalesce/.test(sql9)
     && /事件一律记在首次邀请人名下/.test(sql9)
     && growthSrc.indexOf('refVisitOnce') > 0) {
-    pass('分享归因闭环', '带 ref 进入 → 匿名打开 → 登录绑定 → 发布/留资上报，首页与房源详情均可转发；服务端首次绑定不可改、末次来源单独记');
+    pass('分享归因闭环', '带 ref 进入 → 匿名打开 → 登录绑定 → 发布/留资上报，首页、房源详情、发布管理页均可转发；邀请与积分只在「发布与管理房源」一个入口；服务端首次绑定不可改、末次来源单独记');
   } else {
-    fail('分享归因链路断点', '需 app.js capture/onLogin + index/listing onShareAppMessage + publish/lead trackEvent + growth 页注册 + 脚本 9 的首次绑定与末次来源');
+    fail('分享归因链路断点', '需 app.js capture/onLogin + index/listing/manage onShareAppMessage + publish/lead trackEvent + manage 页 goGrowth 入口（首页不再单列）+ growth 页注册 + 脚本 9 的首次绑定与末次来源');
   }
 
   if (/ENABLE ROW LEVEL SECURITY/.test(sql9)

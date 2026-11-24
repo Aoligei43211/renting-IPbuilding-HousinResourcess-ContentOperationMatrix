@@ -76,7 +76,7 @@
 
 .admin-link { margin-top: 32rpx; text-align: center; color: #9aa0a8; font-size: 23rpx; text-decoration: underline; }
 
-/* 分享入口：让用户能把小程序转出去，并看得到自己邀请的人 */
+/* 分享入口：让用户能把小程序转出去。邀请明细入口已并入「发布与管理房源」，首页只留一键转发 */
 .share-row { display: flex; align-items: center; margin-top: 20rpx; }
 .share-btn {
   flex: 1;
@@ -90,13 +90,3 @@
   line-height: 76rpx;
 }
 .share-btn::after { border: none; }
-.growth-link {
-  margin-left: 16rpx;
-  padding: 0 20rpx;
-  border-radius: 12rpx;
-  background: #f0f6ff;
-  border: 1rpx solid #d6e6fb;
-  color: #1a4f9c;
-  font-size: 24rpx;
-  line-height: 74rpx;
-}

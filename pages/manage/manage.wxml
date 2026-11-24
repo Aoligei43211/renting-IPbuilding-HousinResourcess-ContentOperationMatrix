@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title">房源数据管理<text class="mng-ver">v1 · 1124</text><text wx:if="{{auditMode && isAdmin && auditRows.length}}" class="todo-badge">待核验 {{auditRows.length}}</text></text>
+    <text class="title">{{pageTitle}}<text class="mng-ver">v2 · 1124</text><text wx:if="{{auditMode && isAdmin && auditRows.length}}" class="todo-badge">待核验 {{auditRows.length}}</text></text>
     <text class="sub">当前身份：{{roleText}} · 管理范围：{{scopeText}}</text>
     <text class="sub">任何人都可以管理自己发布的房源：上下架、改价；改价后需管理员重新核验才会公开。</text>
   </view>
@@ -87,5 +87,25 @@
   </view>
 
   <button class="primary-button" bindtap="goPublish">发布新房源</button>
+
+  <!-- 我的邀请与积分：由首页迁入，和「发布与管理房源」合并为同一入口；管理员核验模式不重复显示 -->
+  <view wx:if="{{!auditMode}}" class="card growth-card">
+    <view class="row">
+      <text class="section-title">我的邀请与积分</text>
+      <text class="growth-points">积分 {{points}}</text>
+    </view>
+    <text class="hint">把小程序分享给好友，好友首次进入就绑定你为邀请人；之后他发布房源、咨询留资都算你的贡献。积分由主管理员统一加减。</text>
+    <view class="growth-stats">
+      <view class="growth-stat"><text class="growth-num">{{invited}}</text><text class="growth-lab">已邀请</text></view>
+      <view class="growth-stat"><text class="growth-num">{{childPublished}}</text><text class="growth-lab">已发布</text></view>
+      <view class="growth-stat"><text class="growth-num">{{childLeads}}</text><text class="growth-lab">已留资</text></view>
+    </view>
+    <text class="growth-code" bindtap="copyCode">我的邀请码：{{shareCode || '生成中…'}}<text wx:if="{{shareCode}}" class="growth-copy"> 复制</text></text>
+    <view class="growth-actions">
+      <button class="mini-button" open-type="share">分享给好友</button>
+      <button class="mini-button gray" bindtap="goGrowth">查看明细</button>
+    </view>
+  </view>
+
   <view wx:if="{{auditMode && isAdmin}}" class="admin-link" bindtap="goAdmin"><text>返回管理员后台</text></view>
 </view>

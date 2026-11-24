@@ -2,7 +2,7 @@
   <view class="chat-head">
     <view class="chat-title-row">
       <text class="chat-title">一句话，找到你需要的房子</text>
-      <text class="pub-ver">v8 · 1124</text>
+      <text class="pub-ver">v9 · 1124</text>
     </view>
     <text class="chat-sub">说出需求后 AI 自动理解并追问，确认无误即可找房</text>
   </view>
@@ -62,9 +62,9 @@
     <text class="entry-arrow">›</text>
   </view>
 
+  <!-- 分享按钮保留：转发卡片带 ref，好友首次进入即绑定邀请人；邀请与积分明细已并入「发布与管理房源」 -->
   <view class="share-row">
     <button class="share-btn" open-type="share">分享给好友</button>
-    <view class="growth-link" bindtap="goGrowth"><text>我的邀请 · 积分 ›</text></view>
   </view>
 
   <view class="admin-link" bindtap="goAdmin"><text>管理员入口</text></view>

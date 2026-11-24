@@ -173,11 +173,11 @@ hedong/
 ├── public-config.js                    # 云服务公开配置（不含密钥）
 ├── video-service.config.js             # 视频服务地址 + API Token
 ├── pages/                              # 13 个页面
-│   ├── index/        首页（一句话说需求 → 自动识别/追问 → 地图找房；底部个人/中介发布入口 + 管理员入口小字）
+│   ├── index/        首页（一句话说需求 → 自动识别/追问 → 地图找房；底部发布与管理入口 + 分享给好友 + 管理员入口小字）
 │   ├── map/          地图找房（封面/视频/脱敏地址 + AI助手重说需求）
 │   ├── listing/      房源详情（隐藏楼栋电话 + 按身份分流联系）
 │   ├── publish/      发布房源（身份标注 + 真实性承诺 + 凭证）
-│   ├── manage/       房源数据管理（个人入口：只看自己的房源，上下架/改价；管理员加 ?audit=1 进入才显示核验队列）
+│   ├── manage/       发布与管理房源（个人入口：只看自己的房源，上下架/改价 + 我的邀请与积分；管理员加 ?audit=1 进入才显示核验队列）
 │   ├── audit/        房源核验详情（🔒 管理员：看媒体/改全字段/上架驳回）
 │   ├── admin/        管理员后台（入口聚合，无身份栏/统计卡；仅显示待核验角标）
 │   ├── team/         团队与城市管理员邀请码
@@ -277,7 +277,7 @@ hedong/
 | IP 方法论选题框架 · 四维批量生成            | `utils/distill.js` `generateFrameworkBatch`            | ✅  |
 | 零算力文案（本地模板拼装 + 合规自愈 + 换一批）      | `utils/local-copy.js` `data/copy-templates.js`          | ✅  |
 | 分享归因（转发卡片带 ref · 首次绑定不可改 · 末次来源追溯） | `utils/growth.js` `server/db/2026-11-24-share-referral-points.sql` | ✅  |
-| 邀请漏斗与积分账本（主管理员给全体/指定用户加减，逐笔留痕） | `pages/growth/growth` · `admin_adjust_points` | ✅ 消耗规则待定 |
+| 邀请漏斗与积分账本（入口在「发布与管理房源」，主管理员给全体/指定用户加减，逐笔留痕） | `pages/growth/growth` · `pages/manage/manage` · `admin_adjust_points` | ✅ 消耗规则待定 |
 | 房源位置导航（详情页一键打开微信地图，只到小区级、不暴露门牌） | `pages/listing/listing` `openMap` | ✅  |
 | 确定性合规后置层（违禁词 / 必载事项尾板 / 硬红线阻断） | `utils/compliance.js`                                  | ✅  |
 | 合规 AI 显式标识 + 生成留痕              | `data/compliance-rules.js` `utils/attribution.js`      | ✅  |
