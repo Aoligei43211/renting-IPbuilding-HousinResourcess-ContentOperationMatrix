@@ -593,6 +593,13 @@ Page({
     else if (a === 'video') this.distillVideo();
   },
 
+  // 文案 → 视频：一个入口走到底，把这条文案直接带进视频页（不再从后台另找入口）
+  toVideo(event) {
+    const text = String(event.currentTarget.dataset.text || '').slice(0, 6000);
+    if (!text) { this.setData({ error: '这条文案为空，先重新生成' }); return; }
+    wx.navigateTo({ url: '/pages/video/video?from=studio&text=' + encodeURIComponent(text) });
+  },
+
   copyText(event) {
     const text = event.currentTarget.dataset.text;
     if (!text) return;

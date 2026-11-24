@@ -298,6 +298,21 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('零算力文案链路不成立', '需 data/copy-templates.js 模板库 + utils/local-copy.js 本地引擎（不得 require cloud），studio.js 默认 engine: local 并按引擎分流');
   }
+  // 入口融合：工作台每条文案可直接转视频，后台不再并列两个入口（避免用户两头找）
+  var adminWxml = read('pages/admin/admin.wxml');
+  var studioWxml = read('pages/studio/studio.wxml');
+  var studioJs = read('pages/studio/studio.js');
+  var videoJs = read('pages/video/video.js');
+  if (/bindtap="toVideo"/.test(studioWxml)
+    && /from=studio/.test(studioJs)
+    && /_opts/.test(videoJs)
+    && /fromStudio/.test(videoJs)
+    && adminWxml.indexOf('bindtap="goVideo"') < 0) {
+    pass('文案→视频已合并为一个入口', '工作台结果卡「转成视频」带文案跳转视频页（from=studio 提示），后台删掉并列的「文案转短视频」入口');
+  } else {
+    fail('文案→视频入口未合并', '需 studio 结果卡 toVideo + video.js 读 _opts.text + 后台不再有 goVideo 入口');
+  }
+
   // 算力可自测：文案能记录真实 usage，视频时长不被封顶（报价=实付）
   try {
     var sb = require('../server/video/providers/storyboard.js');

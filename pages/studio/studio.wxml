@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}<text class="studio-ver">v3 · 1124</text></text>
+    <text class="title">{{ui.title}}<text class="studio-ver">v4 · 1124</text></text>
     <text class="subtitle">{{ui.subtitle}}</text>
   </view>
 
@@ -274,6 +274,7 @@
     <text class="result-text">{{item.text}}</text>
     <button class="copy-button" data-text="{{item.text}}" bindtap="copyText">复制文案</button>
     <button class="copy-button alt" data-tk="{{item.trackCode}}" bindtap="copyLeadEntry">复制带归因码的留资入口</button>
+    <button class="copy-button video" data-text="{{item.text}}" bindtap="toVideo">转成视频 →</button>
   </view>
 
   <view class="leads-entry" bindtap="goAttribution">

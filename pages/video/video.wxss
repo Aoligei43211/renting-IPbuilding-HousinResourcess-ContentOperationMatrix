@@ -34,3 +34,15 @@
 .rt { font-size: 26rpx; color: #444; line-height: 1.8; white-space: pre-wrap; }
 .arts { display: flex; flex-wrap: wrap; gap: 16rpx; margin-top: 20rpx; }
 .art { padding: 14rpx 24rpx; background: #185fa5; color: #fff; border-radius: 40rpx; font-size: 26rpx; }
+
+.ver { margin-left: 10rpx; font-size: 22rpx; font-weight: 400; color: #9aa0a8; }
+.from-studio {
+  margin: 16rpx 0 0;
+  padding: 16rpx 20rpx;
+  border-radius: 12rpx;
+  background: #eef6ff;
+  border: 1rpx solid #d6e6fb;
+  color: #2f6fb5;
+  font-size: 24rpx;
+  line-height: 1.6;
+}

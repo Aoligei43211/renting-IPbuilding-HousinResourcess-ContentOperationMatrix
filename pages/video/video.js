@@ -27,6 +27,7 @@ Page({
     verticalIndex: 0,
     verticals: ['租房', '买房'],
     text: '',
+    fromStudio: false,
     roles: '房东,租客',
     portraitConsent: false,
     voiceConsent: false,
@@ -45,7 +46,8 @@ Page({
     maxYuan: 1,
   },
 
-  async onLoad() {
+  async onLoad(options) {
+    this._opts = options || {};
     // 文案转短视频仅主管理员/城市管理员可用（直接输入路径也拦截）
     try {
       const roles = require('../../utils/roles.js');
@@ -61,6 +63,12 @@ Page({
     }
     this._quoteTimer = null;
     this._quoteSeq = 0;
+    // 从文案工作台「转成视频」跳进来：带入这条文案，用户不用再复制粘贴
+    var incoming = this._opts && this._opts.text ? String(this._opts.text) : '';
+    if (incoming) {
+      try { incoming = decodeURIComponent(incoming); } catch (e) {}
+      this.setData({ text: incoming.slice(0, 6000), fromStudio: true });
+    }
     this.setData({ configured: produce.configured() });
     if (!produce.configured()) return;
     produce.getTypes().then((t) => {
@@ -73,6 +81,8 @@ Page({
       }
       if (typeof t.maxYuanPerVideo === 'number') patch.maxYuan = t.maxYuanPerVideo;
       this.setData(patch);
+      // 报价依赖档位与上限，等配置回来再算，避免用默认值报出错误价格
+      if (this.data.text) this.refreshQuote();
     }).catch(() => {});
   },
 
