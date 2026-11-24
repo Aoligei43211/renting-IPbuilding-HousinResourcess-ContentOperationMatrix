@@ -1,18 +1,11 @@
 <view class="page">
   <view class="head">
-    <text class="title">管理员后台 <text class="admin-ver">v2 · 1124</text></text>
+    <text class="title">管理员后台 <text class="admin-ver">v3 · 1124</text></text>
     <text class="sub">短视频文案工作台、客户线索与归因都在这里，不在首页露出</text>
   </view>
 
   <view wx:if="{{error}}" class="notice danger"><text class="notice-text">{{error}}</text></view>
   <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
-
-  <view class="card identity">
-    <text class="section-title">当前身份</text>
-    <text class="identity-line">{{roleText}} · {{scopeText}}</text>
-    <text wx:if="{{loggedIn}}" class="hint">发布者编码：{{ownerCode}}</text>
-    <button wx:if="{{loggedIn}}" class="mini-button" bindtap="copyOwnerCode">复制编码</button>
-  </view>
 
   <view wx:if="{{!isAdmin}}" class="card">
     <text class="section-title">开通管理身份</text>
@@ -21,56 +14,16 @@
       <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="claimByLogin">用当前微信一键绑定主管理员</button>
     </block>
     <text wx:else class="hint">主管理员席位已绑定，不能再用微信开通。如需更换主管理员，由现任主管理员在「团队与权限」中转让。</text>
-    <text class="hint">城市管理员、房东、经纪人由主管理员发放对应邀请码。</text>
-    <input class="input invite" placeholder="城市管理员 / 房东邀请码" value="{{inviteCode}}" bindinput="onInviteInput" />
+    <text class="hint">只有城市管理员需要邀请码（由主管理员发放）。房东、经纪人、普通用户都是个人用户，微信登录即可，无需邀请码。</text>
+    <input class="input invite" placeholder="城市管理员邀请码" value="{{inviteCode}}" bindinput="onInviteInput" />
     <button class="secondary-button" bindtap="redeem">兑换邀请码</button>
-  </view>
-
-  <view wx:if="{{isAdmin}}" class="card">
-    <text class="section-title">数据概览</text>
-    <view class="stat-grid">
-      <view class="stat"><text class="stat-num">{{stats.listings}}</text><text class="stat-label">房源</text></view>
-      <view class="stat"><text class="stat-num">{{stats.published}}</text><text class="stat-label">在架</text></view>
-      <view class="stat"><text class="stat-num">{{stats.leads}}</text><text class="stat-label">线索</text></view>
-      <view class="stat"><text class="stat-num">{{stats.attributed}}</text><text class="stat-label">已归因</text></view>
-      <view class="stat"><text class="stat-num">{{stats.records}}</text><text class="stat-label">文案</text></view>
-      <view class="stat"><text class="stat-num">{{stats.pendingAudit}}</text><text class="stat-label">待核验</text></view>
-    </view>
-  </view>
-
-  <view wx:if="{{isAdmin}}" class="card">
-    <view class="row">
-      <text class="section-title">房源真实性核验队列（{{auditRows.length}}）</text>
-      <button class="mini-button" bindtap="refreshAudit">刷新</button>
-    </view>
-    <text class="hint">逐条核对凭证原件、真实房源与真实价格；通过后才会对找房用户公开。楼栋号仅在此处用于核验，不对外展示。</text>
-    <view wx:for="{{auditRows}}" wx:key="id" class="audit-row">
-      <text class="audit-title">#{{item.id}} {{item.title}}</text>
-      <text class="audit-line">{{item.community}} · {{item.priceText}}</text>
-      <text class="audit-line">发布身份：{{item.publisherName}}（{{item.publisherKind}}）</text>
-      <text class="audit-line">凭证：{{item.evidenceName}} · {{item.evidenceNo}} · 楼栋：{{item.building}}</text>
-      <view wx:if="{{item.evidenceUrls.length}}" class="evidence-thumbs">
-        <image wx:for="{{item.evidenceUrls}}" wx:for-item="ev" wx:key="*this"
-               src="{{ev}}" class="evidence-thumb" mode="aspectFill"
-               data-id="{{item.id}}" data-src="{{ev}}" bindtap="previewEvidence" />
-        <text class="evidence-hint">点图放大核对原件</text>
-      </view>
-      <text wx:else class="audit-line">凭证图片：发布者未上传（请线下核对原件）</text>
-      <text class="audit-line">真实性承诺：{{item.pledged ? '已勾选' : '未勾选'}}</text>
-      <text wx:if="{{item.auditNote}}" class="audit-line">说明：{{item.auditNote}}</text>
-      <view class="audit-actions">
-        <button class="mini-button green" data-id="{{item.id}}" data-decision="approved" bindtap="auditConfirm">通过并上架</button>
-        <button class="mini-button gray" data-id="{{item.id}}" data-decision="rejected" bindtap="auditConfirm">驳回</button>
-      </view>
-    </view>
-    <view wx:if="{{!auditRows.length}}" class="hint">当前没有待核验房源。</view>
   </view>
 
   <view wx:if="{{isAdmin}}">
     <view class="entry" bindtap="goManage">
       <view class="entry-left">
-        <text class="entry-title">房源管理</text>
-        <text class="entry-desc">语音或文字说一句，即可上下架、改价，执行前确认</text>
+        <text class="entry-title">房源数据管理<text wx:if="{{pendingAudit}}" class="todo-badge">待核验 {{pendingAudit}}</text></text>
+        <text class="entry-desc">上下架、改价、真实性核验（查看房源详情与图片视频、修改信息、通过或驳回）</text>
       </view>
       <text class="entry-arrow">›</text>
     </view>
@@ -94,15 +47,7 @@
     <view class="entry" bindtap="goLeads">
       <view class="entry-left">
         <text class="entry-title">客户线索与归因</text>
-        <text class="entry-desc">详细档案、状态机、跟进话术、文案效果总结与升级建议</text>
-      </view>
-      <text class="entry-arrow">›</text>
-    </view>
-
-    <view class="entry" bindtap="goIntent">
-      <view class="entry-left">
-        <text class="entry-title">意向速判</text>
-        <text class="entry-desc">把评论/私信原话粘进来打分排序，高意向优先跟进，附合规回复话术</text>
+        <text class="entry-desc">详细档案、状态机、跟进话术、文案效果总结，含意向速判（评论/私信原话打分排序 + 合规回复话术）</text>
       </view>
       <text class="entry-arrow">›</text>
     </view>

@@ -177,13 +177,14 @@ hedong/
 │   ├── map/          地图找房（封面/视频/脱敏地址 + AI助手重说需求）
 │   ├── listing/      房源详情（隐藏楼栋电话 + 按身份分流联系）
 │   ├── publish/      发布房源（身份标注 + 真实性承诺 + 凭证）
-│   ├── manage/       我的房源（上下架 / 改价，开放给所有登录用户）
-│   ├── admin/        管理员后台（核验队列 / 权限 / 统计）
-│   ├── team/         团队与邀请码
+│   ├── manage/       房源数据管理（上下架/改价 + 管理员核验队列与待办角标）
+│   ├── audit/        房源核验详情（🔒 管理员：看媒体/改全字段/上架驳回）
+│   ├── admin/        管理员后台（入口聚合，无身份栏/统计卡；仅显示待核验角标）
+│   ├── team/         团队与城市管理员邀请码
 │   ├── studio/       文案工作台（🔒 仅主管理员/城市管理员）
 │   ├── lead/         匿名留资页（带归因码）
-│   ├── leads/        线索库
-│   ├── intent/       意向速判
+│   ├── leads/        线索库与归因（3 个 tab：线索档案/文案归因/意向速判）
+│   ├── intent/       意向速判（历史独立页，入口已并入 leads，保留仅兼容）
 │   └── video/        视频工作台 + 预览页（🔒 仅管理员）
 ├── utils/                             # 17 个业务模块（前端与服务端共用）
 │   ├── compliance.js      ★ 确定性合规后置层（规则在 data/compliance-rules.js）
@@ -303,8 +304,11 @@ hedong/
 | 主管理员开通：微信登录后一键绑定（无激活码、全局唯一） | RPC `claim_owner_by_login` / `owner_binding_available`（脚本 6） | ✅（生产） |
 | 更换主管理员：仅现任 owner 可转让；激活码通道已废弃   | RPC `transfer_owner`（服务端校验 `app_role()='owner'`）    | ✅     |
 | 城市级数据范围（城市管理员按 `city_keys` 收窄） | RLS + `lst_scope_city`                                   | ✅（脚本） |
-| 邀请码 / 成员管理 / 角色设置 / 主管理员转让     | RPC `create_invite` / `set_user_role` / `transfer_owner` | ✅     |
-| 管理员后台：统计 / 核验队列 / 权限 / 城市管理    | `pages/admin`                                            | ✅     |
+| 邀请码仅城市管理员（房东/经纪人/普通用户为个人用户，登录即可） | RPC `create_invite`（脚本 7，仅 owner 可生成 city_admin） | ✅（生产） |
+| 成员管理 / 角色设置 / 主管理员转让              | RPC `set_user_role` / `transfer_owner`（仅 owner）        | ✅     |
+| 管理员后台入口聚合（无身份栏/统计卡，房源管理显待核验角标） | `pages/admin`                                            | ✅     |
+| 房源核验迁移到房源管理：看详情/媒体、改全字段、上架驳回 | `pages/manage` + `pages/audit`                           | ✅     |
+| 意向速判并入「客户线索与归因」第三 tab             | `pages/leads`                                            | ✅     |
 | 文案与视频工作台锁定管理员（直接输路径也拦截）        | `pages/studio` `pages/video` `onLoad` 守卫                 | ✅     |
 
 ### 5.4 线索与归因

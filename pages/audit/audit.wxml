@@ -1,0 +1,117 @@
+<view class="page">
+  <view class="head">
+    <text class="title">房源核验详情 <text class="audit-ver">v1 · 1124</text></text>
+    <text class="sub">仅主管理员 / 城市管理员可见 · 楼栋号、电话、凭证编号仅在此处用于核验</text>
+  </view>
+
+  <view wx:if="{{error}}" class="notice danger"><text class="notice-text">{{error}}</text></view>
+  <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
+  <view wx:if="{{loading}}" class="notice soft"><text class="notice-text">加载中…</text></view>
+
+  <block wx:if="{{!loading && raw && isAdmin}}">
+    <!-- 房源概览 -->
+    <view class="card">
+      <view class="row">
+        <text class="audit-title">#{{raw.id}} {{raw.title}}</text>
+        <text class="badge {{auditName === '已核验' ? 'green' : (auditName === '已驳回' ? 'red' : 'amber')}}">{{auditName}}</text>
+        <text class="badge {{statusName === '在架' ? 'green' : 'gray'}}">{{statusName}}</text>
+      </view>
+      <text class="meta">{{cityText}} · {{verticalName}} · {{raw.price}}{{raw.price_unit}}</text>
+      <text class="meta">发布身份：{{publisherName}} · 面积：{{raw.area || '—'}}{{raw.area_type || ''}} · 户型：{{raw.rooms || '—'}}</text>
+      <text class="meta">朝向：{{raw.orientation || '—'}} · 装修：{{raw.decoration || '—'}} · 楼层：{{raw.floor || '—'}}</text>
+      <text wx:if="{{termText}}" class="meta">租期：{{termText}} · 入住：{{raw.move_in || '可协商'}}</text>
+      <text class="meta">楼栋号（核验用）：{{raw.building || '—'}}</text>
+      <text class="meta">凭证：{{evidenceName}} · 编号 {{raw.evidence_no || '—'}}</text>
+      <text class="meta">真实性承诺：{{hasTruth ? '已勾选' : '未勾选'}} · 价格有效期：{{raw.price_valid_until || '—'}}</text>
+      <text wx:if="{{raw.audit_note}}" class="meta">审核说明：{{raw.audit_note}}</text>
+    </view>
+
+    <!-- 文字说明 -->
+    <view class="card">
+      <text class="section-title">房源说明</text>
+      <text class="desc">{{description || '未填写'}}</text>
+      <text class="section-title gap">合规披露</text>
+      <text class="desc">{{disclosure || '未填写'}}</text>
+    </view>
+
+    <!-- 图片 / 视频 / 凭证：仅查看，不提供下载/长按保存；叠加水印 -->
+    <view class="card">
+      <text class="section-title">房源图片</text>
+      <text class="hint">仅供核验，禁止下载或外传；系统级截图无法由程序阻止，请勿外传。</text>
+      <view class="media-grid">
+        <view wx:for="{{images}}" wx:key="*this" class="media-box">
+          <image src="{{item}}" class="media-img" mode="aspectFill" show-menu-by-longpress="false" />
+          <text class="watermark">仅供核验</text>
+        </view>
+      </view>
+      <view wx:if="{{!images.length}}" class="hint">发布者未上传房源图片。</view>
+
+      <text class="section-title gap">房源视频</text>
+      <view wx:for="{{videos}}" wx:key="*this" class="video-box">
+        <video src="{{item}}" class="media-video" show-fullscreen-btn="{{false}}" show-play-btn="{{true}}" controls="{{true}}" />
+        <text class="watermark video-wm">仅供核验</text>
+      </view>
+      <view wx:if="{{!videos.length}}" class="hint">发布者未上传视频。</view>
+
+      <view wx:if="{{voiceUrl}}" class="voice-row">
+        <text class="meta">房源语音介绍</text>
+        <button class="mini-button" bindtap="playVoice">播放语音</button>
+      </view>
+
+      <text class="section-title gap">真实性凭证图片</text>
+      <view class="media-grid">
+        <view wx:for="{{evidenceUrls}}" wx:key="*this" class="media-box">
+          <image src="{{item}}" class="media-img" mode="aspectFill" show-menu-by-longpress="false" />
+          <text class="watermark">仅供核验</text>
+        </view>
+      </view>
+      <view wx:if="{{!evidenceUrls.length}}" class="hint">发布者未上传凭证图片（请线下核对原件）。</view>
+    </view>
+
+    <!-- 编辑态：每一项信息 + 媒体替换 -->
+    <view wx:if="{{editing}}" class="card edit-card">
+      <text class="section-title">修改房源信息</text>
+      <text class="hint">保存后回到待核验；城市不可修改（管理员不能把房源改到管辖范围外）。</text>
+
+      <view wx:for="{{fields}}" wx:key="key" class="field-row">
+        <text class="field-label">{{item.label}}</text>
+        <picker wx:if="{{item.type === 'pick'}}" mode="selector" range="{{item.options}}" value="{{item.index}}" data-key="{{item.key}}" bindchange="onFieldPick">
+          <view class="picker field-picker">{{item.value}} ▾</view>
+        </picker>
+        <input wx:else class="input field-input" type="{{item.type === 'number' ? 'digit' : 'text'}}" value="{{item.value}}" data-key="{{item.key}}" bindinput="onFieldInput" />
+      </view>
+
+      <view class="field-row">
+        <text class="field-label">发布身份</text>
+        <picker mode="selector" range="{{publisherTypes}}" value="{{publisherIndex}}" bindchange="onPublisher">
+          <view class="picker field-picker">{{publisherTypes[publisherIndex]}} ▾</view>
+        </picker>
+      </view>
+
+      <view class="field-row col">
+        <text class="field-label">房源说明</text>
+        <textarea class="textarea" value="{{description}}" bindinput="onDescription" auto-height maxlength="2000" />
+      </view>
+
+      <view class="media-actions">
+        <button class="mini-button" bindtap="replaceImages" data-kind="image">替换房源图片</button>
+        <button class="mini-button" bindtap="replaceImages" data-kind="video">替换视频</button>
+        <button class="mini-button" bindtap="replaceImages" data-kind="evidence">替换凭证图片</button>
+      </view>
+
+      <view class="edit-actions">
+        <button class="primary-button" bindtap="saveFields">保存修改</button>
+        <button class="mini-button gray" bindtap="toggleEdit">取消编辑</button>
+      </view>
+    </view>
+
+    <!-- 审核操作 -->
+    <view class="audit-actions-bar">
+      <button wx:if="{{!editing}}" class="secondary-button" bindtap="toggleEdit">修改房源信息</button>
+      <button class="mini-button green" data-decision="approved" bindtap="auditConfirm">通过并上架</button>
+      <button class="mini-button gray" data-decision="rejected" bindtap="auditConfirm">驳回</button>
+    </view>
+  </block>
+
+  <button class="primary-button" bindtap="goBack">返回房源管理</button>
+</view>

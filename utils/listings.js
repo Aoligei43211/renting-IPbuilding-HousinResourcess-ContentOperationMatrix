@@ -169,6 +169,51 @@ async function listManaged(profile) {
   return rows.filter(function (l) { return l.owner_id === uid; });
 }
 
+// 管理端读单条全字段（含 building / evidence_no / evidence_images 等敏感列）。
+// 权限仍由 RLS 兜底：主管理员全国、城市管理员本城、房东仅本人；前端不做安全判定。
+async function getListingFull(id) {
+  var n = Number(id);
+  if (!n) throw new Error('房源编号无效');
+  var row = unwrap(await cloud.database.from('listings').select('*').eq('id', n).single());
+  if (!row) throw new Error('房源不存在或无权查看');
+  return row;
+}
+
+// 管理员修改房源任意字段（含图片/视频）。
+// RLS 的 listings_admin_update 允许管理员改本城范围内房源的任意列；
+// 客户端只按 id 更新，归属 id / owner_id 不放入 patch，避免被改写到管辖范围外。
+// 文本字段过合规扫描，避免管理员编辑时写入违禁表述。
+async function updateListingFull(id, patch, opts) {
+  var n = Number(id);
+  if (!n) throw new Error('房源编号无效');
+  var o = opts || {};
+  var p = patch || {};
+  // 禁止改归属与主键；这些列一旦变化会绕过 RLS 的 WITH CHECK（city 变更亦受限，由 UI 隐藏 city 编辑）。
+  var forbidden = { id: 1, owner_id: 1, created_at: 1, audited_by: 1, audited_at: 1 };
+  var clean = {};
+  Object.keys(p).forEach(function (k) {
+    if (!forbidden[k] && p[k] !== undefined) clean[k] = p[k];
+  });
+  if (clean.title || clean.description) {
+    var text = [clean.title || '', clean.description || ''].filter(Boolean).join('\n');
+    var scan = compliance.scanText(text);
+    if (!scan.passed) throw new Error('编辑内容含违禁表述，已阻止保存：' + compliance.summarize(scan));
+  }
+  if (clean.term_months !== undefined) {
+    clean.term_months = SCHEMA.normalizeTermMonths(clean.term_months);
+  }
+  clean.updated_at = new Date().toISOString();
+  // 管理员改内容后回到待核验：避免"先通过再改内容"绕过真实性核验。
+  // 审核动作的字段（audit_status/audit_note）由 auditListing 单独写，不在这里混入。
+  if (!o.keepAudit) {
+    clean.audit_status = 'pending';
+    clean.audit_note = '管理员修改房源内容，待重新核验';
+  }
+  var rows = unwrap(await cloud.database.from('listings').update(clean).eq('id', n).select());
+  if (!rows || !rows.length) throw new Error('房源不存在或无权修改');
+  return rows[0];
+}
+
 // 改价：任何登录用户均可改本人房源价格。价格是真实性的一部分，改价后真实性核验作废，
 // 需管理员重新核验（audit_status 回到 pending）后才继续公开，避免"低价引流、高价成交"。
 async function updatePrice(id, price, priceUnit) {
@@ -418,8 +463,10 @@ module.exports = {
   getListing: getListing,
   myListings: myListings,
   listManaged: listManaged,
+  getListingFull: getListingFull,
   setListingStatus: setListingStatus,
   updatePrice: updatePrice,
+  updateListingFull: updateListingFull,
   auditListing: auditListing,
   createListing: createListing,
   uploadMedia: uploadMedia,

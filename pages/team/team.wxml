@@ -8,11 +8,8 @@
   <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
 
   <view wx:if="{{isAdmin}}" class="card">
-    <text class="section-title">生成邀请码</text>
-    <text class="hint">城市管理员可建房东和普通客户；主管理员可建城市管理员。邀请码 30 天有效。</text>
-    <picker mode="selector" range="{{roleNames}}" value="{{roleIndex}}" bindchange="onRole">
-      <view class="picker">身份：{{roleNames[roleIndex]}} ▾</view>
-    </picker>
+    <text class="section-title">生成城市管理员邀请码</text>
+    <text class="hint">只有城市管理员需要邀请码激活。房东、经纪人、普通用户都是个人用户，微信登录即可，发布身份在发布房源时选择。邀请码 30 天有效。</text>
     <view class="city-title">分配城市（不选表示不限）</view>
     <view class="city-grid">
       <view wx:for="{{cityOptions}}" wx:key="name" class="city {{item.checked ? 'on' : ''}}" data-name="{{item.name}}" bindtap="toggleCity"><text>{{item.name}}</text></view>

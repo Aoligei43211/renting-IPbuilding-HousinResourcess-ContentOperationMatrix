@@ -23,3 +23,5 @@
 .coming-soon { margin-top: 24rpx; }
 .entry.muted { opacity: 0.55; }
 .entry.muted .entry-title { color: #6b7280; }
+/* 房源数据管理待核验角标 */
+.todo-badge { margin-left: 14rpx; background: #ff7d00; color: #fff; font-size: 20rpx; font-weight: 500; padding: 4rpx 14rpx; border-radius: 24rpx; vertical-align: middle; }

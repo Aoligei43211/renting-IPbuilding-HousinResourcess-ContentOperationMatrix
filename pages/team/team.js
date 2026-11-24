@@ -2,10 +2,10 @@ const roles = require('../../utils/roles.js');
 const cities = require('../../data/cities.js');
 const SCHEMA = require('../../data/listing-schema.js');
 
+// 邀请码只用于城市管理员；房东/经纪人/普通用户都是个人用户，微信登录即可，
+// 发布身份在发布房源时按条选择，不需要邀请码。
 const ROLE_OPTIONS = [
   { key: 'city_admin', name: '城市管理员' },
-  { key: 'landlord', name: '房东 / 经纪人' },
-  { key: 'consumer', name: '普通客户' },
 ];
 const ROLE_KEYS = ROLE_OPTIONS.map(function (r) { return r.key; });
 
@@ -22,7 +22,7 @@ Page({
     roleOptions: ROLE_OPTIONS,
     roleNames: ROLE_OPTIONS.map(function (r) { return r.name; }),
     roleKeys: ROLE_KEYS,
-    roleIndex: 1,
+    roleIndex: 0,
     maxUses: '1',
     note: '',
     lastCode: '',
@@ -123,7 +123,7 @@ Page({
         note: this.data.note,
         days: 30,
       });
-      this.setData({ loading: false, lastCode: r.code, success: '邀请码已生成，30 天内有效，请复制发给对应城市的管理员或房东。' });
+      this.setData({ loading: false, lastCode: r.code, success: '城市管理员邀请码已生成，30 天内有效，请复制发给对应城市的管理员。' });
       await this.loadInvites();
     } catch (e) {
       this.setData({ loading: false, error: (e && e.message) || '生成失败' });

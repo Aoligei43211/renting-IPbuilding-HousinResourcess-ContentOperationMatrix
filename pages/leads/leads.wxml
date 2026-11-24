@@ -15,6 +15,7 @@
     <view class="tabbar">
       <view class="tab-item {{tab === 'leads' ? 'active' : ''}}" data-tab="leads" bindtap="switchTab"><text>线索档案</text></view>
       <view class="tab-item {{tab === 'attribution' ? 'active' : ''}}" data-tab="attribution" bindtap="switchTab"><text>文案归因</text></view>
+      <view class="tab-item {{tab === 'intent' ? 'active' : ''}}" data-tab="intent" bindtap="switchTab"><text>意向速判</text></view>
     </view>
 
     <block wx:if="{{tab === 'leads'}}">
@@ -125,7 +126,73 @@
         <button class="mini-button inline-btn" data-tk="{{item.trackCode}}" bindtap="copyTrackEntry">复制带归因码的留资入口</button>
       </view>
     </block>
+
+    <!-- 意向速判：从独立页合入，只做打分与话术建议，不自动发送 -->
+    <block wx:if="{{tab === 'intent'}}">
+      <view class="notice soft">
+        <text class="notice-text">合规提示：不采集平台数据、不自动私信、不批量触达。请手动复制客户原话，逐条判断后在平台内一对一回复。</text>
+      </view>
+      <view class="card input-card">
+        <view class="row space">
+          <text class="field-label">赛道</text>
+          <view class="pills">
+            <view wx:for="{{itVerticals}}" wx:key="key" class="pill {{itVerticalIndex === index ? 'on' : ''}}" data-i="{{index}}" bindtap="itOnVertical"><text>{{item.name}}</text></view>
+          </view>
+        </view>
+        <view class="row space">
+          <text class="field-label">来源平台</text>
+          <picker mode="selector" range="{{itSources}}" value="{{itSourceIndex}}" bindchange="itOnSource">
+            <text class="picker-value">{{itSource}} ▾</text>
+          </picker>
+        </view>
+        <textarea class="textarea" placeholder="每行粘贴一条客户原话，例如：这套两室多少钱？明天能看房吗？" value="{{itInput}}" bindinput="itOnInput" />
+        <view class="input-actions">
+          <text class="link" bindtap="itExample">填入示例</text>
+          <text class="link" bindtap="itClear">清空</text>
+        </view>
+        <button class="primary-button" bindtap="itAnalyze">开始打分</button>
+      </view>
+
+      <block wx:if="{{itAnalyzed && itSummary}}">
+        <view class="card stat-card">
+          <text class="section-title">本次研判 · {{itSummary.total}} 条</text>
+          <view class="stat-row">
+            <view class="stat-item"><text class="stat-num red">{{itSummary.high}}</text><text class="stat-label">高意向</text></view>
+            <view class="stat-item"><text class="stat-num amber">{{itSummary.medium}}</text><text class="stat-label">中意向</text></view>
+            <view class="stat-item"><text class="stat-num">{{itSummary.low}}</text><text class="stat-label">低意向</text></view>
+            <view class="stat-item"><text class="stat-num">{{itSummary.risk}}</text><text class="stat-label">风险</text></view>
+          </view>
+          <text class="hint">规则确定性打分，不消耗模型算力；风险项（导流/同行）已自动沉底。</text>
+        </view>
+        <view wx:for="{{itResults}}" wx:key="ref" class="card result-card">
+          <view class="result-top" data-ref="{{item.ref}}" bindtap="itToggle">
+            <text class="rank">{{item.ref}}</text>
+            <text class="badge {{item.level === 'high' ? 'red' : (item.level === 'medium' ? 'amber' : 'gray')}}">{{item.levelName}} {{item.score}}</text>
+            <text wx:if="{{item.highRisk}}" class="badge risk">风险</text>
+            <text class="result-text">{{item.text}}</text>
+          </view>
+          <view wx:if="{{itExpandedRef === item.ref}}" class="result-detail">
+            <text class="detail-line">判定依据：{{item.explain}}</text>
+            <text class="detail-line action">建议动作：{{item.action}}</text>
+            <view class="detail-actions">
+              <button class="mini-button" data-ref="{{item.ref}}" bindtap="itShowReply">查看回复话术</button>
+            </view>
+          </view>
+        </view>
+      </block>
+    </block>
   </block>
+
+  <view wx:if="{{itActiveReply}}" class="mask" bindtap="itHideReply">
+    <view class="sheet" catchtap="">
+      <text class="sheet-title">合规回复建议</text>
+      <text wx:if="{{itActiveReply.note}}" class="sheet-note">{{itActiveReply.note}}</text>
+      <view class="reply-box"><text class="reply-text">{{itActiveReply.text}}</text></view>
+      <text class="sheet-desc">话术已过合规扫描。请复制到平台内手动、一对一发送；本工具不会自动发送。</text>
+      <button class="primary-button" bindtap="itCopyReply">复制话术</button>
+      <button class="secondary-button" bindtap="itHideReply">关闭</button>
+    </view>
+  </view>
 
   <view wx:if="{{showEntry}}" class="mask" bindtap="hideEntry">
     <view class="sheet" catchtap="">

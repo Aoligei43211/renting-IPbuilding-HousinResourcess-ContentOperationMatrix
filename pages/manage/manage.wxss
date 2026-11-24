@@ -22,3 +22,12 @@
 .action { margin: 0; padding: 0 28rpx; background: #eaf2ff; color: #1769e0; font-size: 24rpx; line-height: 64rpx; }
 .empty { padding: 40rpx 0; text-align: center; color: #9aa0a8; font-size: 25rpx; }
 .admin-link { margin-top: 32rpx; text-align: center; color: #9aa0a8; font-size: 23rpx; text-decoration: underline; }
+/* 管理员核验队列（后台首页迁入） */
+.todo-badge { margin-left: 16rpx; background: #ff7d00; color: #fff; font-size: 22rpx; font-weight: 500; padding: 4rpx 16rpx; border-radius: 24rpx; vertical-align: middle; }
+.audit-card .row { display: flex; align-items: center; justify-content: space-between; }
+.audit-row { padding: 22rpx 0; border-bottom: 2rpx solid #eef0f3; }
+.audit-title { flex: 1; margin-right: 12rpx; color: #1f2329; font-size: 28rpx; font-weight: 600; }
+.audit-line { display: block; margin-top: 8rpx; color: #6b7280; font-size: 24rpx; }
+.audit-open { display: block; margin-top: 12rpx; color: #1769e0; font-size: 24rpx; text-align: right; }
+.badge { font-size: 22rpx; padding: 4rpx 14rpx; border-radius: 24rpx; }
+.badge.amber { background: #fff4dd; color: #a06a00; }

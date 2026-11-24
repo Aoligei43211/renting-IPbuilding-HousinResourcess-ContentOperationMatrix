@@ -3,6 +3,7 @@ const roles = require('../../utils/roles.js');
 const cities = require('../../data/cities.js');
 const speech = require('../../utils/speech.js');
 const command = require('../../utils/listing-command.js');
+const SCHEMA = require('../../data/listing-schema.js');
 
 const CITY_NAMES = ['全部城市'].concat(cities.CITIES.map(function (c) { return c.name; }));
 
@@ -22,6 +23,8 @@ Page({
     selectedId: null,
     roleText: '',
     scopeText: '',
+    isAdmin: false,
+    auditRows: [],
     loading: false,
     error: '',
     success: '',
@@ -57,13 +60,16 @@ Page({
           priceText: l.price ? (l.price + (l.price_unit || '')) : '价格待填',
         };
       });
+      var isAdmin = roles.isAdmin(p);
       this.setData({
         allRows: decorated,
         roleText: roles.roleName(p),
         scopeText: roles.scopeText(p),
+        isAdmin: isAdmin,
         loading: false,
       });
       this.applyFilter();
+      if (isAdmin) await this.refreshAudit();
     } catch (e) {
       this.setData({ loading: false, error: (e && e.message) || '房源加载失败' });
     }
@@ -213,6 +219,41 @@ Page({
         }
       },
     });
+  },
+
+  // 管理员核验队列：只列待核验；楼栋号/凭证编号仅用于后台核对，不进公开白名单。
+  async refreshAudit() {
+    try {
+      var p = await roles.getProfile(true);
+      if (!roles.isAdmin(p)) return;
+      var rows = await listings.listManaged(p);
+      var names = SCHEMA.EVIDENCE_TYPES.map(function (e) { return e.name; });
+      var pending = (rows || []).filter(function (l) {
+        return !l.audit_status || l.audit_status === 'pending';
+      });
+      var auditRows = pending.map(function (l) {
+        var ev = SCHEMA.EVIDENCE_TYPES.find(function (e) { return e.key === l.evidence_type; });
+        return {
+          id: l.id,
+          title: l.title || '未命名房源',
+          community: [l.community_name, l.district, l.city].filter(Boolean).join(' · '),
+          priceText: l.price ? (l.price + (l.price_unit || '')) : '面议',
+          publisherName: SCHEMA.getPublisherType(l.publisher_type || l.source_type || '').name || '个人',
+          evidenceName: ev ? ev.name : (l.evidence_type || '未填'),
+          pledged: !!l.truth_pledged,
+        };
+      });
+      this.setData({ auditRows: auditRows });
+    } catch (e) {
+      this.setData({ error: (e && e.message) || '核验队列加载失败' });
+    }
+  },
+
+  openAudit(e) {
+    if (!this.data.isAdmin) return;
+    var id = Number(e.currentTarget.dataset.id);
+    if (!id) return;
+    wx.navigateTo({ url: '/pages/audit/audit?id=' + id });
   },
 
   goPublish() { wx.navigateTo({ url: '/pages/publish/publish' }); },

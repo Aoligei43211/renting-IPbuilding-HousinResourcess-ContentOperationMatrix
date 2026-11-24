@@ -224,6 +224,37 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('主管理员开通流程不一致', '需保留 claim_owner_by_login/owner_binding_available、后台用 claimByLogin 一键绑定（不再 bindtap="claim" 激活码）、迁移脚本含全局唯一校验');
   }
+  // 后台首页瘦身 + 核验迁入房源管理 + 意向速判并入线索页 + 管理员可编辑房源全字段
+  var adminWxmlNew = read('pages/admin/admin.wxml');
+  var manageJsNew = read('pages/manage/manage.js');
+  var manageWxmlNew = read('pages/manage/manage.wxml');
+  var leadsWxmlNew = read('pages/leads/leads.wxml');
+  var auditJsNew = read('pages/audit/audit.js');
+  var appJsonNew = read('app.json');
+  var listingsSrcNew = read('utils/listings.js');
+  var inviteOnlySql = read('server/db/2026-11-24-city-admin-invite-only.sql');
+  if (!/当前身份/.test(adminWxmlNew)
+    && !/数据概览/.test(adminWxmlNew)
+    && !/bindtap="goIntent"/.test(adminWxmlNew)
+    && /pendingAudit/.test(adminWxmlNew)
+    && /auditRows/.test(manageJsNew) && /openAudit/.test(manageJsNew)
+    && /pages\/audit\/audit/.test(manageJsNew)
+    && /tab === 'intent'/.test(leadsWxmlNew)
+    && /updateListingFull/.test(auditJsNew) && /getListingFull/.test(auditJsNew)
+    && /pages\/audit\/audit/.test(appJsonNew)
+    && /async function updateListingFull/.test(listingsSrcNew)
+    && /getListingFull: getListingFull/.test(listingsSrcNew)) {
+    pass('后台瘦身与核验/意向迁入', '后台首页去掉当前身份/数据概览/意向速判独立入口，房源管理显示待核验角标并承载核验队列，核验详情页可看媒体与编辑全字段，意向速判并入线索页第三 tab');
+  } else {
+    fail('后台重构不一致', '需：后台无当前身份/数据概览/goIntent、房源管理含 auditRows+openAudit、leads 含 intent tab、audit 页与 app.json 注册、listings 暴露 getListingFull/updateListingFull');
+  }
+  if (/<> 'city_admin'/.test(inviteOnlySql)
+    && /v_role <> 'owner'/.test(inviteOnlySql)
+    && /ROLE_OPTIONS = \[\s*\{\s*key: 'city_admin'/.test(read('pages/team/team.js'))) {
+    pass('邀请码仅城市管理员', '云端 create_invite 仅 owner 可生成、p_role 仅接受 city_admin；团队页只提供城市管理员邀请码；房东/经纪人/普通用户为个人用户无需邀请码');
+  } else {
+    fail('邀请码体系不一致', '需脚本 7 收紧 create_invite（owner only + city_admin only），team.js 的 ROLE_OPTIONS 只剩 city_admin');
+  }
   // 兜底：若代码里又退回 npm 包引用，真机会重新白屏，必须拦住
   var npmReq = [];
   ['app.js'].concat(list('.', 'js'), list('utils', 'js').map(function (f) { return 'utils/' + f; })).forEach(function (rel) {

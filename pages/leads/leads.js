@@ -3,6 +3,7 @@ const video = require('../../utils/video.js');
 const attribution = require('../../utils/attribution.js');
 const followup = require('../../utils/followup.js');
 const SCHEMA = require('../../data/listing-schema.js');
+const intent = require('../../utils/intent-score.js');
 
 Page({
   data: {
@@ -15,6 +16,19 @@ Page({
     myCode: '', entryPath: '', showEntry: false,
     summary: null, advice: [],
     sortByIntent: false,
+    // 意向速判（已从独立页合入本页第三个 tab，字段加 it 前缀避免与归因 summary 冲突）
+    itVertical: 'rental',
+    itSource: '抖音',
+    itSources: ['抖音', '小红书', '快手', '视频号', '其他'],
+    itSourceIndex: 0,
+    itVerticals: [{ key: 'rental', name: '租房' }, { key: 'property', name: '买房' }],
+    itVerticalIndex: 0,
+    itInput: '',
+    itResults: [],
+    itSummary: null,
+    itAnalyzed: false,
+    itExpandedRef: null,
+    itActiveReply: null,
   },
 
   onLoad(options) {
@@ -199,4 +213,57 @@ Page({
     wx.setClipboardData({ data: e.currentTarget.dataset.phone, success: function () { wx.showToast({ title: '号码已复制', icon: 'success' }); } });
   },
   callPhone(e) { wx.makePhoneCall({ phoneNumber: e.currentTarget.dataset.phone }); },
+
+  // ===== 意向速判（合入自 pages/intent，只分析不发送）=====
+  itOnVertical(e) {
+    var i = Number(e.currentTarget.dataset.i);
+    this.setData({ itVerticalIndex: i, itVertical: this.data.itVerticals[i].key });
+  },
+  itOnSource(e) {
+    var i = Number(e.detail.value);
+    this.setData({ itSourceIndex: i, itSource: this.data.itSources[i] });
+  },
+  itOnInput(e) { this.setData({ itInput: e.detail.value }); },
+  itExample() {
+    this.setData({
+      itInput: [
+        '这套两室一厅多少钱？面积多大？我想明天实地看看',
+        '总价300万以内，首套，想在这周看下学附近的房子',
+        '有没有房',
+        '加个微信私下聊，我给你返点',
+      ].join('\n'),
+    });
+  },
+  itAnalyze() {
+    var lines = (this.data.itInput || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!lines.length) { wx.showToast({ title: '请先粘贴客户原话（每行一条）', icon: 'none' }); return; }
+    var items = lines.map(function (t, i) { return { ref: String(i + 1), text: t }; });
+    var results = intent.scoreBatch(items, { vertical: this.data.itVertical, source: this.data.itSource });
+    results.forEach(function (r) {
+      r.explain = intent.explain(r);
+      r.reply = intent.buildReply(r, { vertical: r.vertical, source: r.source });
+    });
+    this.setData({
+      itResults: results, itSummary: intent.summarize(results), itAnalyzed: true,
+      itExpandedRef: null, itActiveReply: null,
+    });
+  },
+  itToggle(e) {
+    var ref = e.currentTarget.dataset.ref;
+    this.setData({ itExpandedRef: this.data.itExpandedRef === ref ? null : ref });
+  },
+  itShowReply(e) {
+    var ref = String(e.currentTarget.dataset.ref);
+    var item = this.data.itResults.find(function (r) { return r.ref === ref; });
+    this.setData({ itActiveReply: item ? item.reply : null });
+  },
+  itHideReply() { this.setData({ itActiveReply: null }); },
+  itCopyReply() {
+    var r = this.data.itActiveReply;
+    if (!r) return;
+    wx.setClipboardData({ data: r.text, success: function () { wx.showToast({ title: '话术已复制，请在平台内手动发送', icon: 'none' }); } });
+  },
+  itClear() {
+    this.setData({ itInput: '', itResults: [], itSummary: null, itAnalyzed: false, itExpandedRef: null, itActiveReply: null });
+  },
 });

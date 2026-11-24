@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title">房源管理</text>
+    <text class="title">房源数据管理<text wx:if="{{isAdmin && auditRows.length}}" class="todo-badge">待核验 {{auditRows.length}}</text></text>
     <text class="sub">当前身份：{{roleText}} · 管理范围：{{scopeText}}</text>
     <text class="sub">任何人都可以管理自己发布的房源：上下架、改价；改价后需管理员重新核验才会公开。</text>
   </view>
@@ -23,6 +23,26 @@
       <text class="template" data-text="重新上架编号 12" bindtap="useTemplate">重新上架编号 12</text>
       <text class="template" data-text="把两室改成 3200" bindtap="useTemplate">把两室改成 3200</text>
     </view>
+  </view>
+
+  <!-- 管理员：真实性核验队列（从后台首页迁入，见顶部待办角标） -->
+  <view wx:if="{{isAdmin}}" class="card audit-card">
+    <view class="row">
+      <text class="section-title">房源真实性核验队列（{{auditRows.length}}）</text>
+      <button class="mini-button" bindtap="refreshAudit">刷新</button>
+    </view>
+    <text class="hint">点房源打开核验详情：可查看图片/视频（仅供核验，禁止下载外传），可修改每一项信息与图片，再决定通过上架或驳回。</text>
+    <view wx:for="{{auditRows}}" wx:key="id" class="audit-row" data-id="{{item.id}}" bindtap="openAudit">
+      <view class="row">
+        <text class="audit-title">#{{item.id}} {{item.title}}</text>
+        <text class="badge amber">待核验</text>
+      </view>
+      <text class="audit-line">{{item.community}} · {{item.priceText}}</text>
+      <text class="audit-line">发布身份：{{item.publisherName}} · 凭证：{{item.evidenceName}}</text>
+      <text class="audit-line">真实性承诺：{{item.pledged ? '已勾选' : '未勾选'}}</text>
+      <text class="audit-open">打开核验详情 ›</text>
+    </view>
+    <view wx:if="{{!auditRows.length}}" class="hint">当前没有待核验房源。</view>
   </view>
 
   <view wx:if="{{preview}}" class="card preview-card">
