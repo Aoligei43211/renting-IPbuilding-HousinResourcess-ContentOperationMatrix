@@ -1,4 +1,5 @@
 const distill = require('../../utils/distill.js');
+const localCopy = require('../../utils/local-copy.js');
 const video = require('../../utils/video.js');
 const compliance = require('../../utils/compliance.js');
 const attribution = require('../../utils/attribution.js');
@@ -37,6 +38,9 @@ Page({
     vertical: 'rental',
     ui: VERTICAL_UI.rental,
     tab: 'topic',
+    // 生成引擎：local = 零算力（本地模板，断网可用、不耗 token）；cloud = 云端大模型增强
+    engine: 'local',
+    engineHint: '零算力模式：本地素材库拼装，不联网、不消耗 token，点击即刻出稿',
     loading: false,
     loadingText: '',
     error: '',
@@ -66,6 +70,7 @@ Page({
     results: [],
     skeletonSummary: '',
     hasResult: false,
+    lastAction: '',
 
     // IP矩阵（增长作战系统）
     ipDirections: [],
@@ -100,6 +105,11 @@ Page({
     }
     this.loadVerticalData('rental');
     this.checkLogin();
+    // 记住上次选择：默认零算力，用户主动切过云端才记住云端
+    try {
+      const saved = wx.getStorageSync('studioEngine');
+      if (saved === 'local' || saved === 'cloud') this.switchEngine({ currentTarget: { dataset: { engine: saved } } }, true);
+    } catch (e) {}
   },
 
   // 按赛道加载选题库/热点/平台，并重置选择态
@@ -110,6 +120,7 @@ Page({
     this.setData({
       vertical: vertical,
       ui: VERTICAL_UI[vertical],
+      footerText: VERTICAL_UI[vertical].title + ' · ' + (this.data.engine === 'cloud' ? '云端 AI 生成' : '本地零算力生成'),
       platforms,
       skeletons,
       topicStyle: skeletons[0] || '',
@@ -141,6 +152,23 @@ Page({
     if (!v || v === this.data.vertical) return;
     this.loadVerticalData(v);
     wx.showToast({ title: '已切换到' + (v === 'property' ? '房产买卖' : '租房') + '赛道', icon: 'success' });
+  },
+
+  // 生成引擎切换：零算力（本地）/ 云端增强
+  switchEngine(event, silent) {
+    const key = event && event.currentTarget && event.currentTarget.dataset.engine === 'cloud' ? 'cloud' : 'local';
+    const local = key === 'local';
+    const ui = VERTICAL_UI[this.data.vertical] || VERTICAL_UI.rental;
+    this.setData({
+      engine: key,
+      engineHint: local
+        ? '零算力模式：本地素材库拼装，不联网、不消耗 token，点击即刻出稿'
+        : '云端增强：调用大模型，句子更活、理解更细，按量消耗 token',
+      footerText: ui.title + ' · ' + (local ? '本地零算力生成' : '云端 AI 生成'),
+    });
+    if (silent) return;
+    try { wx.setStorageSync('studioEngine', key); } catch (e) {}
+    wx.showToast({ title: local ? '已切换零算力模式' : '已切换云端增强', icon: 'none' });
   },
 
   async checkLogin() {
@@ -226,6 +254,15 @@ Page({
 
   beginLoading(text) {
     this.setData({ loading: true, loadingText: text || 'AI 正在生成…', error: '', hasResult: false });
+  },
+
+  isLocal() {
+    return this.data.engine !== 'cloud';
+  },
+
+  // 零算力是同步计算，给一点延时让"生成中"状态能被看见
+  tickLocal() {
+    return new Promise(function (resolve) { setTimeout(resolve, 150); });
   },
 
   // 生成后统一：确定性合规扫描 + 落生成记录 + 分配归因码
@@ -349,9 +386,11 @@ Page({
 
   // 框架化批量生成
   async generateIP() {
-    this.beginLoading('AI 按IP框架批量生成中…');
+    const local = this.isLocal();
+    this.setData({ lastAction: 'ip' });
+    this.beginLoading(local ? '本地零算力拼装中…' : 'AI 按IP框架批量生成中…');
     try {
-      const batch = await distill.generateFrameworkBatch({
+      const params = {
         vertical: this.data.vertical,
         directionKey: this.data.ipDirectionKey,
         modelKey: this.data.ipModelKey,
@@ -360,12 +399,19 @@ Page({
         subtopic: this.data.ipSubtopic,
         count: this.data.ipCount,
         extra: this.data.ipExtra,
-      });
+      };
+      let batch;
+      if (local) {
+        await this.tickLocal();
+        batch = localCopy.generateFrameworkBatch(params);
+      } else {
+        batch = await distill.generateFrameworkBatch(params);
+      }
       const results = this.processResults(batch.map((b) => ({
         platformKey: 'ip-' + b.index,
         platformName: b.subtopic,
         text: b.text,
-      })), { mode: 'framework', topic: this.data.ipSubtopic, direction: this.data.ipDirectionKey, hook: this.data.ipHookKey, model: this.data.ipModelKey });
+      })), { mode: 'framework' + (local ? '-local' : ''), topic: this.data.ipSubtopic, direction: this.data.ipDirectionKey, hook: this.data.ipHookKey, model: this.data.ipModelKey });
       this.setData({ results, hasResult: true, loading: false, skeletonSummary: '' });
     } catch (err) {
       this.showError(err);
@@ -377,16 +423,25 @@ Page({
       this.setData({ error: '请先输入选题' });
       return;
     }
-    this.beginLoading('AI 结合热点生成四平台文案…');
+    const local = this.isLocal();
+    this.setData({ lastAction: 'topic' });
+    this.beginLoading(local ? '本地零算力拼装中…' : 'AI 结合热点生成四平台文案…');
     try {
-      const results0 = await distill.generateFromTopic({
+      const params = {
         vertical: this.data.vertical,
         topic: this.data.topic,
         platformKeys: this.selectedPlatformKeys(),
         hotKeywords: this.data.selectedHot,
         style: this.data.topicStyle,
-      });
-      const results = this.processResults(results0, { mode: 'topic', topic: this.data.topic });
+      };
+      let results0;
+      if (local) {
+        await this.tickLocal();
+        results0 = localCopy.generateFromTopic(params);
+      } else {
+        results0 = await distill.generateFromTopic(params);
+      }
+      const results = this.processResults(results0, { mode: 'topic' + (local ? '-local' : ''), topic: this.data.topic });
       this.setData({ results, hasResult: true, loading: false, skeletonSummary: '' });
     } catch (err) {
       this.showError(err);
@@ -398,16 +453,25 @@ Page({
       this.setData({ error: '请粘贴爆款文案' });
       return;
     }
-    this.beginLoading('正在蒸馏爆款骨架并翻拍…');
+    const local = this.isLocal();
+    this.setData({ lastAction: 'text' });
+    this.beginLoading(local ? '本地拆解骨架并翻拍…' : '正在蒸馏爆款骨架并翻拍…');
     try {
-      const res = await distill.distillFromText({
+      const params = {
         vertical: this.data.vertical,
         sourceText: this.data.sourceText,
         topic: this.data.distillTopic,
         platformKeys: this.selectedPlatformKeys(),
-      });
+      };
+      let res;
+      if (local) {
+        await this.tickLocal();
+        res = localCopy.distillFromText(params);
+      } else {
+        res = await distill.distillFromText(params);
+      }
       this.setData({
-        results: this.processResults(res.results, { mode: 'distill', topic: this.data.distillTopic }),
+        results: this.processResults(res.results, { mode: 'distill' + (local ? '-local' : ''), topic: this.data.distillTopic }),
         skeletonSummary: res.skeleton,
         hasResult: true,
         loading: false,
@@ -420,28 +484,46 @@ Page({
   // 视频蒸馏统一入口：自动解析（file/link）或手动兜底（manual）
   async distillVideo() {
     const mode = this.data.videoMode;
+    const local = this.isLocal();
+    this.setData({ lastAction: 'video' });
 
     if (mode === 'manual') {
       if (!this.data.sceneDesc.trim() && !this.data.subtitle.trim()) {
         this.setData({ error: '请描述视频画面或填写字幕文案' });
         return;
       }
-      this.beginLoading('AI 正在理解视频并蒸馏翻拍…');
+      this.beginLoading(local ? '本地拆解视频文案并翻拍…' : 'AI 正在理解视频并蒸馏翻拍…');
       try {
-        const res = await distill.distillFromVideo({
+        const params = {
           vertical: this.data.vertical,
           sceneDesc: this.data.sceneDesc,
           subtitle: this.data.subtitle,
+          topic: this.data.distillTopic,
           platformKeys: this.selectedPlatformKeys(),
-        });
-        this.setData({ results: this.processResults(res.results, { mode: 'video', topic: this.data.distillTopic }), skeletonSummary: res.skeleton, hasResult: true, loading: false });
+        };
+        let res;
+        if (local) {
+          await this.tickLocal();
+          res = localCopy.distillFromVideo(params);
+        } else {
+          res = await distill.distillFromVideo(params);
+        }
+        this.setData({ results: this.processResults(res.results, { mode: 'video' + (local ? '-local' : ''), topic: this.data.distillTopic }), skeletonSummary: res.skeleton, hasResult: true, loading: false });
       } catch (err) {
         this.showError(err);
       }
       return;
     }
 
-    // 自动解析模式
+    // 自动解析需要视觉模型，零算力模式不提供
+    if (local) {
+      this.setData({
+        loading: false,
+        error: '零算力模式不解析视频画面。请改用「手动描述」，把画面和字幕贴进来；或在顶部切到「云端增强」再上传视频。',
+      });
+      return;
+    }
+
     if (mode === 'file' && !this.data.videoPath) {
       this.setData({ error: '请先选择一个视频文件' });
       return;
@@ -486,6 +568,15 @@ Page({
       if (cloudPaths.length) video.cleanupFrames(cloudPaths);
       this.showError(err);
     }
+  },
+
+  // 零算力的一大好处：不满意就换一批，不花一分钱
+  regenerate() {
+    const a = this.data.lastAction;
+    if (a === 'ip') this.generateIP();
+    else if (a === 'topic') this.generateTopic();
+    else if (a === 'text') this.distillText();
+    else if (a === 'video') this.distillVideo();
   },
 
   copyText(event) {

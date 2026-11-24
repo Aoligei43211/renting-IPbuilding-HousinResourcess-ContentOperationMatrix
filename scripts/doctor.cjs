@@ -282,6 +282,22 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('模型流式解析仍可能抛 reading 0', 'distill.js 必须调用 utils/llm-stream.js 的 readStreamContent，且不得再出现 chunk.choices[0] 直读');
   }
+  // 零算力文案：本地引擎必须真离线（不引 cloud）、必须过合规、页面默认走本地
+  var localCopySrc = read('utils/local-copy.js');
+  var copyTplSrc = read('data/copy-templates.js');
+  var studioSrc = read('pages/studio/studio.js');
+  if (/ENGINE: 'local-zero-token'/.test(localCopySrc)
+    && !/cloud\.llm|require\('\.\/cloud\.js'\)/.test(localCopySrc)
+    && /require\('\.\/compliance\.js'\)/.test(localCopySrc)
+    && /require\('\.\.\/data\/copy-templates\.js'\)/.test(localCopySrc)
+    && /local-copy\.js/.test(studioSrc)
+    && /engine: 'local'/.test(studioSrc)
+    && /generateFrameworkBatch|generateFromTopic/.test(localCopySrc)
+    && copyTplSrc.length > 3000) {
+    pass('零算力文案引擎真离线', 'utils/local-copy.js 只依赖本地素材与合规扫描，不引 cloud；工作台默认零算力，可切云端增强；断网、零 token 也能出稿');
+  } else {
+    fail('零算力文案链路不成立', '需 data/copy-templates.js 模板库 + utils/local-copy.js 本地引擎（不得 require cloud），studio.js 默认 engine: local 并按引擎分流');
+  }
   // 兜底：若代码里又退回 npm 包引用，真机会重新白屏，必须拦住
   var npmReq = [];
   ['app.js'].concat(list('.', 'js'), list('utils', 'js').map(function (f) { return 'utils/' + f; })).forEach(function (rel) {

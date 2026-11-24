@@ -379,3 +379,52 @@
 .copy-button.alt { margin-top: 12rpx; background: #fff7e6; color: #8a5a12; }
 /* 版本徽标：确认真机加载到最新代码 */
 .studio-ver { margin-left: 12rpx; font-size: 22rpx; font-weight: 400; color: #9aa0a8; }
+
+/* 生成引擎切换：零算力 / 云端增强 */
+.engine-bar {
+  display: flex;
+  margin-top: 16rpx;
+  padding: 6rpx;
+  border-radius: 16rpx;
+  background: #f3f6fb;
+  border: 1rpx solid #e3e9f3;
+}
+.engine-pill {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14rpx 0;
+  border-radius: 12rpx;
+  transition: all .2s;
+}
+.engine-pill.on {
+  background: #fff;
+  box-shadow: 0 4rpx 14rpx rgba(23,105,224,.16);
+}
+.engine-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #5b6472;
+}
+.engine-pill.on .engine-name {
+  color: #1769e0;
+}
+.engine-tag {
+  margin-top: 2rpx;
+  font-size: 20rpx;
+  color: #9aa0a8;
+}
+.engine-hint {
+  display: block;
+  margin-top: 10rpx;
+  padding: 0 6rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #8b94a3;
+}
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}

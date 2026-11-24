@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}<text class="studio-ver">v1 · 1124</text></text>
+    <text class="title">{{ui.title}}<text class="studio-ver">v2 · 1124</text></text>
     <text class="subtitle">{{ui.subtitle}}</text>
   </view>
 
@@ -13,6 +13,18 @@
       <text>房产买卖</text>
     </view>
   </view>
+
+  <view class="engine-bar">
+    <view class="engine-pill {{engine === 'local' ? 'on' : ''}}" data-engine="local" bindtap="switchEngine">
+      <text class="engine-name">零算力</text>
+      <text class="engine-tag">不耗 token</text>
+    </view>
+    <view class="engine-pill {{engine === 'cloud' ? 'on' : ''}}" data-engine="cloud" bindtap="switchEngine">
+      <text class="engine-name">云端增强</text>
+      <text class="engine-tag">消耗 token</text>
+    </view>
+  </view>
+  <text class="engine-hint">{{engineHint}}</text>
 
   <view class="notice">
     <text class="notice-text">目标不是涨粉，是让意向客户愿意留资。每条文案生成后都会做确定性合规扫描并分配归因码；把「带归因码的留资入口」挂出去，客户留资会自动归因到具体文案。</text>
@@ -172,7 +184,10 @@
   </view>
 
   <view wx:if="{{tab === 'video'}}">
-    <view class="notice soft">
+    <view wx:if="{{engine === 'local'}}" class="notice soft">
+      <text class="notice-text">零算力模式不解析视频画面：请用「手动描述」，把画面和字幕贴进来，本地直接翻拍；需要自动读画面字幕时，切到「云端增强」再上传视频。</text>
+    </view>
+    <view wx:else class="notice soft">
       <text class="notice-text">{{ui.videoNotice}}</text>
     </view>
 
@@ -239,7 +254,10 @@
 
   <view wx:if="{{hasResult}}" class="result-head">
     <text class="result-title">生成结果（{{results.length}} 条）</text>
-    <text class="result-clear" bindtap="clearResult">清空</text>
+    <view class="result-actions">
+      <text class="result-clear" bindtap="regenerate">换一批</text>
+      <text class="result-clear" bindtap="clearResult">清空</text>
+    </view>
   </view>
 
   <view wx:for="{{results}}" wx:key="platformKey" class="card result-card">
@@ -263,6 +281,6 @@
   </view>
 
   <view class="footer-note">
-    <text>{{ui.footer}}</text>
+    <text>{{footerText || ui.footer}}</text>
   </view>
 </view>

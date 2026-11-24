@@ -123,6 +123,8 @@ ck('video README 自测数与实际一致', counts.video !== undefined && video.
   'utils/compliance.js',
   'utils/listings.js',
   'utils/llm-stream.js',
+  'utils/local-copy.js',
+  'data/copy-templates.js',
   'server/atomic-state.js',
   'server/hash-code.js',
   'server/ops/logger.js',

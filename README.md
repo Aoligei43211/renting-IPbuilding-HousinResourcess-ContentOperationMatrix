@@ -194,7 +194,8 @@ hedong/
 │   ├── leads.js           线索 CRUD + buildLeadRow（统一校验/打分入口）
 │   ├── requirement.js     需求抽取 / 追问 / toQuery
 │   ├── distill.js         LLM 蒸馏 + 视频帧解析 + IP 框架批量生成
-│   ├── generator.js       文案生成引擎
+│   ├── generator.js       通用行业模板生成（旧版，未接页面）
+│   ├── local-copy.js   ★ 零算力文案引擎（本地模板 + 合规自愈，断网/0 token 可出稿）
 │   ├── attribution.js     文案归因码 + 生成记录 + 归因统计
 │   ├── followup.js        跟进话术
 │   ├── listing-command.js 语音指令解析（"把国贸那套下架"）
@@ -274,6 +275,7 @@ hedong/
 | 爆款链接 / 视频上传 → 自动蒸馏翻拍           | `utils/distill.js` `utils/video.js`                    | ✅  |
 | 视频抽帧 → 多模态解析（抽帧 + ASR + 字幕）    | `utils/distill.js` `distillFromFrames`                 | ✅  |
 | IP 方法论选题框架 · 四维批量生成            | `utils/distill.js` `generateFrameworkBatch`            | ✅  |
+| 零算力文案（本地模板拼装 + 合规自愈 + 换一批）      | `utils/local-copy.js` `data/copy-templates.js`          | ✅  |
 | 确定性合规后置层（违禁词 / 必载事项尾板 / 硬红线阻断） | `utils/compliance.js`                                  | ✅  |
 | 合规 AI 显式标识 + 生成留痕              | `data/compliance-rules.js` `utils/attribution.js`      | ✅  |
 | 文案归因码 → 发布 → 线索归因统计            | `utils/attribution.js`                                 | ✅  |
@@ -355,7 +357,7 @@ hedong/
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（184 项 + SQL 8 + 文档 68 + 预检 35）；Gitee 流水线已开启 |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（184 项 + SQL 8 + 文档 70 + 预检 36）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |
@@ -632,7 +634,7 @@ hedong/
 | 关卡 | 做什么 | 通过标志 |
 |:--:|---|---|
 | 0 | 环境与代码：Node ≥ 18、仓库最新 | `node --version`、`git log -1` |
-| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/67/26/9 全绿，SQL 8 项，文档 68 项 0 失败，预检 35/0 |
+| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/67/26/9 全绿，SQL 8 项，文档 70 项 0 失败，预检 36/0 |
 | 2 | 本机三服务：`npm run dev` + `npm run health` + 三个 curl 用例 | 3/3 健康；抖音 dry-run 出话术且幂等；视频拦违规 |
 | 3 | 云端 SQL：两个脚本按序执行 + 7 条越权用例 | 匿名读只剩已核验、改价回退、自审被拒 |
 | 4 | 小程序真机：四类账号 + 14 条端到端 + 6 条专项 | 抓包无 `building`/`business_phone`/`evidence_no` |
