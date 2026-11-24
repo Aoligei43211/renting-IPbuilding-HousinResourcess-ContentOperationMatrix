@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title">房源数据管理<text wx:if="{{isAdmin && auditRows.length}}" class="todo-badge">待核验 {{auditRows.length}}</text></text>
+    <text class="title">房源数据管理<text class="mng-ver">v1 · 1124</text><text wx:if="{{auditMode && isAdmin && auditRows.length}}" class="todo-badge">待核验 {{auditRows.length}}</text></text>
     <text class="sub">当前身份：{{roleText}} · 管理范围：{{scopeText}}</text>
     <text class="sub">任何人都可以管理自己发布的房源：上下架、改价；改价后需管理员重新核验才会公开。</text>
   </view>
@@ -25,8 +25,8 @@
     </view>
   </view>
 
-  <!-- 管理员：真实性核验队列（从后台首页迁入，见顶部待办角标） -->
-  <view wx:if="{{isAdmin}}" class="card audit-card">
+  <!-- 管理员核验队列：只从管理员后台「房源数据管理」进入时显示（个人入口不出现） -->
+  <view wx:if="{{auditMode && isAdmin}}" class="card audit-card">
     <view class="row">
       <text class="section-title">房源真实性核验队列（{{auditRows.length}}）</text>
       <button class="mini-button" bindtap="refreshAudit">刷新</button>
@@ -87,5 +87,5 @@
   </view>
 
   <button class="primary-button" bindtap="goPublish">发布新房源</button>
-  <view class="admin-link" bindtap="goAdmin"><text>返回管理员后台</text></view>
+  <view wx:if="{{auditMode && isAdmin}}" class="admin-link" bindtap="goAdmin"><text>返回管理员后台</text></view>
 </view>

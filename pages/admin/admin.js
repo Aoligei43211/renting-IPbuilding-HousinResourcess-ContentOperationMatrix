@@ -101,7 +101,7 @@ Page({
     }
   },
 
-  goManage() { wx.navigateTo({ url: '/pages/manage/manage' }); },
+  goManage() { wx.navigateTo({ url: '/pages/manage/manage?audit=1' }); },
   goStudio() { wx.navigateTo({ url: '/pages/studio/studio' }); },
   goVideo() { wx.navigateTo({ url: '/pages/video/video' }); },
   goLeads() { wx.navigateTo({ url: '/pages/leads/leads' }); },

@@ -24,13 +24,20 @@ Page({
     roleText: '',
     scopeText: '',
     isAdmin: false,
+    auditMode: false,
     auditRows: [],
     loading: false,
     error: '',
     success: '',
   },
 
-  onLoad() { this.load(); },
+  // audit=1：从管理员后台进入，才显示房源真实性核验队列；
+  // 首页「发布与管理房源」是个人 / 中介 / 经纪人 / 托管入口，不出现核验栏。
+  onLoad(options) {
+    var auditMode = !!(options && String(options.audit) === '1');
+    this.setData({ auditMode: auditMode });
+    this.load();
+  },
 
   async load() {
     this.setData({ loading: true, error: '' });
@@ -69,7 +76,7 @@ Page({
         loading: false,
       });
       this.applyFilter();
-      if (isAdmin) await this.refreshAudit();
+      if (isAdmin && this.data.auditMode) await this.refreshAudit();
     } catch (e) {
       this.setData({ loading: false, error: (e && e.message) || '房源加载失败' });
     }

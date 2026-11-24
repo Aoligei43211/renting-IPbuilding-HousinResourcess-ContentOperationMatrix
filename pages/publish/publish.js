@@ -323,6 +323,8 @@ Page({
       }
       var payload = this.buildPayload({ images: imgs, videos: vids, voice: voice, evidence: evidenceImgs });
       var row = await listings.createListing(payload);
+      // 记住这次选的发布身份，首页「发布与管理房源」显示当前身份用
+      try { wx.setStorageSync('lastPublisherType', payload.publisher_type); } catch (err) {}
       this.setData({
         loading: false,
         success: '房源已提交给管理员审核（编号 ' + row.id + '），不会立即公开；管理员核对真实性与价格通过后才会进入地图。出租、出售房源均走同一审核队列，可在「房源管理」查看进度。',

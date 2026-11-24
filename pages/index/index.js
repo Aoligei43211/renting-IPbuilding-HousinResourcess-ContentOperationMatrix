@@ -34,6 +34,7 @@ Page({
     canManage: false,
     isAdminUser: false,
     roleText: '',
+    identityText: '未登录',
   },
 
   onLoad() {
@@ -47,7 +48,8 @@ Page({
   },
 
   onShow() {
-    if (!this.data.roleText) this.loadRole();
+    // 发布完成返回首页时，当前身份要跟着变（个人 / 中介 / 经纪人 / 托管）
+    this.loadRole();
     // 地图页点「AI 助手重说需求」回来后，清空旧需求重新输入
     if (app.globalData.restateNeeds) {
       app.globalData.restateNeeds = false;
@@ -66,10 +68,22 @@ Page({
         canManage: roles.canManageListings(p),
         isAdminUser: roles.isAdmin(p),
         roleText: roles.roleName(p),
+        identityText: this.identityOf(p),
       });
     } catch (e) {
       // 权限信息加载失败不影响找房主链路
     }
+  },
+
+  // 这里显示的是「发布身份」，不是账号角色（账号角色在管理员入口里）。
+  // 以最近一次发布时选的身份为准：房东直租/二房东/中介/托管代运营等；没发布过则为个人用户。
+  identityOf(p) {
+    if (!p) return '未登录';
+    var last = '';
+    try { last = wx.getStorageSync('lastPublisherType') || ''; } catch (e) {}
+    var hit = last ? SCHEMA.PUBLISHER_TYPES.find(function (t) { return t.key === last; }) : null;
+    if (hit) return hit.name;
+    return p.role === 'landlord' ? '房东 / 经纪人' : '个人用户';
   },
 
   fieldsFor(v) {

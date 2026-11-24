@@ -31,3 +31,5 @@
 .audit-open { display: block; margin-top: 12rpx; color: #1769e0; font-size: 24rpx; text-align: right; }
 .badge { font-size: 22rpx; padding: 4rpx 14rpx; border-radius: 24rpx; }
 .badge.amber { background: #fff4dd; color: #a06a00; }
+/* 版本徽标：确认真机加载到最新代码 */
+.mng-ver { margin-left: 14rpx; font-size: 22rpx; font-weight: 500; color: #9aa0a8; }

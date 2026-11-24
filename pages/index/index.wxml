@@ -2,7 +2,7 @@
   <view class="chat-head">
     <view class="chat-title-row">
       <text class="chat-title">一句话，找到你需要的房子</text>
-      <text class="pub-ver">v6 · 1124</text>
+      <text class="pub-ver">v7 · 1124</text>
     </view>
     <text class="chat-sub">说出需求后 AI 自动理解并追问，确认无误即可找房</text>
   </view>
@@ -57,20 +57,12 @@
   <view class="entry" bindtap="goManage">
     <view class="entry-left">
       <text class="entry-title">发布与管理房源</text>
-      <text class="entry-desc">发布房源到具体小区，或管理自己发布的房源（上下架 / 改价）</text>
+      <text class="entry-desc">当前身份：{{identityText}} · 个人房东 / 二房东 / 中介 / 经纪人 / 托管都能发布，发布后在此上下架、改价</text>
     </view>
     <text class="entry-arrow">›</text>
   </view>
 
-  <view wx:if="{{isAdminUser}}" class="entry" bindtap="goAdmin">
-    <view class="entry-left">
-      <text class="entry-title">管理员后台</text>
-      <text class="entry-desc">当前身份：{{roleText}} · 文案工作台、线索归因、团队权限都在后台</text>
-    </view>
-    <text class="entry-arrow">›</text>
-  </view>
-
-  <view class="admin-link" bindtap="goAdmin"><text>管理员入口 / 主管理员绑定</text></view>
+  <view class="admin-link" bindtap="goAdmin"><text>管理员入口</text></view>
 
   <view class="footer-note"><text>位置仅用于本地地图视野，不上传、不保存</text></view>
 </view>
