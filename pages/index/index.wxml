@@ -2,7 +2,7 @@
   <view class="chat-head">
     <view class="chat-title-row">
       <text class="chat-title">一句话，找到你需要的房子</text>
-      <text class="pub-ver">v7 · 1124</text>
+      <text class="pub-ver">v8 · 1124</text>
     </view>
     <text class="chat-sub">说出需求后 AI 自动理解并追问，确认无误即可找房</text>
   </view>
