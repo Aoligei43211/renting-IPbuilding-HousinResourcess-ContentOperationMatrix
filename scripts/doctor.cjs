@@ -224,11 +224,13 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('主管理员开通流程不一致', '需保留 claim_owner_by_login/owner_binding_available、后台用 claimByLogin 一键绑定（不再 bindtap="claim" 激活码）、迁移脚本含全局唯一校验');
   }
-  // 后台首页瘦身 + 核验迁入房源管理 + 意向速判并入线索页 + 管理员可编辑房源全字段
+  // 后台首页瘦身 + 核验迁入房源管理 + 线索自带 ABCD 意向分级（无独立速判入口）+ 管理员可编辑房源全字段
   var adminWxmlNew = read('pages/admin/admin.wxml');
   var manageJsNew = read('pages/manage/manage.js');
-  var manageWxmlNew = read('pages/manage/manage.wxml');
   var leadsWxmlNew = read('pages/leads/leads.wxml');
+  var leadsJsNew = read('pages/leads/leads.js');
+  var leadsUtilNew = read('utils/leads.js');
+  var intentSrcNew = read('utils/intent-score.js');
   var auditJsNew = read('pages/audit/audit.js');
   var appJsonNew = read('app.json');
   var listingsSrcNew = read('utils/listings.js');
@@ -239,14 +241,18 @@ if (exists(SDK_VENDOR)) {
     && /pendingAudit/.test(adminWxmlNew)
     && /auditRows/.test(manageJsNew) && /openAudit/.test(manageJsNew)
     && /pages\/audit\/audit/.test(manageJsNew)
-    && /tab === 'intent'/.test(leadsWxmlNew)
+    && !/tab === 'intent'/.test(leadsWxmlNew)
+    && /gradeFilter/.test(leadsWxmlNew) && /setGrade/.test(leadsJsNew)
+    && /function gradeOf/.test(intentSrcNew) && /ABCD/.test(intentSrcNew)
+    && /function decorateLead/.test(leadsUtilNew) && /gradeSummary: gradeSummary/.test(leadsUtilNew)
+    && !/pages\/intent\/intent/.test(appJsonNew)
     && /updateListingFull/.test(auditJsNew) && /getListingFull/.test(auditJsNew)
     && /pages\/audit\/audit/.test(appJsonNew)
     && /async function updateListingFull/.test(listingsSrcNew)
     && /getListingFull: getListingFull/.test(listingsSrcNew)) {
-    pass('后台瘦身与核验/意向迁入', '后台首页去掉当前身份/数据概览/意向速判独立入口，房源管理显示待核验角标并承载核验队列，核验详情页可看媒体与编辑全字段，意向速判并入线索页第三 tab');
+    pass('后台瘦身与线索意向分级', '后台首页去掉当前身份/数据概览/意向速判独立入口，房源管理显示待核验角标并承载核验队列；线索页按 A/B/C/D 自动分级筛选（无独立速判页），详情展示判定依据与建议动作');
   } else {
-    fail('后台重构不一致', '需：后台无当前身份/数据概览/goIntent、房源管理含 auditRows+openAudit、leads 含 intent tab、audit 页与 app.json 注册、listings 暴露 getListingFull/updateListingFull');
+    fail('后台重构不一致', '需：后台无当前身份/数据概览/goIntent、房源管理含 auditRows+openAudit、leads 含 ABCD 分级与 setGrade 且无 intent tab、app.json 不再注册 pages/intent、intent-score 暴露 gradeOf、leads 暴露 decorateLead/gradeSummary、audit 页与 listings 全字段方法就位');
   }
   if (/<> 'city_admin'/.test(inviteOnlySql)
     && /v_role <> 'owner'/.test(inviteOnlySql)

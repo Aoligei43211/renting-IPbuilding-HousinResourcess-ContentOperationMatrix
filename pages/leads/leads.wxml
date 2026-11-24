@@ -1,13 +1,16 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">LOCAL · LEADS & ATTRIBUTION</text>
-    <text class="title">线索库与文案归因</text>
-    <text class="subtitle">看得到每个客户从哪条文案来，也看得到下一步该说什么</text>
+    <view class="title-row">
+      <text class="title">线索库与文案归因</text>
+      <text class="page-ver">v1 · 1124</text>
+    </view>
+    <text class="subtitle">每条线索自动打 A/B/C/D 意向等级，先跟 A 类，不浪费电话</text>
   </view>
 
   <view wx:if="{{!loggedIn}}" class="login-panel">
     <text class="login-title">登录查看线索</text>
-    <text class="login-desc">登录后可查看客户档案、跟进状态、跟进话术与文案归因</text>
+    <text class="login-desc">登录后可查看客户档案、ABCD 意向分级、跟进状态、跟进话术与文案归因</text>
     <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="doLogin">微信一键登录</button>
   </view>
 
@@ -15,7 +18,6 @@
     <view class="tabbar">
       <view class="tab-item {{tab === 'leads' ? 'active' : ''}}" data-tab="leads" bindtap="switchTab"><text>线索档案</text></view>
       <view class="tab-item {{tab === 'attribution' ? 'active' : ''}}" data-tab="attribution" bindtap="switchTab"><text>文案归因</text></view>
-      <view class="tab-item {{tab === 'intent' ? 'active' : ''}}" data-tab="intent" bindtap="switchTab"><text>意向速判</text></view>
     </view>
 
     <block wx:if="{{tab === 'leads'}}">
@@ -25,6 +27,7 @@
           <view class="stat-item"><text class="stat-num">{{stats.attributed}}</text><text class="stat-label">可归因</text></view>
           <view class="stat-item"><text class="stat-num">{{stats.conversion}}%</text><text class="stat-label">带看/成交率</text></view>
         </view>
+        <text class="hint">A 类 {{gradeCounts.A}} · B 类 {{gradeCounts.B}} · C 类 {{gradeCounts.C}} · D 类 {{gradeCounts.D}}（规则确定性评分，不消耗模型算力）</text>
       </view>
 
       <view class="card entry-card">
@@ -41,22 +44,28 @@
           <picker mode="selector" range="{{statusOptions}}" range-key="name" value="{{statusIndex}}" bindchange="onStatus">
             <text class="result-refresh">{{statusOptions[statusIndex].name}} ▾</text>
           </picker>
-          <text class="result-refresh {{sortByIntent ? 'on' : ''}}" bindtap="toggleIntentSort">{{sortByIntent ? '意向优先' : '时间优先'}}</text>
+          <text class="result-refresh {{sortByIntent ? 'on' : ''}}" bindtap="toggleIntentSort">{{sortByIntent ? '按分级' : '按时间'}}</text>
           <text class="result-refresh" bindtap="loadLeads">刷新</text>
+        </view>
+      </view>
+
+      <view class="grade-filter">
+        <view wx:for="{{gradeOptions}}" wx:key="key" class="grade-chip {{gradeFilter === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="setGrade">
+          <text>{{item.name}}</text><text class="grade-count">{{item.count}}</text>
         </view>
       </view>
 
       <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
       <view wx:if="{{!loading && total === 0}}" class="empty">
-        <text class="empty-title">还没有客户线索</text>
-        <text class="empty-desc">先获取留资入口，发布后客户提交的数据会显示在这里</text>
+        <text class="empty-title">{{totalAll === 0 ? '还没有客户线索' : '该分级暂无客户'}}</text>
+        <text class="empty-desc">{{totalAll === 0 ? '先获取留资入口，发布后客户提交的数据会显示在这里' : '切回「全部」可以看到其他等级的客户'}}</text>
       </view>
 
       <view wx:for="{{leadItems}}" wx:key="id" class="card lead-card">
         <view class="lead-top">
           <text class="lead-name">{{item.name}}</text>
           <view class="lead-top-right">
-            <text class="badge {{item.intentLevel === 'high' ? 'red' : (item.intentLevel === 'medium' ? 'amber' : 'gray')}}">{{item.intentName}} {{item.intentScore}}</text>
+            <text class="badge {{item.intentGradeTone}}">{{item.intentGradeName}} {{item.intentScore}}</text>
             <text class="badge {{item.status === 'deal' ? 'green' : (item.status === 'lost' ? 'gray' : 'amber')}}">{{item.statusName}}</text>
             <text class="lead-time">{{item.timeText}}</text>
           </view>
@@ -78,10 +87,19 @@
         <block wx:if="{{expandedId === item.id && detail}}">
           <view class="detail-box">
             <text class="detail-title">详细档案</text>
+            <view class="grade-box">
+              <view class="grade-head">
+                <text class="badge {{detail.intentGradeTone}}">{{detail.intentGradeName}}</text>
+                <text class="grade-score">{{detail.intentScore}} 分</text>
+                <text wx:if="{{detail.intentRisk}}" class="badge red">风险</text>
+                <text class="grade-full">{{detail.intentGradeFull}}</text>
+              </view>
+              <text class="detail-line">判定依据：{{detail.intentWhy}}</text>
+              <text class="detail-line action">建议动作：{{detail.intentHint}}</text>
+            </view>
             <text class="detail-line">需求：{{detail.demand_detail || detail.demand_type || '—'}}</text>
             <text class="detail-line">赛道：{{detail.vertical === 'property' ? '买房' : '租房'}} · 城市：{{detail.city || '—'}} · 房源编号：{{detail.listing_id || '—'}}</text>
             <text class="detail-line">来源：{{detail.source || '—'}} · 归因码：{{detail.track_code || '无'}}</text>
-            <text wx:if="{{intentText}}" class="detail-line intent-line">{{intentText}}</text>
             <text class="detail-line">{{hint}}</text>
             <textarea class="textarea short" placeholder="跟进备注…" value="{{noteText}}" bindinput="onNote" />
             <view class="detail-actions">
@@ -126,73 +144,7 @@
         <button class="mini-button inline-btn" data-tk="{{item.trackCode}}" bindtap="copyTrackEntry">复制带归因码的留资入口</button>
       </view>
     </block>
-
-    <!-- 意向速判：从独立页合入，只做打分与话术建议，不自动发送 -->
-    <block wx:if="{{tab === 'intent'}}">
-      <view class="notice soft">
-        <text class="notice-text">合规提示：不采集平台数据、不自动私信、不批量触达。请手动复制客户原话，逐条判断后在平台内一对一回复。</text>
-      </view>
-      <view class="card input-card">
-        <view class="row space">
-          <text class="field-label">赛道</text>
-          <view class="pills">
-            <view wx:for="{{itVerticals}}" wx:key="key" class="pill {{itVerticalIndex === index ? 'on' : ''}}" data-i="{{index}}" bindtap="itOnVertical"><text>{{item.name}}</text></view>
-          </view>
-        </view>
-        <view class="row space">
-          <text class="field-label">来源平台</text>
-          <picker mode="selector" range="{{itSources}}" value="{{itSourceIndex}}" bindchange="itOnSource">
-            <text class="picker-value">{{itSource}} ▾</text>
-          </picker>
-        </view>
-        <textarea class="textarea" placeholder="每行粘贴一条客户原话，例如：这套两室多少钱？明天能看房吗？" value="{{itInput}}" bindinput="itOnInput" />
-        <view class="input-actions">
-          <text class="link" bindtap="itExample">填入示例</text>
-          <text class="link" bindtap="itClear">清空</text>
-        </view>
-        <button class="primary-button" bindtap="itAnalyze">开始打分</button>
-      </view>
-
-      <block wx:if="{{itAnalyzed && itSummary}}">
-        <view class="card stat-card">
-          <text class="section-title">本次研判 · {{itSummary.total}} 条</text>
-          <view class="stat-row">
-            <view class="stat-item"><text class="stat-num red">{{itSummary.high}}</text><text class="stat-label">高意向</text></view>
-            <view class="stat-item"><text class="stat-num amber">{{itSummary.medium}}</text><text class="stat-label">中意向</text></view>
-            <view class="stat-item"><text class="stat-num">{{itSummary.low}}</text><text class="stat-label">低意向</text></view>
-            <view class="stat-item"><text class="stat-num">{{itSummary.risk}}</text><text class="stat-label">风险</text></view>
-          </view>
-          <text class="hint">规则确定性打分，不消耗模型算力；风险项（导流/同行）已自动沉底。</text>
-        </view>
-        <view wx:for="{{itResults}}" wx:key="ref" class="card result-card">
-          <view class="result-top" data-ref="{{item.ref}}" bindtap="itToggle">
-            <text class="rank">{{item.ref}}</text>
-            <text class="badge {{item.level === 'high' ? 'red' : (item.level === 'medium' ? 'amber' : 'gray')}}">{{item.levelName}} {{item.score}}</text>
-            <text wx:if="{{item.highRisk}}" class="badge risk">风险</text>
-            <text class="result-text">{{item.text}}</text>
-          </view>
-          <view wx:if="{{itExpandedRef === item.ref}}" class="result-detail">
-            <text class="detail-line">判定依据：{{item.explain}}</text>
-            <text class="detail-line action">建议动作：{{item.action}}</text>
-            <view class="detail-actions">
-              <button class="mini-button" data-ref="{{item.ref}}" bindtap="itShowReply">查看回复话术</button>
-            </view>
-          </view>
-        </view>
-      </block>
-    </block>
   </block>
-
-  <view wx:if="{{itActiveReply}}" class="mask" bindtap="itHideReply">
-    <view class="sheet" catchtap="">
-      <text class="sheet-title">合规回复建议</text>
-      <text wx:if="{{itActiveReply.note}}" class="sheet-note">{{itActiveReply.note}}</text>
-      <view class="reply-box"><text class="reply-text">{{itActiveReply.text}}</text></view>
-      <text class="sheet-desc">话术已过合规扫描。请复制到平台内手动、一对一发送；本工具不会自动发送。</text>
-      <button class="primary-button" bindtap="itCopyReply">复制话术</button>
-      <button class="secondary-button" bindtap="itHideReply">关闭</button>
-    </view>
-  </view>
 
   <view wx:if="{{showEntry}}" class="mask" bindtap="hideEntry">
     <view class="sheet" catchtap="">

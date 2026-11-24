@@ -51,6 +51,61 @@ function maskPhone(p) {
   return s.length > 6 ? s.slice(0, 3) + '***' : s;
 }
 
+function parseKeys(v) {
+  if (!v) return [];
+  if (Array.isArray(v)) return v;
+  try {
+    var a = JSON.parse(v);
+    return Array.isArray(a) ? a : [];
+  } catch (e) { return []; }
+}
+
+// 线索自述文本：客户自己说的话，才是判断意向的唯一依据
+function leadText(r) {
+  return [r.demand_type, r.budget, r.area, r.move_in, r.demand_detail, r.note]
+    .filter(function (x) { return x && String(x).trim(); })
+    .join(' ');
+}
+
+// 把一条线索补上 ABCD 意向等级、判定依据与建议动作。
+// 打分是确定性规则，不调模型、不消耗算力；历史线索没落库分数时按同样规则现算，
+// 保证列表里每条都有等级，可按 A→D 排序跟进。
+function decorateLead(r) {
+  if (!r) return r;
+  var scored = intent.scoreText(leadText(r), {
+    vertical: r.vertical || 'rental',
+    source: r.source || '',
+  });
+  var storedScore = Number(r.intent_score || 0);
+  var score = storedScore > 0 ? storedScore : scored.score;
+  var riskKeys = parseKeys(r.intent_risk);
+  var storedHighRisk = riskKeys.some(function (k) { return k === 'offsite' || k === 'peer'; });
+  var highRisk = storedHighRisk || scored.highRisk;
+  var g = intent.gradeOf(score, highRisk);
+
+  r.intentScore = score;
+  r.intentGrade = g.key;
+  r.intentGradeName = g.short;
+  r.intentGradeFull = g.name;
+  r.intentGradeTone = g.tone;
+  r.intentHint = g.hint;
+  r.intentWhy = intent.explain(scored);
+  r.intentRisk = highRisk;
+  r.maskedPhone = maskPhone(r.phone);
+  return r;
+}
+
+// A/B/C/D 人数分布（线索页筛选与总览用）
+function gradeSummary(items) {
+  var out = { total: 0, A: 0, B: 0, C: 0, D: 0 };
+  (items || []).forEach(function (x) {
+    var k = x && x.intentGrade ? x.intentGrade : 'D';
+    out[k] = (out[k] || 0) + 1;
+    out.total++;
+  });
+  return out;
+}
+
 // 构造并校验一条线索记录（不落库）。匿名留资页 submitLead 与房源详情 contactPublisher 共用，
 // 保证两条入口的字段校验、长度截断、控制字符过滤与意向打分完全一致，杜绝详情表单绕过。
 // strictOwner：URL 参数入口需白名单防伪造；房源详情的 ownerCode 来自 DB 记录，可跳过该检查。
@@ -120,13 +175,7 @@ async function listMyLeads(limit, status) {
   var q = cloud.database.from('leads').select('*').eq('owner_code', uid).is('deleted_at', null);
   if (status && status !== 'all') q = q.eq('status', status);
   var rows = unwrap(await q.order('created_at', { ascending: false }).limit(limit || 200));
-  return (rows || []).map(function (r) {
-    r.maskedPhone = maskPhone(r.phone);
-    r.intentScore = r.intent_score || 0;
-    r.intentLevel = r.intent_level || 'low';
-    r.intentName = intent.GRADES.find(function (g) { return g.key === r.intentLevel; }).name;
-    return r;
-  });
+  return (rows || []).map(decorateLead);
 }
 
 // 管理后台视角：RLS 已按角色和城市收窄，这里统一排除软删除并补状态过滤
@@ -134,13 +183,13 @@ async function listVisibleLeads(limit, status) {
   var q = cloud.database.from('leads').select('*').is('deleted_at', null);
   if (status && status !== 'all') q = q.eq('status', status);
   var rows = unwrap(await q.order('created_at', { ascending: false }).limit(limit || 200));
-  return rows || [];
+  return (rows || []).map(decorateLead);
 }
 
 async function getLead(id) {
   var q = await scopedQuery('*');
   var rows = unwrap(await q.eq('id', id).is('deleted_at', null).limit(1));
-  return rows && rows[0];
+  return rows && rows[0] ? decorateLead(rows[0]) : null;
 }
 
 async function updateLeadStatus(id, status, note) {
@@ -237,7 +286,9 @@ module.exports = {
   listEvents: listEvents,
   softDeleteLead: softDeleteLead,
   maskPhone: maskPhone,
+  decorateLead: decorateLead,
+  gradeSummary: gradeSummary,
   summarizeStats: summarizeStats,
   scoreDemand: function (text, ctx) { return intent.scoreText(text, ctx); },
-  gradeNames: function () { return intent.GRADES.map(function (g) { return { key: g.key, name: g.name }; }); },
+  gradeNames: function () { return intent.ABCD.map(function (g) { return { key: g.key, name: g.short }; }); },
 };

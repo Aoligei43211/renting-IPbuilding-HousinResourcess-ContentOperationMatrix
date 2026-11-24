@@ -2,6 +2,9 @@
 .hero { display: flex; flex-direction: column; }
 .eyebrow { color: #1769e0; font-size: 20rpx; font-weight: 600; letter-spacing: 3rpx; }
 .title { margin-top: 12rpx; font-size: 44rpx; font-weight: 700; line-height: 1.25; }
+.title-row { display: flex; align-items: center; margin-top: 12rpx; }
+.title-row .title { margin-top: 0; }
+.page-ver { margin-left: 14rpx; padding: 4rpx 14rpx; border-radius: 999rpx; background: #eef4fe; color: #1769e0; font-size: 20rpx; }
 .subtitle { margin-top: 10rpx; color: #646a73; font-size: 25rpx; line-height: 1.6; }
 .login-panel { margin-top: 40rpx; padding: 48rpx 32rpx; border: 2rpx solid #e5e8eb; border-radius: 20rpx; background: #fff; display: flex; flex-direction: column; }
 .login-title { font-size: 34rpx; font-weight: 600; }
@@ -44,8 +47,19 @@
 .badge.amber { background: #c98a17; }
 .badge.gray { background: #8a9099; }
 .badge.red { background: #d4382e; }
+.badge.dark { background: #4e5359; }
 .result-refresh.on { background: #1769e0; color: #fff; padding: 4rpx 14rpx; border-radius: 999rpx; }
-.intent-line { color: #a33a10; background: #fdf2e9; padding: 10rpx 14rpx; border-radius: 10rpx; }
+
+/* ABCD 意向分级：筛选 + 档案里的判定依据 */
+.grade-filter { display: flex; margin-top: 18rpx; }
+.grade-chip { display: flex; align-items: center; margin-right: 14rpx; padding: 12rpx 20rpx; border-radius: 999rpx; background: #fff; border: 2rpx solid #e5e8eb; color: #5b6168; font-size: 24rpx; }
+.grade-chip.on { background: #1769e0; border-color: #1769e0; color: #fff; }
+.grade-count { margin-left: 8rpx; font-size: 22rpx; opacity: 0.75; }
+.grade-box { margin-top: 14rpx; padding: 18rpx; border-radius: 12rpx; background: #f7f9fc; }
+.grade-head { display: flex; align-items: center; flex-wrap: wrap; }
+.grade-score { margin-left: 12rpx; color: #1769e0; font-size: 26rpx; font-weight: 600; }
+.grade-full { margin-left: 12rpx; color: #646a73; font-size: 23rpx; }
+.detail-line.action { color: #1b6e4a; }
 .detail-box, .scripts-box, .timeline-box { margin-top: 24rpx; padding-top: 24rpx; border-top: 2rpx solid #eef0f3; }
 .detail-title { display: block; margin-bottom: 14rpx; font-size: 28rpx; font-weight: 600; }
 .detail-line { display: block; margin-top: 8rpx; color: #4e5359; font-size: 24rpx; line-height: 1.6; }
@@ -71,24 +85,6 @@
 .path-box { margin-top: 24rpx; padding: 22rpx; border-radius: 12rpx; background: #f7f8fa; }
 .path-text { color: #1769e0; font-size: 24rpx; word-break: break-all; line-height: 1.5; }
 
-/* 意向速判（合入的第三个 tab） */
-.notice.soft { background: #f5f6f8; }
-.notice.soft .notice-text { color: #646a73; }
+/* 通用 */
 .row { display: flex; align-items: center; }
-.space { justify-content: space-between; margin-bottom: 20rpx; }
-.field-label { font-size: 26rpx; color: #3a3f45; font-weight: 600; }
-.pills { display: flex; }
-.pill { padding: 8rpx 26rpx; border-radius: 999rpx; background: #f0f2f5; color: #5b6168; font-size: 24rpx; margin-left: 12rpx; }
-.pill.on { background: #1769e0; color: #fff; }
-.picker-value { font-size: 26rpx; color: #1769e0; }
-.input-actions { display: flex; justify-content: flex-end; margin: 8rpx 0 18rpx; }
-.link { font-size: 24rpx; color: #1769e0; margin-left: 30rpx; }
-.result-top { display: flex; align-items: center; flex-wrap: wrap; }
-.rank { width: 44rpx; height: 44rpx; line-height: 44rpx; text-align: center; border-radius: 50%; background: #eef1f5; color: #6b7178; font-size: 24rpx; margin-right: 14rpx; }
-.result-text { flex: 1; min-width: 100%; font-size: 26rpx; color: #2b2f34; margin-top: 12rpx; line-height: 1.6; }
-.result-detail { margin-top: 16rpx; padding-top: 16rpx; border-top: 1rpx solid #eef0f3; }
-.detail-line { display: block; font-size: 24rpx; color: #4e5359; line-height: 1.6; margin-top: 6rpx; }
-.detail-line.action { color: #1b6e4a; }
 .mini-button { background: #eef4fe; color: #1769e0; font-size: 24rpx; border-radius: 10rpx; padding: 12rpx 24rpx; }
-.reply-box { background: #f7f8fa; border-radius: 12rpx; padding: 18rpx; margin: 18rpx 0; }
-.reply-text { font-size: 26rpx; color: #2b2f34; line-height: 1.7; }

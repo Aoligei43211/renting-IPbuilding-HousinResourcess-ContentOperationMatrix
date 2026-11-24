@@ -183,8 +183,7 @@ hedong/
 │   ├── team/         团队与城市管理员邀请码
 │   ├── studio/       文案工作台（🔒 仅主管理员/城市管理员）
 │   ├── lead/         匿名留资页（带归因码）
-│   ├── leads/        线索库与归因（3 个 tab：线索档案/文案归因/意向速判）
-│   ├── intent/       意向速判（历史独立页，入口已并入 leads，保留仅兼容）
+│   ├── leads/        线索库与归因（2 个 tab：线索档案/文案归因；每条线索自动 A/B/C/D 分级）
 │   └── video/        视频工作台 + 预览页（🔒 仅管理员）
 ├── utils/                             # 17 个业务模块（前端与服务端共用）
 │   ├── compliance.js      ★ 确定性合规后置层（规则在 data/compliance-rules.js）
@@ -308,7 +307,7 @@ hedong/
 | 成员管理 / 角色设置 / 主管理员转让              | RPC `set_user_role` / `transfer_owner`（仅 owner）        | ✅     |
 | 管理员后台入口聚合（无身份栏/统计卡，房源管理显待核验角标） | `pages/admin`                                            | ✅     |
 | 房源核验迁移到房源管理：看详情/媒体、改全字段、上架驳回 | `pages/manage` + `pages/audit`                           | ✅     |
-| 意向速判并入「客户线索与归因」第三 tab             | `pages/leads`                                            | ✅     |
+| 线索自动 A/B/C/D 意向分级（无独立速判入口，可筛选/排序） | `pages/leads` + `utils/leads.js` `decorateLead`     | ✅     |
 | 文案与视频工作台锁定管理员（直接输路径也拦截）        | `pages/studio` `pages/video` `onLoad` 守卫                 | ✅     |
 
 ### 5.4 线索与归因

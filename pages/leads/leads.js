@@ -3,32 +3,41 @@ const video = require('../../utils/video.js');
 const attribution = require('../../utils/attribution.js');
 const followup = require('../../utils/followup.js');
 const SCHEMA = require('../../data/listing-schema.js');
-const intent = require('../../utils/intent-score.js');
+
+var GRADE_ORDER = { A: 0, B: 1, C: 2, D: 3 };
+var GRADE_LABELS = [
+  { key: 'all', name: '全部' },
+  { key: 'A', name: 'A 类' },
+  { key: 'B', name: 'B 类' },
+  { key: 'C', name: 'C 类' },
+  { key: 'D', name: 'D 类' },
+];
+
+function buildGradeOptions(counts) {
+  var c = counts || { total: 0 };
+  return GRADE_LABELS.map(function (d) {
+    return {
+      key: d.key,
+      name: d.name,
+      count: d.key === 'all' ? (c.total || 0) : (c[d.key] || 0),
+    };
+  });
+}
 
 Page({
   data: {
     tab: 'leads',
     loggedIn: false, loading: false, error: '',
-    leadItems: [], total: 0, stats: null,
+    leadItems: [], total: 0, totalAll: 0, stats: null,
+    gradeCounts: { total: 0, A: 0, B: 0, C: 0, D: 0 },
+    gradeOptions: buildGradeOptions(null),
+    gradeFilter: 'all',
     statusOptions: [{ key: 'all', name: '全部' }].concat(SCHEMA.LEAD_STATUS),
     statusIndex: 0,
-    expandedId: null, detail: null, events: [], scripts: [], hint: '', noteText: '', intentText: '',
+    expandedId: null, detail: null, events: [], scripts: [], hint: '', noteText: '',
     myCode: '', entryPath: '', showEntry: false,
     summary: null, advice: [],
     sortByIntent: false,
-    // 意向速判（已从独立页合入本页第三个 tab，字段加 it 前缀避免与归因 summary 冲突）
-    itVertical: 'rental',
-    itSource: '抖音',
-    itSources: ['抖音', '小红书', '快手', '视频号', '其他'],
-    itSourceIndex: 0,
-    itVerticals: [{ key: 'rental', name: '租房' }, { key: 'property', name: '买房' }],
-    itVerticalIndex: 0,
-    itInput: '',
-    itResults: [],
-    itSummary: null,
-    itAnalyzed: false,
-    itExpandedRef: null,
-    itActiveReply: null,
   },
 
   onLoad(options) {
@@ -66,7 +75,15 @@ Page({
 
   switchTab(e) { this.setData({ tab: e.currentTarget.dataset.tab, error: '' }); },
   onStatus(e) { this.setData({ statusIndex: Number(e.detail.value) }); this.loadLeads(); },
-  toggleIntentSort() { this.setData({ sortByIntent: !this.data.sortByIntent }, () => this.loadLeads()); },
+  toggleIntentSort() {
+    this.setData({ sortByIntent: !this.data.sortByIntent }, () => this.applyGrade());
+  },
+
+  // A/B/C/D 客户分级筛选：默认全部，点某一类只看该类客户
+  setGrade(e) {
+    var key = e.currentTarget.dataset.key || 'all';
+    this.setData({ gradeFilter: key }, () => this.applyGrade());
+  },
 
   formatDate(iso) {
     if (!iso) return '';
@@ -84,19 +101,37 @@ Page({
       items.forEach(function (it) {
         it.timeText = this.formatDate(it.created_at);
         it.statusName = SCHEMA.getStatusName(it.status);
-        it.maskedPhone = leads.maskPhone(it.phone);
       }, this);
-      if (this.data.sortByIntent) {
-        items.sort(function (a, b) { return (b.intentScore || 0) - (a.intentScore || 0); });
-      }
+      this._allItems = items;
+      var counts = leads.gradeSummary(items);
       this.setData({
-        leadItems: items, total: items.length,
+        totalAll: items.length,
         stats: leads.summarizeStats(items),
+        gradeCounts: counts,
+        gradeOptions: buildGradeOptions(counts),
         loading: false,
       });
+      this.applyGrade();
     } catch (err) {
       this.setData({ loading: false, error: (err && err.message) || '加载失败' });
     }
+  },
+
+  // 分级过滤 + 排序（A→D；同级别按分数降序）
+  applyGrade() {
+    var key = this.data.gradeFilter;
+    var list = (this._allItems || []).filter(function (it) {
+      return key === 'all' || it.intentGrade === key;
+    });
+    if (this.data.sortByIntent) {
+      list = list.slice().sort(function (a, b) {
+        var ga = GRADE_ORDER[a.intentGrade] == null ? 9 : GRADE_ORDER[a.intentGrade];
+        var gb = GRADE_ORDER[b.intentGrade] == null ? 9 : GRADE_ORDER[b.intentGrade];
+        if (ga !== gb) return ga - gb;
+        return (b.intentScore || 0) - (a.intentScore || 0);
+      });
+    }
+    this.setData({ leadItems: list, total: list.length });
   },
 
   async loadAttribution() {
@@ -122,15 +157,9 @@ Page({
       var evs = await leads.listEvents(id);
       evs.forEach(function (x) { x.timeText = this.formatDate(x.created_at); }, this);
       var scripts = followup.buildScripts(d, { vertical: d.vertical });
-      var intentText = '';
-      try {
-        var scored = leads.scoreDemand([d.demand_detail, d.note].filter(Boolean).join(' '), { vertical: d.vertical });
-        intentText = '意向判定：' + scored.levelName + ' ' + scored.score + ' 分 · ' + (scored.hits.map(function (h) { return h.label; }).join('、') || '需求较笼统') + '。' + (scored.highRisk ? ' 含站外导流/同行特征，勿在站内回复联系方式。' : '') + ' ' + scored.action;
-      } catch (e) {}
       this.setData({
         expandedId: id, detail: d, events: evs, scripts: scripts,
         hint: followup.statusHint(d.status), noteText: d.follow_up_note || '',
-        intentText: intentText,
       });
     } catch (err) { this.setData({ error: (err && err.message) || '加载详情失败' }); }
   },
@@ -197,7 +226,6 @@ Page({
 
   copyTrackEntry(e) {
     var tk = e.currentTarget.dataset.tk;
-    var self = this;
     leads.getMyCode().then(function (code) {
       if (!code) return;
       var path = leads.buildLeadPath(code, '短视频文案', { trackCode: tk });
@@ -213,57 +241,4 @@ Page({
     wx.setClipboardData({ data: e.currentTarget.dataset.phone, success: function () { wx.showToast({ title: '号码已复制', icon: 'success' }); } });
   },
   callPhone(e) { wx.makePhoneCall({ phoneNumber: e.currentTarget.dataset.phone }); },
-
-  // ===== 意向速判（合入自 pages/intent，只分析不发送）=====
-  itOnVertical(e) {
-    var i = Number(e.currentTarget.dataset.i);
-    this.setData({ itVerticalIndex: i, itVertical: this.data.itVerticals[i].key });
-  },
-  itOnSource(e) {
-    var i = Number(e.detail.value);
-    this.setData({ itSourceIndex: i, itSource: this.data.itSources[i] });
-  },
-  itOnInput(e) { this.setData({ itInput: e.detail.value }); },
-  itExample() {
-    this.setData({
-      itInput: [
-        '这套两室一厅多少钱？面积多大？我想明天实地看看',
-        '总价300万以内，首套，想在这周看下学附近的房子',
-        '有没有房',
-        '加个微信私下聊，我给你返点',
-      ].join('\n'),
-    });
-  },
-  itAnalyze() {
-    var lines = (this.data.itInput || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
-    if (!lines.length) { wx.showToast({ title: '请先粘贴客户原话（每行一条）', icon: 'none' }); return; }
-    var items = lines.map(function (t, i) { return { ref: String(i + 1), text: t }; });
-    var results = intent.scoreBatch(items, { vertical: this.data.itVertical, source: this.data.itSource });
-    results.forEach(function (r) {
-      r.explain = intent.explain(r);
-      r.reply = intent.buildReply(r, { vertical: r.vertical, source: r.source });
-    });
-    this.setData({
-      itResults: results, itSummary: intent.summarize(results), itAnalyzed: true,
-      itExpandedRef: null, itActiveReply: null,
-    });
-  },
-  itToggle(e) {
-    var ref = e.currentTarget.dataset.ref;
-    this.setData({ itExpandedRef: this.data.itExpandedRef === ref ? null : ref });
-  },
-  itShowReply(e) {
-    var ref = String(e.currentTarget.dataset.ref);
-    var item = this.data.itResults.find(function (r) { return r.ref === ref; });
-    this.setData({ itActiveReply: item ? item.reply : null });
-  },
-  itHideReply() { this.setData({ itActiveReply: null }); },
-  itCopyReply() {
-    var r = this.data.itActiveReply;
-    if (!r) return;
-    wx.setClipboardData({ data: r.text, success: function () { wx.showToast({ title: '话术已复制，请在平台内手动发送', icon: 'none' }); } });
-  },
-  itClear() {
-    this.setData({ itInput: '', itResults: [], itSummary: null, itAnalyzed: false, itExpandedRef: null, itActiveReply: null });
-  },
 });

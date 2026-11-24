@@ -132,6 +132,24 @@ function buildReply(result, ctx) {
   };
 }
 
+// ABCD 客户分级 —— 把分数翻译成销售能直接执行的优先顺序
+// A 高意向、B 中意向、C 低意向、D 无效/风险；有高危风险（导流/同行）一律 D，不看分数
+var ABCD = [
+  { key: 'A', short: 'A 类', name: 'A 类 · 高意向', tone: 'red', min: 46, hint: '5 分钟内人工首次联系，优先匹配真实在架房源' },
+  { key: 'B', short: 'B 类', name: 'B 类 · 中意向', tone: 'amber', min: 22, hint: '2 小时内回复，先补齐预算、区域、入住时间' },
+  { key: 'C', short: 'C 类', name: 'C 类 · 低意向', tone: 'gray', min: 1, hint: '内容培育为主，不主动打扰、不批量触达' },
+  { key: 'D', short: 'D 类', name: 'D 类 · 无效/风险', tone: 'dark', min: 0, hint: '导流/同行/广告或没提找房需求，不投入跟进' },
+];
+
+function gradeOf(score, highRisk) {
+  var s = Number(score) || 0;
+  if (highRisk) return ABCD[3];
+  for (var i = 0; i < ABCD.length; i++) {
+    if (s >= ABCD[i].min) return ABCD[i];
+  }
+  return ABCD[3];
+}
+
 // 汇总统计（给后台展示）
 function summarize(results) {
   var list = results || [];
@@ -165,5 +183,7 @@ module.exports = {
   buildReply: buildReply,
   summarize: summarize,
   explain: explain,
+  gradeOf: gradeOf,
   GRADES: S.GRADES,
+  ABCD: ABCD,
 };
