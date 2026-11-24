@@ -227,7 +227,9 @@ async function createListing(payload) {
     building: String(payload.building || '').slice(0, 60),
     orientation: payload.orientation || '',
     decoration: payload.decoration || '',
-    term_months: payload.term_months || null,
+    // 最后一道闸门：无论调用方传「3个月」还是 3，都归一化成 integer 月数；
+    // 数据库 term_months 是 integer，直接写文案会报 invalid input syntax for type integer。
+    term_months: SCHEMA.normalizeTermMonths(payload.term_months),
     move_in: payload.move_in || '',
     facilities: payload.facilities || '',
     school_zone: payload.school_zone || '',
@@ -281,6 +283,38 @@ function parsePaths(json) {
   try { var a = JSON.parse(json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
 }
 
+// 上传通道说明（关键）：
+// 真机上 SDK 的 miniProgramFetch 走 wx.request，把 ArrayBuffer 塞进 data 会被微信网络层
+// 以 net::ERR_FAILED 拒绝，且对大小/格式都有隐性限制。为支持任意大小、保留原始格式，
+// 已在 utils/workbuddy-cloud-diagnostics.js 的适配层把「POST + ArrayBuffer」请求自动转成
+// 微信原生 wx.uploadFile（multipart/form-data，Supabase Storage 的标准上传协议），
+// SDK 上层（这里）无需改动调用方式，仍然 cloud.storage.upload(path, ab, opts)。
+// 因此这里不再压缩图片——原图原样上传，PNG/JPEG/HEIC/视频都按真实扩展名与 MIME 保存。
+
+// 单次上传：先按真实 MIME；若上层降级到 wx.request 通道且被拒，再用 octet-stream 重试一次。
+// 正常真机走 uploadFile 通道，第一次即成功，不会触发重试。
+async function uploadOne(path, ab, ct, bytes) {
+  var r = await cloud.storage.upload(path, ab, { contentType: ct, upsert: false });
+  if (!r.error) return;
+  var msg = (r.error && r.error.message) || '未知错误';
+  if (!/ERR_FAILED|request:fail|net::|network/i.test(msg)) throw new Error('上传失败：' + msg);
+  console.warn('[uploadMedia] 上传失败，改用 octet-stream 重试', bytes, ct, msg);
+  var r2 = await cloud.storage.upload(path, ab, { contentType: 'application/octet-stream', upsert: false });
+  if (r2.error) throw new Error('上传失败：' + ((r2.error && r2.error.message) || msg));
+}
+
+// 按真实扩展名推断 MIME；未知类型按 kind 兜底。让 PNG/HEIC/webm 等原格式都能正确存储与展示。
+function mimeForExt(ext, kind) {
+  var map = {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif',
+    webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp',
+    mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/mp4',
+    mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
+  };
+  if (map[ext]) return map[ext];
+  return kind === 'video' ? 'video/mp4' : kind === 'voice' ? 'audio/mpeg' : 'image/jpeg';
+}
+
 async function uploadMedia(tempPaths, kind) {
   if (!tempPaths || !tempPaths.length) return [];
   await ensureLogin();
@@ -290,13 +324,22 @@ async function uploadMedia(tempPaths, kind) {
   var stamp = Date.now();
   for (var i = 0; i < tempPaths.length; i++) {
     var p = tempPaths[i];
-    var ext = (p.split('.').pop() || 'jpg').toLowerCase();
-    if (ext.length > 5) ext = kind === 'video' ? 'mp4' : kind === 'voice' ? 'mp3' : 'jpg';
+    // 原样上传，不压缩：保留原始格式与清晰度，大小不受 wx.request 限制（走 uploadFile 通道）。
+    var ext = (p.split('.').pop() || '').toLowerCase();
+    if (!ext || ext.length > 5 || !/^[a-z0-9]+$/.test(ext)) {
+      ext = kind === 'video' ? 'mp4' : kind === 'voice' ? 'm4a' : 'jpg';
+    }
     var ab = fs.readFileSync(p);
+    var bytes = (ab && ab.byteLength) || 0;
     var path = cloud.storage.sharedPath(uid, 'listings/' + kind + '/' + stamp + '_' + i + '.' + ext);
-    var ct = kind === 'video' ? 'video/mp4' : kind === 'voice' ? 'audio/mpeg' : 'image/jpeg';
-    var r = await cloud.storage.upload(path, ab, { contentType: ct, upsert: false });
-    if (r.error) throw new Error('上传失败：' + r.error.message);
+    var ct = mimeForExt(ext, kind);
+    console.info('[uploadMedia] 上传', { kind: kind, index: i, bytes: bytes, contentType: ct, ext: ext, path: path });
+    try {
+      await uploadOne(path, ab, ct, bytes);
+    } catch (e) {
+      throw new Error('第 ' + (i + 1) + ' 个' + (kind === 'evidence' ? '凭证图' : kind === 'image' ? '房源图片' : kind === 'video' ? '视频' : '语音') +
+        '上传失败（' + bytes + ' 字节）：' + (e && e.message) + '。请确认手机网络正常，且微信公众平台已把 mp-api.app.workbuddy.host 加入 uploadFile 合法域名后重试。');
+    }
     out.push(path);
   }
   return out;

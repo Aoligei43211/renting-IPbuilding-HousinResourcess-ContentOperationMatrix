@@ -11,6 +11,7 @@
 | 2 | [`2026-11-22-bootstrap-code-hash.sql`](./2026-11-22-bootstrap-code-hash.sql) | 激活码明文比对 → SHA-256 哈希比对 + 哈希自动同步触发器 + 完整 `claim_owner` 替换 | 是 | pgcrypto（脚本内创建）、脚本 1 的 `lst_*` 函数 |
 | 3 | [`2026-11-23-commerce-reserve.sql`](./2026-11-23-commerce-reserve.sql) | 商业化**纯结构预留**：`contracts`/`payouts`/`memberships` 三张空表（RLS 默认全拒绝、无 policy、无权限）+ `leads`/`inquiries.contract_id` + `profiles.member_tier`/`org_license_no`；无金额/账号/合同正文列、无写接口 | 是 | 脚本 1 的 `profiles`、`leads`、`inquiries` 已存在 |
 | 4 | [`2026-11-24-evidence-images.sql`](./2026-11-24-evidence-images.sql) | 真实性凭证图片：`listings.evidence_images` text 列（存路径 JSON，敏感）；不进公开读白名单/视图、不改 RLS、不改审核触发 | 是 | 脚本 1 的 `listings` 表 |
+| 5 | [`2026-11-24-trigger-evidence-images.sql`](./2026-11-24-trigger-evidence-images.sql) | 审核触发器同步：真实性闸门改为「凭证编号或凭证图片二选一」；INSERT 仍强制 offline+pending；出租/出售同一闸门 | 是 | 脚本 4 的 `listings.evidence_images` 列 |
 
 ## 云端环境（唯一一套）
 
@@ -29,7 +30,7 @@
 
 > ⚠️ **执行通道限制**：WorkBuddy 云服务的 SQL 通道走 prepared statement，
 > **一次只能提交一条语句**（多条会报 `DATABASE_42601: cannot insert multiple commands into a prepared statement`）。
-> 因此两个脚本都需要按 Part 拆开逐条提交；能合并的 DDL 已在脚本里写成
+> 因此迁移脚本都需要按 Part 拆开逐条提交；能合并的 DDL 已在脚本里写成
 > `ALTER TABLE ... ADD COLUMN a, ADD COLUMN b` 或 `DO $$ ... EXECUTE ... $$` 形式以减少提交次数。
 
 ## 执行记录
@@ -39,7 +40,8 @@
 | 2026-11-22 | **生产（WorkBuddy 云服务）** | AI Agent | listing-identity-audit | ✅ 通过 | 13 个新列齐、7 约束、4 索引、2 触发器、5 函数、`listings` 6 条策略重建、视图 40 列 0 敏感列；执行前发现并补上缺失的 `disclosure` 列（原表 43 列里没有，前端 `createListing` 却在写，会导致发布直接报错） |
 | 2026-11-22 | **生产（WorkBuddy 云服务）** | AI Agent | bootstrap-code-hash | ✅ 通过 | 哈希覆盖 1/1、碰撞 0、`selfcheck_ok=1`；`claim_owner` 已替换为 3 处哈希比对（明文比对归零）；补建哈希同步触发器；撤销 `anon` 对表的 SELECT；冒烟用例 5/5（精确命中 / 大小写空格归一 / 错误码 / 空串 / NULL） |
 | 2026-11-23 | **待执行（生产）** | 用户 | commerce-reserve | ⏸ 未执行 | 商业化纯结构预留；无写接口、无敏感列，执行后主流程零影响。按脚本 Part 逐条提交，跑 Part 6 验证查询后回填本行 |
-| 2026-11-24 | **待执行（生产）** | 用户 | evidence-images | ⏸ 未执行 | 加 `listings.evidence_images` 列以支持凭证图片上传；**不执行会导致发布页上传凭证图后写库报错**（列不存在）。执行前请先跑 Part 2.2 确认视图未被污染 |
+| 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | evidence-images | ✅ 通过 | ALTER TABLE 加 `evidence_images text` + COMMENT 均成功（幂等，IF NOT EXISTS）。验证：information_schema.columns 返回 `evidence_images/text` 1 行；`pg_get_viewdef('listings_public')` 确认公开视图 40 列**不含**该列，敏感边界保住。执行前 Part 2.2（information_schema.view_columns）该平台不存在，改用 pg_get_viewdef 校验 |
+| 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | trigger-evidence-images | ✅ 通过 | `CREATE OR REPLACE FUNCTION lst_enforce_listing_integrity()` + COMMENT 均成功；验证 `has_evidence_images_version=1 / old_message_left=0`，两个 BEFORE 触发器仍绑定 `listings`。出租/出售共用同一闸门：承诺+凭证类型+（编号或图片）+价格有效期即可提交，仍强制 offline+pending |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
 > ⏸ 表示脚本已入库但尚未在云端执行；执行后由执行人把状态改为 ✅ 并贴实际验证输出。
@@ -77,3 +79,5 @@ node scripts/doctor.cjs --strict  # 本地配置与端口
 - [x] `claim_owner` 已改为哈希比对（3 处，明文比对 0 处）
 - [ ] **测试激活码可激活一次、第二次被拒**（需真机 + 真实明文，AI 侧无明文）
 - [ ] **商业化预留（脚本 3）已执行**：三张表 RLS 开启且 0 policy、anon/authenticated 权限 0、7 类敏感列不存在、三张表为空（见脚本 Part 6）
+- [x] **凭证图片列（脚本 4）已执行**：`listings.evidence_images text` 存在，公开视图 `listings_public` 不含该列
+- [x] **审核触发器（脚本 5）已执行**：凭证图片可替代编号；出租/出售提交后仍为 pending，由管理员审核后才公开

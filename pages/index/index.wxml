@@ -1,7 +1,10 @@
-<view class="page chat-page">
+<view class="page need-page">
   <view class="chat-head">
-    <text class="chat-title">说一句需求，找到具体的房</text>
-    <text class="chat-sub">本地垂直找房 · 目标不是涨粉，是让意向客户愿意留资</text>
+    <view class="chat-title-row">
+      <text class="chat-title">一句话，找到你需要的房子</text>
+      <text class="pub-ver">v6 · 1124</text>
+    </view>
+    <text class="chat-sub">说出需求后 AI 自动理解并追问，确认无误即可找房</text>
   </view>
 
   <view class="filter-row">
@@ -14,71 +17,47 @@
     </view>
   </view>
 
-  <view class="auto-row">
-    <view class="auto-left">
-      <text class="auto-title">自动追问</text>
-      <text class="auto-desc">缺哪项就问哪项，可跳过</text>
-    </view>
-    <switch checked="{{autoFollow}}" bindchange="toggleAutoFollow" color="#1769e0" />
+  <!-- 大输入区：直接写需求，停止输入后 AI 自动识别，无发送按钮 -->
+  <view class="need-input-area">
+    <textarea
+      class="need-textarea"
+      value="{{inputText}}"
+      bindinput="onInput"
+      placeholder="{{examplePlaceholder}}"
+      placeholder-class="need-placeholder"
+      maxlength="500"
+      auto-height />
+    <view wx:if="{{loading}}" class="recognize-tip"><text>正在理解你的需求…</text></view>
   </view>
 
-  <scroll-view class="chat-scroll" scroll-y scroll-into-view="chat-{{messages.length - 1}}">
-    <view wx:for="{{messages}}" wx:key="id" id="chat-{{index}}" class="bubble {{item.role === 'me' ? 'me' : 'ai'}}">
-      <text>{{item.text}}</text>
-    </view>
-    <view wx:if="{{loading}}" class="bubble ai"><text>正在理解你的需求…</text></view>
-  </scroll-view>
-
-  <view wx:if="{{askVisible}}" class="card follow-card">
-    <text class="section-title">正在追问：{{pendingLabel}}</text>
-    <text class="hint">点一下直接回答，或自己打字都行</text>
-    <view class="chips">
-      <view wx:for="{{followOptions}}" wx:key="*this" class="chip" data-text="{{item}}" bindtap="useFollowOption"><text>{{item}}</text></view>
-    </view>
-    <view class="follow-actions">
-      <button class="mini-button" bindtap="askNext">问下一项</button>
-      <button class="mini-button gray" bindtap="skipField">这项不限</button>
-    </view>
-  </view>
-
-  <view class="card quick-card">
-    <text class="section-title">可以这样说</text>
-    <view wx:for="{{examples}}" wx:key="*this" class="quick-item" data-text="{{item}}" bindtap="useExample"><text>{{item}}</text></view>
-  </view>
-
-  <view class="card">
+  <!-- 识别结果：完整文字展示，方便核对 -->
+  <view wx:if="{{summary}}" class="card result-card">
     <text class="section-title">我理解到的需求</text>
-    <text class="hint">识别不准可以直接改，改完点「在地图上找房」</text>
-    <view wx:for="{{reqFields}}" wx:key="key" class="req-row">
-      <text class="req-label">{{item.label}}</text>
-      <input class="req-input" placeholder="{{item.hint}}" value="{{item.value}}" data-key="{{item.key}}" bindinput="onFieldInput" />
+    <text class="need-summary-text">{{summary}}</text>
+    <view wx:for="{{reqFields}}" wx:key="key" class="need-line">
+      <text class="need-label">{{item.label}}：</text>
+      <text class="need-value {{item.value ? '' : 'need-empty'}}">{{item.value || '待补充'}}</text>
     </view>
-    <view wx:if="{{summary}}" class="req-summary"><text>{{summary}}</text></view>
+  </view>
+
+  <!-- AI 自动追问：只在缺项时出现 -->
+  <view wx:if="{{askVisible}}" class="card follow-card">
+    <text class="section-title">AI 追问 · {{pendingLabel}}</text>
+    <text class="hint">点一下直接回答，或继续补充上面的需求</text>
+    <view class="chips">
+      <view wx:for="{{followOptions}}" wx:key="*this" class="chip" data-text="{{item}}" bindtap="answerFollow"><text>{{item}}</text></view>
+    </view>
+    <button class="mini-button gray" bindtap="skipField">这项不限</button>
   </view>
 
   <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
 
-  <view class="input-bar">
-    <input class="chat-input" placeholder="说说你的预算、位置、租期…" value="{{inputText}}" bindinput="onInput" confirm-type="send" bindconfirm="send" />
-    <view class="voice-btn {{asrOn ? 'on' : ''}}" bindtap="toggleVoice"><text>{{asrOn ? '停止' : '语音'}}</text></view>
-    <button class="send-btn" bindtap="send" disabled="{{loading}}">发送</button>
-  </view>
-  <view wx:if="{{asrText}}" class="notice soft"><text class="notice-text">识别中：{{asrText}}</text></view>
-
-  <button class="primary-button" bindtap="goMap">在地图上找房</button>
-
-  <view class="entry" bindtap="goPublish">
-    <view class="entry-left">
-      <text class="entry-title">发布房源到具体小区</text>
-      <text class="entry-desc">图片 / 视频 / 文字 / 语音直接上传到小区，发布前自动过合规扫描</text>
-    </view>
-    <text class="entry-arrow">›</text>
-  </view>
+  <button class="primary-button" bindtap="goMap">确认并找房</button>
 
   <view class="entry" bindtap="goManage">
     <view class="entry-left">
-      <text class="entry-title">房源管理（发布者可用：上下架 / 改价）</text>
-      <text class="entry-desc">管理自己发布的房源；任何人都能发布与上下架，改价后需管理员重新核验</text>
+      <text class="entry-title">发布与管理房源</text>
+      <text class="entry-desc">发布房源到具体小区，或管理自己发布的房源（上下架 / 改价）</text>
     </view>
     <text class="entry-arrow">›</text>
   </view>

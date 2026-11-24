@@ -82,6 +82,32 @@ function isH5Runtime(originalWx) {
     return true;
 }
 
+// 二进制上传：SDK 的 miniProgramFetch 把 ArrayBuffer 直接塞给 wx.request 的 data，
+// 真机网络层会以 net::ERR_FAILED 拒绝。微信官方上传文件的通道是 wx.uploadFile
+// （multipart/form-data），而 WorkBuddy 云存储是 Supabase Storage 协议 —— 其标准上传
+// 正是 multipart。注意：Supabase JS SDK 用空字符串字段名，但微信的 wx.uploadFile 要求
+// name 必填且非空（传 '' 会报 uploadFile:fail fileName error），故这里用 'file'
+// （Supabase 服务端不挑字段名，Dart/Flutter 直接调 REST 即用 'file'）。
+// 这里在适配层把「POST + ArrayBuffer」请求转成 wx.uploadFile，复用 SDK 已拼好的
+// URL / Bearer token / x-upsert 头，SDK 上层完全无感知。这样图片/视频/凭证可上传任意
+// 大小、保留原始格式，且不受 wx.request 二进制 body 的大小限制。
+const BINARY_UPLOAD_ENABLED = true;
+
+function isArrayBuffer(data) {
+    if (typeof ArrayBuffer === 'undefined') return false;
+    return data instanceof ArrayBuffer || (data && data.buffer instanceof ArrayBuffer);
+}
+
+// 把 SDK 传入的二进制 body 转成 wx.uploadFile 能上传的本地临时文件。
+function writeBinaryTempFile(fsManager, data, ext) {
+    const ab = data instanceof ArrayBuffer ? data : data.buffer;
+    const bytes = new Uint8Array(ab);
+    const dir = (typeof wx !== 'undefined' && wx.env && wx.env.USER_DATA_PATH) ? wx.env.USER_DATA_PATH : '';
+    const path = (dir ? dir + '/' : '') + 'wb-cloud-upload-' + Date.now() + '-' + Math.floor(Math.random() * 1e6) + (ext || '');
+    fsManager.writeFileSync(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), 'binary');
+    return path;
+}
+
 function createDiagnosticWx(originalWx) {
     // 自定义 wx 适配器可能只实现请求和存储接口。
     if (typeof originalWx.getAccountInfoSync === 'function') {
@@ -95,6 +121,70 @@ function createDiagnosticWx(originalWx) {
         request(options) {
             const startedAt = Date.now();
             const isChunked = options.enableChunked === true;
+
+            // 二进制上传拦截：仅真机（非 H5）+ 有 wx.uploadFile + POST + ArrayBuffer body。
+            // 这是 SDK storage.upload() 发出的唯一形态；JSON 请求 data 是字符串，不会命中。
+            if (BINARY_UPLOAD_ENABLED && !h5 && typeof originalWx.uploadFile === 'function' &&
+                typeof originalWx.getFileSystemManager === 'function' &&
+                String(options.method || 'GET').toUpperCase() === 'POST' && isArrayBuffer(options.data)) {
+                let tempPath = '';
+                let uploadTask = null;
+                const proxyTask = { abort() { if (uploadTask && uploadTask.abort) uploadTask.abort(); } };
+                try {
+                    // 从 SDK 已拼好的路径里取扩展名，让临时文件带正确后缀。
+                    const urlPath = String(options.url || '').split('?')[0];
+                    const m = urlPath.match(/\.([a-zA-Z0-9]{1,5})$/);
+                    tempPath = writeBinaryTempFile(originalWx.getFileSystemManager(), options.data, m ? '.' + m[1] : '');
+                } catch (e) {
+                    const err = { errMsg: 'wx.uploadFile failed: 写临时文件失败 ' + (e && e.message) };
+                    logFailure(options, startedAt, 0, { message: err.errMsg });
+                    if (options.fail) options.fail(err);
+                    return proxyTask;
+                }
+
+                // 透传 SDK 的鉴权头，但移除 content-type —— 它由 wx.uploadFile 按 multipart 自动设置。
+                const header = {};
+                Object.keys(options.header || {}).forEach(function (k) {
+                    if (k.toLowerCase() !== 'content-type') header[k] = options.header[k];
+                });
+
+                uploadTask = originalWx.uploadFile({
+                    url: options.url,
+                    filePath: tempPath,
+                    // 微信要求 name 必填且非空，传 '' 会在请求发出前直接报 uploadFile:fail fileName error。
+                    // Supabase Storage 服务端不挑字段名：Dart/Flutter 直接调 REST 时就用 'file'，
+                    // 服务端取 multipart 的第一个文件 part，因此这里用 'file' 兼容两端。
+                    name: 'file',
+                    header: header,
+                    timeout: 120000,
+                    success(result) {
+                        // 包装成 wx.request 的响应形态，交回 SDK 的 miniProgramFetch 解析。
+                        const r = {
+                            statusCode: result.statusCode,
+                            header: result.header || {},
+                            data: result.data,
+                        };
+                        if (result.statusCode < 200 || result.statusCode >= 300) {
+                            logFailure(options, startedAt, result.statusCode, result.data, result.header);
+                        }
+                        if (options.success) options.success.call(this, r);
+                    },
+                    fail(result) {
+                        if (!result.errMsg || result.errMsg.indexOf('abort') < 0) {
+                            logFailure(options, startedAt, 0, { message: result.errMsg });
+                        }
+                        if (options.fail) options.fail.call(this, result);
+                    },
+                    complete() {
+                        try { originalWx.getFileSystemManager().unlinkSync(tempPath); } catch (e) {}
+                    },
+                });
+                console.info('[WorkBuddy Cloud] binary upload via wx.uploadFile', JSON.stringify({
+                    url: String(options.url || '').split('?')[0],
+                    bytes: (options.data.byteLength || (options.data.buffer && options.data.buffer.byteLength) || 0),
+                }));
+                return proxyTask;
+            }
 
             // 预览环境 + SSE 流式请求：降级为普通请求，拿到完整文本后手动喂给分块回调。
             if (h5 && isChunked) {

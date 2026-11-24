@@ -139,6 +139,11 @@ check('未核验房源不公开', !lp.isPubliclyVisible({ status: 'published', a
 check('已核验在架才公开', lp.isPubliclyVisible(L('agent', '北京', 'wx_a1')));
 check('真实性缺项被拦截', !lp.truthCheck({ truth_pledged: true }).passed);
 check('真实性齐全通过', lp.truthCheck({ truth_pledged: true, evidence_type: 'verify_code', evidence_no: '京2026-001', price_valid_until: '30天内' }).passed);
+// 2026-11-24：凭证编号不再强制，图片凭证可替代
+check('凭证编号可留空但需凭证图片', lp.truthCheck({ truth_pledged: true, evidence_type: 'verify_code', evidence_no: '', evidence_images: [], price_valid_until: '30天内' }).passed === false);
+check('仅凭证图片即可通过（编号留空）', lp.truthCheck({ truth_pledged: true, evidence_type: 'verify_code', evidence_no: '', evidence_images: ['shared/a/evidence.jpg'], price_valid_until: '30天内' }).passed);
+check('户型含合租分隔类型', ['主卧独卫', '次卧', '厅卧'].every(function (r) { return LS.LISTING_FIELDS.rooms.indexOf(r) >= 0; }));
+check('户型已移除开间', LS.LISTING_FIELDS.rooms.indexOf('开间') < 0);
 
 console.log('\n=== 6c. 公开读列白名单（楼栋/电话/凭证隐藏） ===');
 // 云 SDK 需要 wx 全局，Node 自测环境给个空桩即可（只取常量，不发请求）。

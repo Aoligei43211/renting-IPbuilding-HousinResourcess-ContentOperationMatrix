@@ -81,11 +81,15 @@ const PROPERTY_REQUIREMENT = [
 
 // 房源卡片字段（发布表单与详情共用）
 const LISTING_FIELDS = {
-  rooms: ['一室', '两室', '三室', '四室及以上', '开间'],
+  // 「开间」已按合租分隔口径替换为更具体的隔间类型（2026-11-24 用户要求）
+  rooms: ['一室', '两室', '三室', '四室及以上', '主卧独卫', '次卧', '厅卧'],
   orientation: ['朝南', '朝北', '南北通透', '朝东', '朝西'],
   decoration: ['毛坯', '简装', '精装', '豪装'],
   areaType: ['建筑面积', '套内建筑面积'],
+  // 租期展示文案与数据库 term_months(integer, 单位：月) 一一对应。
+  // 旧版本直接把「3个月」写进 integer 列，提交会报 invalid input syntax for type integer。
   termOptions: ['3个月', '6个月', '1年', '2年', '3年以上', '可协商'],
+  termMonthsByIndex: [3, 6, 12, 24, 36, 0], // 0 = 可协商；数据库仍存整数
   moveInOptions: ['随时入住', '1个月内', '3个月内', '可协商'],
   facilityOptions: ['地铁', '公交', '商超', '菜市场', '医院', '公园', '健身房', '餐饮', '银行', '快递柜'],
   priceValidOptions: ['7天内', '30天内', '长期有效', '以合同为准'],
@@ -124,6 +128,43 @@ function nextStatus(key) {
   return s ? s.next : null;
 }
 
+// 发布页收集的是人类可读文案；数据库 term_months 是整数月数。
+// 统一在这里转换，避免「3个月 / 1年 / 可协商」被原样写进 integer 列。
+function normalizeTermMonths(value, fallbackIndex) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    return Math.round(value);
+  }
+  var s = String(value).trim();
+  var idx = LISTING_FIELDS.termOptions.indexOf(s);
+  if (idx >= 0) return LISTING_FIELDS.termMonthsByIndex[idx];
+  if (s === '可协商' || s === '协商' || /协商/.test(s)) return 0;
+  var m = s.match(/^(\d+)\s*(?:个月|月)$/);
+  if (m) return Number(m[1]);
+  if (fallbackIndex !== undefined && fallbackIndex !== null) {
+    var i = Number(fallbackIndex);
+    if (Number.isInteger(i) && i >= 0 && i < LISTING_FIELDS.termMonthsByIndex.length) {
+      return LISTING_FIELDS.termMonthsByIndex[i];
+    }
+  }
+  return null;
+}
+
+// 详情展示用：把整数月数还原成中文口径；0 表示可协商，null/空表示未填写。
+function termLabelFromMonths(months) {
+  if (months === null || months === undefined || months === '') return '';
+  var n = Number(months);
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n === 0) return '可协商';
+  if (n === 3) return '3个月';
+  if (n === 6) return '6个月';
+  if (n === 12) return '1年';
+  if (n === 24) return '2年';
+  if (n >= 36) return '3年以上';
+  return n + '个月';
+}
+
 module.exports = {
   VERTICALS: VERTICALS,
   PUBLISHER_TYPES: PUBLISHER_TYPES,
@@ -141,4 +182,6 @@ module.exports = {
   getRequirementFields: getRequirementFields,
   getStatusName: getStatusName,
   nextStatus: nextStatus,
+  normalizeTermMonths: normalizeTermMonths,
+  termLabelFromMonths: termLabelFromMonths,
 };

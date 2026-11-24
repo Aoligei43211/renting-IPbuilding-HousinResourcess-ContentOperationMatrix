@@ -46,6 +46,12 @@ button {
     background: #fafbfc;
     font-size: 28rpx;
 }
+/* 真机上 input 在 flex 行里若不限定高度会被压扁，文字下半截被裁。
+   固定高度 + line-height 保证文字完整显示（picker-box 同理，见 publish.wxss）。 */
+.input {
+    height: 88rpx;
+    line-height: 44rpx;
+}
 .textarea { min-height: 180rpx; line-height: 1.6; }
 .textarea.short { min-height: 120rpx; }
 .chips { display: flex; flex-wrap: wrap; }

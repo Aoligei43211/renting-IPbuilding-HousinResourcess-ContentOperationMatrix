@@ -16,7 +16,8 @@
       <text class="detail-line">小区：{{item.community_name || '—'}} · {{item.district || '—'}} · {{item.city}}</text>
       <text class="detail-line">户型：{{item.rooms || '待填'}} · 面积：{{item.area || '—'}}㎡（{{item.area_type || '建筑面积'}}）</text>
       <text class="detail-line">楼层：{{item.floor || '待填'}} · 朝向：{{item.orientation || '待填'}} · 装修：{{item.decoration || '待填'}}</text>
-      <text wx:if="{{item.term_months}}" class="detail-line">租期：{{item.term_months}} 个月 · 入住：{{item.move_in || '可协商'}}</text>
+      <text wx:if="{{item.termLabel}}" class="detail-line">租期：{{item.termLabel}} · 入住：{{item.move_in || '可协商'}}</text>
+      <text wx:elif="{{item.move_in && item.vertical !== 'rental'}}" class="detail-line">交付：{{item.move_in}}</text>
       <text wx:if="{{item.facilities}}" class="detail-line">周边配套：{{item.facilities}}</text>
       <text wx:if="{{item.school_zone}}" class="detail-line">教育配套：{{item.school_zone}}（不作入学承诺）</text>
       <text wx:if="{{item.price_valid_until}}" class="detail-line">价格有效期：{{item.price_valid_until}}</text>

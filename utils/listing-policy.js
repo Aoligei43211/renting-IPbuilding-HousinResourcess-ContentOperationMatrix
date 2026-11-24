@@ -64,12 +64,16 @@ function adminCity(code) {
   return isAdminAudience(code) ? code.slice(ADMIN_CODE_PREFIX.length) : '';
 }
 
-// 发布前真实性闸门：承诺 + 凭证类型 + 凭证编号 + 价格有效期 必须齐全。
+// 发布前真实性闸门：承诺 + 凭证类型 + （凭证编号 或 凭证图片）+ 价格有效期 必须齐全。
+// 2026-11-24 调整：凭证编号不再强制——管理员能看到的凭证图片同样是有效凭证，
+// 用户可直接上传图片凭证提交，不必手填核验码/委托编号。
 function truthCheck(payload) {
   var missing = [];
   if (!payload || !payload.truth_pledged) missing.push('真实性承诺');
   if (!payload || !payload.evidence_type) missing.push('凭证类型');
-  if (!payload || !String(payload.evidence_no || '').trim()) missing.push('凭证编号');
+  var hasNo = !!(payload && String(payload.evidence_no || '').trim());
+  var hasImg = !!(payload && Array.isArray(payload.evidence_images) && payload.evidence_images.length);
+  if (!hasNo && !hasImg) missing.push('凭证编号或凭证图片');
   if (!payload || !String(payload.price_valid_until || '').trim()) missing.push('价格有效期');
   return { passed: missing.length === 0, missing: missing };
 }

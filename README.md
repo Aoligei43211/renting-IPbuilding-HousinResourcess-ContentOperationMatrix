@@ -12,7 +12,7 @@
 | 技术栈  | 原生微信小程序 + WorkBuddy Cloud SDK + PostgreSQL/PostgREST + Node ≥ 18（零第三方依赖） |
 | 应用卡  | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`                                    |
 | 页面数  | 13（`app.json`）                                                           |
-| 自测   | 抖音 48/48 · 多平台 30/30 · 视频 67/67 · 运维 26/26 · 路由 9/9，**共 180 项全绿** |
+| 自测   | 抖音 52/52 · 多平台 30/30 · 视频 67/67 · 运维 26/26 · 路由 9/9，**共 184 项全绿** |
 | 真机验收 | ✅ 2026-11-23 用户真机全过（14 条端到端 + 抓包 + 6 条专项）；个人主体提审拦截项（定位声明）已走路 B 根治 |
 | 最近提交 | `4e88425` fix: 发布页四问题修复 + 凭证图片能力 + 云授权错误提示 |
 | 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册 |
@@ -82,7 +82,7 @@ npm install          # 只有一个依赖：@tencent-ai/workbuddy-cloud-sdk
 ```bash
 npm test                # 五套校验 + SQL 台账 + 文档一致性（推荐，CI 同一入口）
 
-node server/douyin/selftest.js    # 48/48  合规 / 分流 / 隐私边界 / 回复引擎
+node server/douyin/selftest.js    # 52/52  合规 / 分流 / 隐私边界 / 回复引擎
 node server/social/selftest.js    # 30/30  三平台适配器 / 会话 / 原子去重
 node server/video/selftest.js     # 67/67  分镜 / 封面 / 报价 / 预算护栏 / 鉴权
 node server/ops/selftest.js       # 26/26  日志脱敏 / 健康检查 / 优雅退出 / 运维脚本
@@ -287,7 +287,7 @@ hedong/
 | 地图找房（GCJ-02 原生地图）+ 封面缩略图 + 有视频标记         | `pages/map`                                  | ✅              |
 | 地图「AI 助手 · 重说需求 / 找其他房源」                 | `pages/map` → `app.globalData.restateNeeds`  | ✅              |
 | 发布者身份标注（房东/二房东/托管代运营/中介；售房+装修代卖/法拍/资产拍卖） | `data/listing-schema.js` `pages/publish`     | ✅              |
-| 真实性承诺 + 凭证类型/编号 + 价格有效期（**缺一不可**）        | `utils/listing-policy.js` `truthCheck`       | ✅              |
+| 真实性承诺 + 凭证类型 +（凭证编号或凭证图片）+ 价格有效期（出租/出售同口径） | `utils/listing-policy.js` `truthCheck` + 脚本 5 触发器 | ✅（前端+云端） |
 | 发布先进待核验，管理员核验通过才公开                       | `utils/listings.js` `auditListing`           | ✅（前端）/ 脚本（云端）  |
 | 上下架 / 改价开放给所有登录用户（限本人）                   | `utils/listings.js` `pages/manage`           | ✅              |
 | 改价自动回退待核验（防低价引流）                         | `utils/listings.js` `updatePrice`            | ✅              |
@@ -350,7 +350,7 @@ hedong/
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（180 项 + 8 + 63 + 预检 25）；Gitee 流水线已开启 |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（184 项 + 8 + 64 + 预检 30）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |
@@ -440,7 +440,7 @@ hedong/
 | # | 问题 | 影响 | 建议动作 |
 |---|---|---|---|
 | P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 台账 + `sql-manifest` 校验；✅ 2026-11-22 **已在生产执行并回填执行记录**（`server/db/README.md`） |
-| P0-2 | **无 CI**：180 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
+| P0-2 | **无 CI**：184 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
 | P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
 | P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | P0-5 | ~~小程序真机未系统验证~~ | — | ✅ **2026-11-23 真机全过**（14 条端到端 + 抓包 + 6 条专项，见 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md)）。白屏（云 SDK 改本地 vendor）、80082（去 WechatSI）、80058（desc 缩字）、定位（走路 B 改手动选城市）、体验权限（加成员）五个真机坑逐个根治；`appid` 已换真实号 |
@@ -604,7 +604,7 @@ hedong/
 | `package.json` | name `2026-11-20-14-19-32`、`test` 脚本报错 | ✅ 已改为 `hedong-property-mp` + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | `pages/scripts/` | 空目录残留 | ✅ 已删除 |
 | — | README 无自检，数字易与代码漂移 | ✅ `scripts/check-docs.cjs` 改为**真跑五套校验**再核对数字 |
-| — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（180 项）+ CI 流水线 |
+| — | 自测 145 项全靠手敲三条命令 | ✅ 统一为 `npm test`（184 项）+ CI 流水线 |
 | — | 无健康检查、无结构化日志、无优雅退出 | ✅ 新增 `server/ops/`（logger/health/lifecycle）并接入三个服务 |
 | — | 云端 SQL 无台账 | ✅ 新增 `server/db/README.md` + `scripts/sql-manifest.cjs` |
 | — | 激活码云端明文比对 | ✅ **已执行**：`claim_owner` 改 3 处哈希比对 + 哈希同步触发器 + 撤销 `anon` 表读 |
@@ -627,7 +627,7 @@ hedong/
 | 关卡 | 做什么 | 通过标志 |
 |:--:|---|---|
 | 0 | 环境与代码：Node ≥ 18、仓库最新 | `node --version`、`git log -1` |
-| 1 | 静态校验：`npm test` + `npm run doctor` | 48/30/67/26 全绿，SQL 8 项，文档 0 失败 |
+| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/67/26 全绿，SQL 8 项，文档 0 失败 |
 | 2 | 本机三服务：`npm run dev` + `npm run health` + 三个 curl 用例 | 3/3 健康；抖音 dry-run 出话术且幂等；视频拦违规 |
 | 3 | 云端 SQL：两个脚本按序执行 + 7 条越权用例 | 匿名读只剩已核验、改价回退、自审被拒 |
 | 4 | 小程序真机：四类账号 + 14 条端到端 + 6 条专项 | 抓包无 `building`/`business_phone`/`evidence_no` |

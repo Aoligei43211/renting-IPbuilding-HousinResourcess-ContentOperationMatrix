@@ -246,7 +246,11 @@ Page({
       floor: d.floor.trim(),
       orientation: d.orientationOptions[d.orientationIndex],
       decoration: d.decorationOptions[d.decorationIndex],
-      term_months: d.termOptions[d.termIndex],
+      // 数据库 term_months 是 integer（月数）；不能把「3个月」这类文案直接入库。
+      // 买房没有「租期」概念，picker 显示的是「交付」，因此只租房写 term_months。
+      term_months: d.vertical === 'rental'
+        ? SCHEMA.normalizeTermMonths(d.termOptions[d.termIndex], d.termIndex)
+        : null,
       move_in: d.moveInOptions[d.moveInIndex],
       facilities: this.selectedFacilities(),
       school_zone: d.schoolZone.trim(),
@@ -283,8 +287,11 @@ Page({
     if (this.data.loading) return;
     if (!this.data.title.trim()) { this.setData({ error: '请填写房源标题' }); return; }
     if (!this.data.agreed) { this.setData({ error: '请先确认已取得业主书面委托并核验房源信息' }); return; }
-    // 真实性闸门：承诺 + 凭证类型/编号 + 价格有效期必须齐全
+    // 真实性闸门：承诺 + 凭证类型 +（凭证编号或凭证图片）+ 价格有效期必须齐全。
+    // 前置校验时图片还是本地临时路径（未上传），把 evidencePaths 作为凭证图片传入，
+    // 否则选了凭证图却因 evidence_images 为空被误判「缺凭证编号或凭证图片」。
     var payloadForCheck = this.buildPayload();
+    payloadForCheck.evidence_images = this.data.evidencePaths;
     var policy = require('../../utils/listing-policy.js');
     var truth = policy.truthCheck(payloadForCheck);
     if (!truth.passed) { this.setData({ error: '为保证真实房源，请补齐：' + truth.missing.join('、') }); return; }
@@ -318,9 +325,9 @@ Page({
       var row = await listings.createListing(payload);
       this.setData({
         loading: false,
-        success: '房源已提交到 ' + (payload.community_name || payload.city) + '（编号 ' + row.id + '），进入待核验队列；管理员核对真实性与价格通过后才会在地图公开，可通过「房源管理」查看进度。',
+        success: '房源已提交给管理员审核（编号 ' + row.id + '），不会立即公开；管理员核对真实性与价格通过后才会进入地图。出租、出售房源均走同一审核队列，可在「房源管理」查看进度。',
       });
-      wx.showToast({ title: '已提交待核验', icon: 'success' });
+      wx.showToast({ title: '已提交审核', icon: 'success' });
     } catch (e) {
       this.setData({ loading: false, error: explainCloudError(e) });
     }

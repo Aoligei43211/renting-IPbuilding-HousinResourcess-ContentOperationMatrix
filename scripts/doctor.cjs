@@ -168,6 +168,47 @@ if (exists(SDK_VENDOR)) {
   } catch (e) {
     fail('云服务 SDK 副本加载报错', SDK_VENDOR + ' require 失败：' + (e && e.message));
   }
+  // 官方 SDK 的 miniProgramFetch 拒接 ArrayBuffer body，真机上传房源图片会报
+  // 「暂不支持非字符串 body」。已在 vendor 副本放开透传（wx.request 原生支持 ArrayBuffer）。
+  // 升级 SDK 时若官方仍未修复，必须重新打这个补丁，否则图片/视频/凭证上传全部失败。
+  var sdkSrc = read(SDK_VENDOR);
+  if (/暂不支持非字符串 body/.test(sdkSrc)) {
+    fail('云服务 SDK 缺少 ArrayBuffer body 补丁', SDK_VENDOR + ' 会拒绝 uploadMedia 传入的 ArrayBuffer，真机上传图片/视频/凭证会失败；需把 createMiniProgramFetch 里的非字符串 body 改为透传');
+  } else {
+    pass('云服务 SDK 支持二进制上传', SDK_VENDOR + ' 已放开 ArrayBuffer body 透传，房源图片/视频/凭证可上传');
+  }
+  // 真机 wx.request 传 ArrayBuffer 会 net::ERR_FAILED：必须走 wx.uploadFile 通道
+  // （在诊断适配层拦截 POST+ArrayBuffer，转 multipart 上传，支持任意大小与原格式）。
+  var dxSrc = read('utils/workbuddy-cloud-diagnostics.js');
+  if (/uploadFile\(/.test(dxSrc) && /options\.data/.test(dxSrc) && /isArrayBuffer/.test(dxSrc)) {
+    pass('二进制上传走 wx.uploadFile 通道', '诊断适配层把 POST+ArrayBuffer 转成 multipart 上传，支持任意大小与原格式，绕开 wx.request 的 net::ERR_FAILED');
+  } else {
+    fail('缺少 wx.uploadFile 上传通道', 'utils/workbuddy-cloud-diagnostics.js 需在 request 里拦截 POST+ArrayBuffer 并转 uploadFile，否则真机上传图片/视频会 net::ERR_FAILED');
+  }
+  // 微信要求 wx.uploadFile 的 name 必填且非空：传 '' 会在请求发出前报 uploadFile:fail fileName error。
+  // Supabase 服务端不挑字段名（Dart/Flutter 用 'file'），这里必须用非空值。
+  if (/name:\s*['"]file['"]/.test(dxSrc) && !/name:\s*['"]{2}/.test(dxSrc)) {
+    pass('wx.uploadFile 文件字段名非空', 'name 用 file，避免微信 fileName error（空字符串会在请求发出前直接失败）');
+  } else {
+    fail('wx.uploadFile 文件字段名为空', 'name 传空字符串会报 uploadFile:fail fileName error，需改为 file 等非空字段名');
+  }
+  var listingsSrcUpload = read('utils/listings.js');
+  if (/mimeForExt/.test(listingsSrcUpload) && /application\/octet-stream/.test(listingsSrcUpload)) {
+    pass('上传层保留原格式 MIME 与兜底', '按真实扩展名推断 MIME，原图原样上传；octet-stream 作为降级兜底');
+  } else {
+    fail('上传层缺少原格式 MIME 处理', 'utils/listings.js 需保留 mimeForExt 与 application/octet-stream 兜底');
+  }
+  // 数据库 term_months 是 integer（月数）：发布页不能把「3个月 / 1年 / 可协商」原样提交，
+  // 否则 PostgreSQL 报 invalid input syntax for type integer: "3个月"。
+  var schemaSrcTerm = read('data/listing-schema.js');
+  var publishSrcTerm = read('pages/publish/publish.js');
+  if (/normalizeTermMonths/.test(schemaSrcTerm)
+    && /d\.vertical === 'rental'[\s\S]{0,160}SCHEMA\.normalizeTermMonths\(d\.termOptions/.test(publishSrcTerm)
+    && /term_months:\s*SCHEMA\.normalizeTermMonths/.test(listingsSrcUpload)) {
+    pass('租期字段归一化成整数月数', '发布页仅租房写 term_months，且数据访问层统一走 normalizeTermMonths，兼容 3个月/1年/可协商，避免 integer 列类型错误');
+  } else {
+    fail('租期字段会把错误值写进 integer 列', '需提供 normalizeTermMonths；publish.js 仅租房写入，utils/listings.js 做最后归一化；买房不能默认带出租期');
+  }
   // 兜底：若代码里又退回 npm 包引用，真机会重新白屏，必须拦住
   var npmReq = [];
   ['app.js'].concat(list('.', 'js'), list('utils', 'js').map(function (f) { return 'utils/' + f; })).forEach(function (rel) {

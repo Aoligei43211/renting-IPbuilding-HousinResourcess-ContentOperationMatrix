@@ -1,6 +1,7 @@
 const listings = require('../../utils/listings.js');
 const compliance = require('../../utils/compliance.js');
 const policy = require('../../utils/listing-policy.js');
+const SCHEMA = require('../../data/listing-schema.js');
 
 const app = getApp();
 
@@ -57,7 +58,8 @@ Page({
       // 新版房源 description 已强制拼入尾板；旧数据未拼入时才在此补展示，避免重复。
       var descHasTail = String(l.description || '').indexOf('本内容仅作房源信息介绍') >= 0;
       this.setData({
-        item: l,
+        // 数据库 term_months 存整数月数；展示文案在这里还原，避免「36 个月」这类生硬口径。
+        item: Object.assign({}, l, { termLabel: SCHEMA.termLabelFromMonths(l.term_months) }),
         images: imgs,
         videos: vids,
         voiceUrl: voiceUrls[0] || '',
