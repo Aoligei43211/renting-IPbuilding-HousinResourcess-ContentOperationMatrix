@@ -1,5 +1,6 @@
 .head { display: flex; flex-direction: column; }
 .title { font-size: 42rpx; font-weight: 700; }
+.admin-ver { font-size: 22rpx; font-weight: 500; color: #909399; margin-left: 10rpx; }
 .sub { margin-top: 10rpx; color: #646a73; font-size: 24rpx; line-height: 1.6; }
 .identity-line { display: block; margin: 8rpx 0; color: #1a4f9c; font-size: 30rpx; font-weight: 600; }
 .input.invite { margin-top: 32rpx; }

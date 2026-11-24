@@ -12,6 +12,7 @@
 | 3 | [`2026-11-23-commerce-reserve.sql`](./2026-11-23-commerce-reserve.sql) | 商业化**纯结构预留**：`contracts`/`payouts`/`memberships` 三张空表（RLS 默认全拒绝、无 policy、无权限）+ `leads`/`inquiries.contract_id` + `profiles.member_tier`/`org_license_no`；无金额/账号/合同正文列、无写接口 | 是 | 脚本 1 的 `profiles`、`leads`、`inquiries` 已存在 |
 | 4 | [`2026-11-24-evidence-images.sql`](./2026-11-24-evidence-images.sql) | 真实性凭证图片：`listings.evidence_images` text 列（存路径 JSON，敏感）；不进公开读白名单/视图、不改 RLS、不改审核触发 | 是 | 脚本 1 的 `listings` 表 |
 | 5 | [`2026-11-24-trigger-evidence-images.sql`](./2026-11-24-trigger-evidence-images.sql) | 审核触发器同步：真实性闸门改为「凭证编号或凭证图片二选一」；INSERT 仍强制 offline+pending；出租/出售同一闸门 | 是 | 脚本 4 的 `listings.evidence_images` 列 |
+| 6 | [`2026-11-24-owner-login-bind.sql`](./2026-11-24-owner-login-bind.sql) | 主管理员开通改为「微信登录一键绑定」：新增 `claim_owner_by_login` / `owner_binding_available`，全局唯一；作废所有未使用激活码、`claim_owner` 改为拒绝；不改 `transfer_owner`（仍仅现任 owner 可转让） | 是 | 已有 `profiles` 表与 `auth.uid()`；脚本 1 的 `transfer_owner` |
 
 ## 云端环境（唯一一套）
 
@@ -42,6 +43,7 @@
 | 2026-11-23 | **待执行（生产）** | 用户 | commerce-reserve | ⏸ 未执行 | 商业化纯结构预留；无写接口、无敏感列，执行后主流程零影响。按脚本 Part 逐条提交，跑 Part 6 验证查询后回填本行 |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | evidence-images | ✅ 通过 | ALTER TABLE 加 `evidence_images text` + COMMENT 均成功（幂等，IF NOT EXISTS）。验证：information_schema.columns 返回 `evidence_images/text` 1 行；`pg_get_viewdef('listings_public')` 确认公开视图 40 列**不含**该列，敏感边界保住。执行前 Part 2.2（information_schema.view_columns）该平台不存在，改用 pg_get_viewdef 校验 |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | trigger-evidence-images | ✅ 通过 | `CREATE OR REPLACE FUNCTION lst_enforce_listing_integrity()` + COMMENT 均成功；验证 `has_evidence_images_version=1 / old_message_left=0`，两个 BEFORE 触发器仍绑定 `listings`。出租/出售共用同一闸门：承诺+凭证类型+（编号或图片）+价格有效期即可提交，仍强制 offline+pending |
+| 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | owner-login-bind | ✅ 通过 | 新增 `claim_owner_by_login()`/`owner_binding_available()` + COMMENT + GRANT 均成功；`UPDATE bootstrap_codes` 作废全部未使用码，`claim_owner()` 改为直接拒绝。验证：`new_funcs=2 / can_bind=true / unused_codes=0 / owner_count=0`。`transfer_owner` 未改动，仍严格校验 `app_role()='owner'` |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
 > ⏸ 表示脚本已入库但尚未在云端执行；执行后由执行人把状态改为 ✅ 并贴实际验证输出。
@@ -77,7 +79,8 @@ node scripts/doctor.cjs --strict  # 本地配置与端口
 - [x] `public.find_bootstrap_code()` 存在且 `anon` 可执行、不可读表（`anon_select=false`）
 - [x] `bootstrap_codes.code_hash` 覆盖率 100%，且哈希同步触发器就位
 - [x] `claim_owner` 已改为哈希比对（3 处，明文比对 0 处）
-- [ ] **测试激活码可激活一次、第二次被拒**（需真机 + 真实明文，AI 侧无明文）
+- [x] **激活码通道已废弃（脚本 6）**：`bootstrap_codes` 未使用码归零、`claim_owner` 直接拒绝；主管理员改为微信登录一键绑定（真机验证见 docs/DEVICE-TEST.md）
 - [ ] **商业化预留（脚本 3）已执行**：三张表 RLS 开启且 0 policy、anon/authenticated 权限 0、7 类敏感列不存在、三张表为空（见脚本 Part 6）
 - [x] **凭证图片列（脚本 4）已执行**：`listings.evidence_images text` 存在，公开视图 `listings_public` 不含该列
 - [x] **审核触发器（脚本 5）已执行**：凭证图片可替代编号；出租/出售提交后仍为 pending，由管理员审核后才公开
+- [x] **微信一键绑定主管理员（脚本 6）已执行**：新函数 2 个就位、旧激活码 0 条可用；更换仍仅现任 owner 可转让

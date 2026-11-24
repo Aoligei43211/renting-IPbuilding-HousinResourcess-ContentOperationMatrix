@@ -70,7 +70,7 @@
     <text class="entry-arrow">›</text>
   </view>
 
-  <view class="admin-link" bindtap="goAdmin"><text>管理员入口 / 主管理员激活</text></view>
+  <view class="admin-link" bindtap="goAdmin"><text>管理员入口 / 主管理员绑定</text></view>
 
   <view class="footer-note"><text>位置仅用于本地地图视野，不上传、不保存</text></view>
 </view>

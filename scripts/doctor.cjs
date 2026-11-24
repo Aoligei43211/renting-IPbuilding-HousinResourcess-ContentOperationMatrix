@@ -209,6 +209,21 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('租期字段会把错误值写进 integer 列', '需提供 normalizeTermMonths；publish.js 仅租房写入，utils/listings.js 做最后归一化；买房不能默认带出租期');
   }
+  // 主管理员开通必须为微信登录一键绑定（激活码通道已废弃），且更换仍由现任 owner 转让。
+  var rolesSrcOwner = read('utils/roles.js');
+  var adminJsOwner = read('pages/admin/admin.js');
+  var migrateOwner = read('server/db/2026-11-24-owner-login-bind.sql');
+  if (/claimOwnerByLogin/.test(rolesSrcOwner)
+    && /claim_owner_by_login/.test(rolesSrcOwner)
+    && /ownerBindingAvailable/.test(rolesSrcOwner)
+    && /claimByLogin/.test(adminJsOwner)
+    && !/bindtap="claim"/.test(read('pages/admin/admin.wxml'))
+    && /claim_owner_by_login/.test(migrateOwner)
+    && /WHERE role = 'owner'/.test(migrateOwner)) {
+    pass('主管理员微信登录一键绑定（激活码已废弃）', 'roles 暴露 claimOwnerByLogin/ownerBindingAvailable，后台用一键绑定按钮替代激活码输入；云端全局唯一、旧码作废，更换仍由 transfer_owner 现任 owner 校验');
+  } else {
+    fail('主管理员开通流程不一致', '需保留 claim_owner_by_login/owner_binding_available、后台用 claimByLogin 一键绑定（不再 bindtap="claim" 激活码）、迁移脚本含全局唯一校验');
+  }
   // 兜底：若代码里又退回 npm 包引用，真机会重新白屏，必须拦住
   var npmReq = [];
   ['app.js'].concat(list('.', 'js'), list('utils', 'js').map(function (f) { return 'utils/' + f; })).forEach(function (rel) {

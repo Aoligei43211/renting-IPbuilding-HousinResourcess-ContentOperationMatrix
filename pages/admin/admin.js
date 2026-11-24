@@ -20,6 +20,7 @@ Page({
     claimCode: '',
     inviteCode: '',
     bootstrapAvailable: false,
+    canBindOwner: false, // 当前是否仍可用微信一键绑定主管理员（全局唯一，绑定后为 false）
     // 房源真实性核验队列
     auditRows: [],
     auditLoading: false,
@@ -52,7 +53,9 @@ Page({
         ownerCode: p.uid || '',
       };
       if (!admin) {
-        this.setData(base);
+        var canBind = false;
+        try { canBind = await roles.ownerBindingAvailable(); } catch (e) {}
+        this.setData(Object.assign(base, { canBindOwner: canBind }));
         return;
       }
       var rows = await listings.listManaged(p);
@@ -64,6 +67,8 @@ Page({
       var summary = await attribution.getSummary();
       var available = false;
       try { available = await roles.bootstrapLeft(); } catch (e) {}
+      var canBind = false;
+      try { canBind = await roles.ownerBindingAvailable(); } catch (e) {}
       var pending = (rows || []).filter(function (l) {
         return !l.audit_status || l.audit_status === 'pending';
       });
@@ -81,6 +86,7 @@ Page({
           pendingAudit: pending.length,
         },
         bootstrapAvailable: available,
+        canBindOwner: canBind,
         auditRows: auditRows,
       }));
     } catch (e) {
@@ -170,20 +176,26 @@ Page({
     });
   },
 
-  onClaimInput(e) { this.setData({ claimCode: e.detail.value }); },
   onInviteInput(e) { this.setData({ inviteCode: e.detail.value }); },
 
-  async claim() {
-    var code = (this.data.claimCode || '').trim();
-    if (!code) { this.setData({ error: '请填写主管理员激活码' }); return; }
-    this.setData({ loading: true, error: '', success: '' });
-    try {
-      await roles.claimOwner(code);
-      this.setData({ success: '主管理员已开通，你现在可以创建城市管理员和房东账号。' });
-      await this.load();
-    } catch (e) {
-      this.setData({ loading: false, error: (e && e.message) || '激活失败' });
-    }
+  // 微信授权登录后一键绑定主管理员：无需激活码，全局唯一，绑定后不可再改（换人走转让）
+  async claimByLogin() {
+    var self = this;
+    wx.showModal({
+      title: '绑定主管理员',
+      content: '将用当前微信账号绑定为主管理员。绑定后全国数据由你管理，且此唯一席位永久锁定；日后更换必须由你在「团队与权限」中转让。确认绑定？',
+      success: async function (res) {
+        if (!res.confirm) return;
+        self.setData({ loading: true, error: '', success: '' });
+        try {
+          var p = await roles.claimOwnerByLogin();
+          self.setData({ success: '主管理员绑定成功（' + roles.roleName(p) + '），你现在可以创建城市管理员和房东账号。' });
+          await self.load();
+        } catch (e) {
+          self.setData({ loading: false, error: (e && e.message) || '绑定失败' });
+        }
+      },
+    });
   },
 
   async redeem() {

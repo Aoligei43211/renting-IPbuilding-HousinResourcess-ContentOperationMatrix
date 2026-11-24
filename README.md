@@ -300,6 +300,8 @@ hedong/
 | 功能                             | 位置                                                       | 状态    |
 | ------------------------------ | -------------------------------------------------------- | ----- |
 | 四级角色：主管理员 / 城市管理员 / 房东 / 客户    | `utils/roles.js`                                         | ✅     |
+| 主管理员开通：微信登录后一键绑定（无激活码、全局唯一） | RPC `claim_owner_by_login` / `owner_binding_available`（脚本 6） | ✅（生产） |
+| 更换主管理员：仅现任 owner 可转让；激活码通道已废弃   | RPC `transfer_owner`（服务端校验 `app_role()='owner'`）    | ✅     |
 | 城市级数据范围（城市管理员按 `city_keys` 收窄） | RLS + `lst_scope_city`                                   | ✅（脚本） |
 | 邀请码 / 成员管理 / 角色设置 / 主管理员转让     | RPC `create_invite` / `set_user_role` / `transfer_owner` | ✅     |
 | 管理员后台：统计 / 核验队列 / 权限 / 城市管理    | `pages/admin`                                            | ✅     |

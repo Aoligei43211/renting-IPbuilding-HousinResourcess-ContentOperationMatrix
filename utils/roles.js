@@ -102,10 +102,24 @@ async function redeemInvite(code) {
   return p;
 }
 
+// 已停用：激活码通道作废，保留此函数只为旧缓存兼容，新流程请用 claimOwnerByLogin。
 async function claimOwner(code) {
   var p = await rpc('claim_owner', { p_code: code });
   cachedProfile = p;
   return p;
+}
+
+// 微信授权登录后一键绑定主管理员（全局唯一，绑定后永久锁死）
+async function claimOwnerByLogin() {
+  var p = await rpc('claim_owner_by_login', {});
+  cachedProfile = p;
+  return p;
+}
+
+// 是否仍可绑定主管理员（只返回布尔，不暴露任何码值/身份）
+async function ownerBindingAvailable() {
+  var r = await cloud.database.rpc('owner_binding_available', {});
+  return unwrap(r) === true;
 }
 
 async function setUserRole(uid, role, cityKeys) {
@@ -152,6 +166,8 @@ module.exports = {
   createInvite: createInvite,
   redeemInvite: redeemInvite,
   claimOwner: claimOwner,
+  claimOwnerByLogin: claimOwnerByLogin,
+  ownerBindingAvailable: ownerBindingAvailable,
   setUserRole: setUserRole,
   setUserStatus: setUserStatus,
   transferOwner: transferOwner,

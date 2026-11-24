@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title">管理员后台</text>
+    <text class="title">管理员后台 <text class="admin-ver">v2 · 1124</text></text>
     <text class="sub">短视频文案工作台、客户线索与归因都在这里，不在首页露出</text>
   </view>
 
@@ -16,9 +16,12 @@
 
   <view wx:if="{{!isAdmin}}" class="card">
     <text class="section-title">开通管理身份</text>
-    <text class="hint">首次使用：主管理员输入一次性激活码开通；城市管理员、房东、经纪人输入对应邀请码。</text>
-    <input class="input" placeholder="主管理员激活码" value="{{claimCode}}" bindinput="onClaimInput" />
-    <button class="primary-button" bindtap="claim">开通主管理员</button>
+    <block wx:if="{{canBindOwner}}">
+      <text class="hint">主管理员席位尚未开通。用你当前的微信账号一键绑定即可开通，无需激活码；席位全局唯一，绑定后不可重复开通。</text>
+      <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="claimByLogin">用当前微信一键绑定主管理员</button>
+    </block>
+    <text wx:else class="hint">主管理员席位已绑定，不能再用微信开通。如需更换主管理员，由现任主管理员在「团队与权限」中转让。</text>
+    <text class="hint">城市管理员、房东、经纪人由主管理员发放对应邀请码。</text>
     <input class="input invite" placeholder="城市管理员 / 房东邀请码" value="{{inviteCode}}" bindinput="onInviteInput" />
     <button class="secondary-button" bindtap="redeem">兑换邀请码</button>
   </view>
