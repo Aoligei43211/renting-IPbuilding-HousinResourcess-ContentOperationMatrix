@@ -15,6 +15,7 @@
 | 6 | [`2026-11-24-owner-login-bind.sql`](./2026-11-24-owner-login-bind.sql) | 主管理员开通改为「微信登录一键绑定」：新增 `claim_owner_by_login` / `owner_binding_available`，全局唯一；作废所有未使用激活码、`claim_owner` 改为拒绝；不改 `transfer_owner`（仍仅现任 owner 可转让） | 是 | 已有 `profiles` 表与 `auth.uid()`；脚本 1 的 `transfer_owner` |
 | 7 | [`2026-11-24-city-admin-invite-only.sql`](./2026-11-24-city-admin-invite-only.sql) | 邀请码只用于城市管理员：`create_invite` 收紧为「仅 owner 可生成、p_role 仅接受 city_admin」；房东/经纪人/普通用户为个人用户，微信登录即可，发布身份在发布房源时按条选择 | 是 | 已有 `app_role()`、`invite_codes` 表（云端原函数替换） |
 | 8 | [`2026-11-24-approved-truth-check.sql`](./2026-11-24-approved-truth-check.sql) | 重建 CHECK 约束 `listings_approved_truth_chk`：approved 时「凭证编号 或 凭证图片（非 `[]`）」二选一即可，与脚本 5 触发器同口径；不改表结构、不动数据、不改 RLS | 是 | 脚本 4 的 `listings.evidence_images` 列 |
+| 9 | [`2026-11-24-share-referral-points.sql`](./2026-11-24-share-referral-points.sql) | 分享归因与积分：`profiles.share_code`、5 张表（`share_events`/`referral_bindings`/`referral_events`/`points_accounts`/`points_ledger`，RLS 全开且 0 policy）、8 个函数（分享码、分享流水、匿名打开、登录绑定、我的邀请、全员漏斗、积分加减、脱敏） | 是 | 已有 `profiles`、`auth.uid()`、`app_role()`、`is_owner` 口径 |
 
 ## 云端环境（唯一一套）
 
@@ -47,6 +48,7 @@
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | trigger-evidence-images | ✅ 通过 | `CREATE OR REPLACE FUNCTION lst_enforce_listing_integrity()` + COMMENT 均成功；验证 `has_evidence_images_version=1 / old_message_left=0`，两个 BEFORE 触发器仍绑定 `listings`。出租/出售共用同一闸门：承诺+凭证类型+（编号或图片）+价格有效期即可提交，仍强制 offline+pending |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | owner-login-bind | ✅ 通过 | 新增 `claim_owner_by_login()`/`owner_binding_available()` + COMMENT + GRANT 均成功；`UPDATE bootstrap_codes` 作废全部未使用码，`claim_owner()` 改为直接拒绝。验证：`new_funcs=2 / can_bind=true / unused_codes=0 / owner_count=0`。`transfer_owner` 未改动，仍严格校验 `app_role()='owner'` |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | city-admin-invite-only | ✅ 通过 | `CREATE OR REPLACE FUNCTION create_invite()` + COMMENT 成功；收紧为仅 owner 可生成、`p_role` 仅接受 `city_admin`。验证 `invite_city_admin_only=1 / owner_only_issuer=1`。首次执行因 base64 传递字符损坏报 `LOOS` 语法错，删除函数体内冗余 FOREACH 段后重传成功 |
+| 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | share-referral-points | ✅ 通过 | 5 张表 `relrowsecurity=true` 且 `policies=0`；8 个函数就位（`ensure_share_code`/`record_share`/`track_referral_visit`/`track_referral`/`my_growth`/`admin_growth_overview`/`admin_adjust_points`/`mask_name`）；`profiles.share_code` 列与唯一索引各 1；`mask_name('张三','abcdef1234')='张**'`、空昵称回退 `用户1234`。客户端只授函数 EXECUTE，不授表权限 |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | approved-truth-check | ✅ 通过 | `DROP CONSTRAINT IF EXISTS listings_approved_truth_chk` + `ADD CONSTRAINT` 均成功。验证 `pg_get_constraintdef` 已含 `evidence_images IS NOT NULL` 分支；执行前 `approved=0` 故加约束无需回填 |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
@@ -89,4 +91,5 @@ node scripts/doctor.cjs --strict  # 本地配置与端口
 - [x] **审核触发器（脚本 5）已执行**：凭证图片可替代编号；出租/出售提交后仍为 pending，由管理员审核后才公开
 - [x] **微信一键绑定主管理员（脚本 6）已执行**：新函数 2 个就位、旧激活码 0 条可用；更换仍仅现任 owner 可转让
 - [x] **邀请码仅城市管理员（脚本 7）已执行**：`create_invite` 仅 owner 可调用、仅生成 `city_admin`；房东/经纪人/普通用户为个人用户无需邀请码
+- [x] **分享归因与积分（脚本 9）已执行**：`profiles.share_code` 唯一；5 张新表 RLS 全开、0 policy、客户端无表权限；首次绑定邀请人不可改，同表记录末次分享来源；积分只经 `admin_adjust_points` 变更（owner 校验）并逐笔留痕
 - [x] **上架 CHECK 约束（脚本 8）已执行**：`listings_approved_truth_chk` 允许「凭证编号 或 凭证图片」二选一，管理员通过核验不再报 check constraint

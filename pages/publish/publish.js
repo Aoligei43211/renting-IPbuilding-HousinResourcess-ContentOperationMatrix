@@ -1,4 +1,5 @@
 const listings = require('../../utils/listings.js');
+const growth = require('../../utils/growth.js');
 const { explainCloudError } = require('../../utils/cloud.js');
 const compliance = require('../../utils/compliance.js');
 const speech = require('../../utils/speech.js');
@@ -330,6 +331,8 @@ Page({
         success: '房源已提交给管理员审核（编号 ' + row.id + '），不会立即公开；管理员核对真实性与价格通过后才会进入地图。出租、出售房源均走同一审核队列，可在「房源管理」查看进度。',
       });
       wx.showToast({ title: '已提交审核', icon: 'success' });
+      // 归因：这次发布算作「邀请人带来的人发布了房源」，未带 ref 进入则不记录
+      growth.trackEvent('publish');
     } catch (e) {
       this.setData({ loading: false, error: explainCloudError(e) });
     }

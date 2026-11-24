@@ -105,6 +105,7 @@ Page({
   goStudio() { wx.navigateTo({ url: '/pages/studio/studio' }); },
   goVideo() { wx.navigateTo({ url: '/pages/video/video' }); },
   goLeads() { wx.navigateTo({ url: '/pages/leads/leads' }); },
+  goGrowth() { wx.navigateTo({ url: '/pages/growth/growth' }); },
   goTeam() { wx.navigateTo({ url: '/pages/team/team' }); },
   goHome() { wx.navigateBack({ delta: 1 }); },
 

@@ -1,0 +1,136 @@
+.head { display: flex; flex-direction: column; }
+.title { font-size: 42rpx; font-weight: 700; color: #1f2329; }
+.ver { margin-left: 10rpx; font-size: 22rpx; font-weight: 400; color: #9aa0a8; }
+.sub { margin-top: 10rpx; color: #646a73; font-size: 24rpx; line-height: 1.6; }
+
+.code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20rpx 0 14rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 14rpx;
+  background: #f0f6ff;
+  border: 2rpx solid #d6e6fb;
+}
+.share-code {
+  font-size: 36rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+  color: #1769e0;
+}
+.link-row { margin-top: 18rpx; text-align: center; }
+.link { color: #1769e0; font-size: 24rpx; }
+
+.points-row { display: flex; align-items: center; justify-content: space-between; }
+.points-left { display: flex; align-items: baseline; }
+.points-num { font-size: 68rpx; font-weight: 700; color: #1769e0; line-height: 1.1; }
+.points-unit { margin-left: 8rpx; font-size: 26rpx; color: #5b7bab; }
+
+.log-list { margin-top: 16rpx; border-top: 2rpx solid #eef0f3; }
+.log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0;
+  border-bottom: 2rpx solid #f4f5f7;
+}
+.log-left { flex: 1; display: flex; flex-direction: column; }
+.log-reason { font-size: 25rpx; color: #1f2329; line-height: 1.5; }
+.log-time { margin-top: 4rpx; font-size: 21rpx; color: #9aa0a8; }
+.log-delta { font-size: 30rpx; font-weight: 700; }
+.log-delta.plus { color: #1d9e75; }
+.log-delta.minus { color: #b42318; }
+
+.funnel {
+  display: flex;
+  margin: 18rpx 0 8rpx;
+  padding: 16rpx 0;
+  border-radius: 14rpx;
+  background: #f7f9fc;
+}
+.funnel-item { flex: 1; display: flex; flex-direction: column; align-items: center; }
+.fnum { font-size: 32rpx; font-weight: 700; color: #1a4f9c; }
+.flabel { margin-top: 4rpx; font-size: 21rpx; color: #8a9099; }
+
+.child-list { margin-top: 12rpx; border-top: 2rpx solid #eef0f3; }
+.child-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-bottom: 2rpx solid #f4f5f7;
+}
+.child-left { flex: 1; display: flex; flex-direction: column; }
+.child-name { font-size: 27rpx; font-weight: 600; color: #1f2329; }
+.child-tail { font-size: 21rpx; font-weight: 400; color: #9aa0a8; }
+.child-time { margin-top: 4rpx; font-size: 21rpx; color: #8a9099; }
+.child-flags { display: flex; align-items: center; }
+.flag {
+  margin-left: 8rpx;
+  padding: 4rpx 10rpx;
+  border-radius: 6rpx;
+  background: #f2f3f5;
+  color: #b0b5bc;
+  font-size: 19rpx;
+}
+.flag.on { background: #eaf2ff; color: #1769e0; }
+
+.inv-table { margin-top: 18rpx; }
+.inv-head, .inv-row {
+  display: flex;
+  align-items: center;
+  padding: 14rpx 0;
+  border-bottom: 2rpx solid #f4f5f7;
+}
+.inv-head { border-bottom: 2rpx solid #e5e8eb; }
+.inv-head text { font-size: 20rpx; color: #8a9099; }
+.inv-name { flex: 1.8; font-size: 24rpx; color: #1f2329; }
+.inv-tail { font-size: 19rpx; color: #9aa0a8; }
+.inv-num { width: 62rpx; text-align: center; font-size: 22rpx; color: #4e5359; }
+.inv-head .inv-num { font-size: 19rpx; }
+.inv-num.strong { color: #1769e0; font-weight: 700; }
+
+.seg {
+  display: flex;
+  margin-top: 16rpx;
+  padding: 6rpx;
+  border-radius: 14rpx;
+  background: #f3f6fb;
+  border: 1rpx solid #e3e9f3;
+}
+.seg-item {
+  flex: 1;
+  padding: 14rpx 0;
+  text-align: center;
+  border-radius: 10rpx;
+  font-size: 25rpx;
+  color: #5b6472;
+}
+.seg-item.on { background: #fff; color: #1769e0; font-weight: 600; box-shadow: 0 4rpx 12rpx rgba(23,105,224,.14); }
+
+.picker {
+  margin: 16rpx 0;
+  padding: 18rpx 22rpx;
+  border: 2rpx solid #e5e8eb;
+  border-radius: 12rpx;
+  background: #fff;
+  color: #1a4f9c;
+  font-size: 26rpx;
+}
+
+.delta-row { display: flex; align-items: center; margin-top: 16rpx; }
+.delta-btn {
+  padding: 0 24rpx;
+  margin-right: 12rpx;
+  line-height: 72rpx;
+  border-radius: 12rpx;
+  background: #f2f3f5;
+  color: #5b6472;
+  font-size: 25rpx;
+}
+.delta-btn.on { background: #eaf2ff; color: #1769e0; font-weight: 600; }
+.delta-btn.on.danger { background: #fff1f0; color: #b42318; }
+.delta-input { flex: 1; margin: 0; }
+
+.empty { display: block; padding: 30rpx 0; text-align: center; color: #9aa0a8; font-size: 24rpx; line-height: 1.6; }

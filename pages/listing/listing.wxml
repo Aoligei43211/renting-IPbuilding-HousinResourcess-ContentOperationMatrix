@@ -53,6 +53,7 @@
         <button class="contact-btn" data-intent="consult" bindtap="openForm">站内咨询</button>
         <button class="contact-btn" data-intent="tour" bindtap="openForm">预约看房</button>
       </view>
+      <button class="mini-button inline-btn share-detail" open-type="share">分享这套房给朋友</button>
     </view>
 
     <view wx:if="{{showForm}}" class="card form-card">

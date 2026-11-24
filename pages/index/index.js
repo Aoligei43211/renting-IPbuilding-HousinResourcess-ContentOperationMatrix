@@ -2,6 +2,7 @@ const reqEngine = require('../../utils/requirement.js');
 const cities = require('../../data/cities.js');
 const SCHEMA = require('../../data/listing-schema.js');
 const roles = require('../../utils/roles.js');
+const growth = require('../../utils/growth.js');
 
 const app = getApp();
 
@@ -45,6 +46,8 @@ Page({
       reqFields: this.fieldsFor('rental'),
     });
     this.loadRole();
+    // 预取分享码：分享卡片必须同步拼路径，不能等点击时再请求
+    growth.warmCode();
   },
 
   onShow() {
@@ -84,6 +87,30 @@ Page({
     var hit = last ? SCHEMA.PUBLISHER_TYPES.find(function (t) { return t.key === last; }) : null;
     if (hit) return hit.name;
     return p.role === 'landlord' ? '房东 / 经纪人' : '个人用户';
+  },
+
+  goGrowth() { wx.navigateTo({ url: '/pages/growth/growth' }); },
+
+  // 分享卡片带 ref，好友首次进入即绑定邀请人（服务端保证不可改）
+  onShareAppMessage() {
+    var path = growth.withRef('/pages/index/index');
+    growth.recordShare('message', path);
+    return {
+      title: this.data.vertical === 'property'
+        ? '本地找房：一句话说需求，直接看能买的房子'
+        : '本地找房：一句话说需求，直接看能租的房子',
+      path: path,
+    };
+  },
+
+  onShareTimeline() {
+    var code = growth.cachedCode();
+    var query = code ? 'ref=' + code : '';
+    growth.recordShare('timeline', '/pages/index/index' + (query ? '?' + query : ''));
+    return {
+      title: '本地找房：一句话说需求，直接看房',
+      query: query,
+    };
   },
 
   fieldsFor(v) {

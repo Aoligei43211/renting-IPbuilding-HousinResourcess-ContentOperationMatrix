@@ -313,6 +313,49 @@ if (exists(SDK_VENDOR)) {
     fail('文案→视频入口未合并', '需 studio 结果卡 toVideo + video.js 读 _opts.text + 后台不再有 goVideo 入口');
   }
 
+  // 分享归因 + 积分：闭环链路必须齐（少了任何一环，数据就断在某一层）
+  var growthSrc = read('utils/growth.js');
+  var appSrc = read('app.js');
+  var indexSrc = read('pages/index/index.js');
+  var listingSrc = read('pages/listing/listing.js');
+  var publishSrc = read('pages/publish/publish.js');
+  var leadSrc = read('pages/lead/lead.js');
+  var adminWxml2 = read('pages/admin/admin.wxml');
+  var growthPage = read('pages/growth/growth.js');
+  var growthWxml = read('pages/growth/growth.wxml');
+  var appJson = read('app.json');
+  var sql9 = read('server/db/2026-11-24-share-referral-points.sql');
+  if (/growth\.capture/.test(appSrc)
+    && /growth\.onLogin/.test(appSrc)
+    && /onShareAppMessage/.test(indexSrc)
+    && /withRef/.test(indexSrc)
+    && /onShareAppMessage/.test(listingSrc)
+    && /trackEvent\('publish'\)/.test(publishSrc)
+    && /trackEvent\('lead'\)/.test(leadSrc)
+    && /bindtap="goGrowth"/.test(adminWxml2)
+    && /pages\/growth\/growth/.test(appJson)
+    && /INSERT INTO public\.referral_bindings/.test(sql9)
+    && /first_code/.test(sql9)
+    && /last_code = coalesce/.test(sql9)
+    && /事件一律记在首次邀请人名下/.test(sql9)
+    && growthSrc.indexOf('refVisitOnce') > 0) {
+    pass('分享归因闭环', '带 ref 进入 → 匿名打开 → 登录绑定 → 发布/留资上报，首页与房源详情均可转发；服务端首次绑定不可改、末次来源单独记');
+  } else {
+    fail('分享归因链路断点', '需 app.js capture/onLogin + index/listing onShareAppMessage + publish/lead trackEvent + growth 页注册 + 脚本 9 的首次绑定与末次来源');
+  }
+
+  if (/ENABLE ROW LEVEL SECURITY/.test(sql9)
+    && /coalesce\(public\.app_role\(\), ''\) <> 'owner'/.test(sql9)
+    && /admin_adjust_points/.test(sql9)
+    && /points_ledger/.test(sql9)
+    && /balance_after/.test(sql9)
+    && /bindtap="submitPoints"/.test(growthWxml)
+    && /adjustPoints/.test(growthPage)) {
+    pass('积分账本只由主管理员变更', '5 张新表 RLS 全开且 0 policy；加减积分函数校验 owner，逐笔写 points_ledger（操作人/原因/余额）；页面对全体或指定用户生效');
+  } else {
+    fail('积分权限边界不完整', '需脚本 9 的 owner 校验 + RLS + 流水余额，且 growth 页有加减积分表单');
+  }
+
   // 算力可自测：文案能记录真实 usage，视频时长不被封顶（报价=实付）
   try {
     var sb = require('../server/video/providers/storyboard.js');

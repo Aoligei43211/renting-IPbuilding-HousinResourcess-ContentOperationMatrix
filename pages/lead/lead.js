@@ -1,4 +1,5 @@
 const leads = require('../../utils/leads.js');
+const growth = require('../../utils/growth.js');
 
 const RENTAL_TYPES = ['整租', '合租', '单间', '商铺/办公', '其他咨询'];
 const PROPERTY_TYPES = ['首套刚需', '改善换房', '关注教育配套', '卖房置换', '投资收租', '其他咨询'];
@@ -20,7 +21,7 @@ Page({
     submitting: false, submitted: false, error: '',
   },
 
-  onLoad(options) {
+  _init(options) {
     var v = options.v === 'property' ? 'property' : 'rental';
     var src = options.src || '';
     var si = src ? SOURCES.indexOf(src) : -1;
@@ -39,15 +40,23 @@ Page({
     });
   },
 
+  onLoad(options) {
+    growth.warmCode();
+    this._init(options);
+  },
+
   onShareAppMessage() {
+    var base = leads.buildLeadPath(this.data.ownerCode, this.data.source, {
+      trackCode: this.data.trackCode,
+      listingId: this.data.listingId,
+      vertical: this.data.vertical,
+      city: this.data.city,
+    });
+    var path = growth.withRef(base);
+    growth.recordShare('message', path);
     return {
       title: (this.data.ownerName || '房源发布者') + ' · ' + this.data.verticalLabel + '咨询登记',
-      path: leads.buildLeadPath(this.data.ownerCode, this.data.source, {
-        trackCode: this.data.trackCode,
-        listingId: this.data.listingId,
-        vertical: this.data.vertical,
-        city: this.data.city,
-      }),
+      path: path,
     };
   },
 
@@ -93,6 +102,8 @@ Page({
       });
       this.setData({ submitting: false, submitted: true });
       wx.showToast({ title: '提交成功', icon: 'success' });
+      // 归因：这条留资计入邀请人的漏斗（失败不影响留资结果）
+      growth.trackEvent('lead');
     } catch (err) {
       this.setData({ submitting: false, error: (err && err.message) || '提交失败，请重试' });
     }

@@ -2,6 +2,7 @@ const listings = require('../../utils/listings.js');
 const compliance = require('../../utils/compliance.js');
 const policy = require('../../utils/listing-policy.js');
 const SCHEMA = require('../../data/listing-schema.js');
+const growth = require('../../utils/growth.js');
 
 const app = getApp();
 
@@ -34,7 +35,27 @@ Page({
       id: options.id || '',
       trackCode: options.tk || (app.globalData && app.globalData.trackCode) || '',
     });
+    // 分享详情页也要带分享码，先预取
+    growth.warmCode();
     this.load();
+  },
+
+  onShareAppMessage() {
+    var item = this.data.item || {};
+    var path = growth.withRef('/pages/listing/listing?id=' + encodeURIComponent(this.data.id || ''));
+    growth.recordShare('message', path);
+    return {
+      title: (item.title || '这套房源') + (item.district ? ' · ' + item.district : '') + (item.price ? ' ' + item.price + (item.price_unit || '') : ''),
+      path: path,
+    };
+  },
+
+  onShareTimeline() {
+    var item = this.data.item || {};
+    var code = growth.cachedCode();
+    var query = 'id=' + encodeURIComponent(this.data.id || '') + (code ? '&ref=' + code : '');
+    growth.recordShare('timeline', '/pages/listing/listing?' + query);
+    return { title: (item.title || '房源') + ' · 本地找房', query: query };
   },
 
   async load() {

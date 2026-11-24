@@ -62,6 +62,11 @@
     <text class="entry-arrow">›</text>
   </view>
 
+  <view class="share-row">
+    <button class="share-btn" open-type="share">分享给好友</button>
+    <view class="growth-link" bindtap="goGrowth"><text>我的邀请 · 积分 ›</text></view>
+  </view>
+
   <view class="admin-link" bindtap="goAdmin"><text>管理员入口</text></view>
 
   <view class="footer-note"><text>位置仅用于本地地图视野，不上传、不保存</text></view>

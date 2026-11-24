@@ -1,0 +1,169 @@
+<view class="page">
+  <view class="head">
+    <text class="title">邀请与积分 <text class="ver">v1 · 1124</text></text>
+    <text class="sub">好友带着你的分享码进入，首次绑定后永久归你；只记录贡献，不做多级分销</text>
+  </view>
+
+  <view wx:if="{{error}}" class="notice danger"><text class="notice-text">{{error}}</text></view>
+  <view wx:if="{{success}}" class="notice ok"><text class="notice-text">{{success}}</text></view>
+  <view wx:if="{{loading}}" class="hint">加载中…</view>
+
+  <!-- 我的分享 -->
+  <view class="card">
+    <text class="section-title">我的分享码</text>
+    <view class="code-row">
+      <text class="share-code">{{shareCode || '登录后自动生成'}}</text>
+      <button class="mini-button" bindtap="copyCode">复制</button>
+    </view>
+    <text class="hint">请用下面的按钮或右上角「转发」分享。在微信里手动复制路径发给别人不会带分享码，统计不到。</text>
+    <button class="primary-button" open-type="share">分享给好友</button>
+    <view class="link-row"><text class="link" bindtap="shareHint">归因规则说明</text></view>
+  </view>
+
+  <!-- 我的积分 -->
+  <view class="card">
+    <view class="points-row">
+      <view class="points-left">
+        <text class="points-num">{{points}}</text>
+        <text class="points-unit">积分</text>
+      </view>
+      <text class="badge gray">消耗规则待定</text>
+    </view>
+    <text class="hint">当前只累计与记录，不扣减。消耗规则确认后会在这里开放：抵扣发布费用、解锁视频额度、会员权益等。</text>
+    <view wx:if="{{pointsLog.length}}" class="log-list">
+      <view wx:for="{{pointsLog}}" wx:key="index" class="log-row">
+        <view class="log-left">
+          <text class="log-reason">{{item.reasonText}}</text>
+          <text class="log-time">{{item.atText}}</text>
+        </view>
+        <text class="log-delta {{item.positive ? 'plus' : 'minus'}}">{{item.deltaText}}</text>
+      </view>
+    </view>
+    <text wx:else class="empty">还没有积分记录。主管理员调整后会显示在这里。</text>
+  </view>
+
+  <!-- 我邀请的人 -->
+  <view class="card">
+    <text class="section-title">我邀请的人（{{invited}}）</text>
+    <view class="funnel">
+      <view class="funnel-item"><text class="fnum">{{shares}}</text><text class="flabel">分享</text></view>
+      <view class="funnel-item"><text class="fnum">{{invited}}</text><text class="flabel">绑定</text></view>
+      <view class="funnel-item"><text class="fnum">{{childLogged}}</text><text class="flabel">登录</text></view>
+      <view class="funnel-item"><text class="fnum">{{childPublished}}</text><text class="flabel">发布</text></view>
+      <view class="funnel-item"><text class="fnum">{{childLeads}}</text><text class="flabel">留资</text></view>
+    </view>
+    <view wx:if="{{children.length}}" class="child-list">
+      <view wx:for="{{children}}" wx:key="index" class="child-row">
+        <view class="child-left">
+          <text class="child-name">{{item.name}}<text class="child-tail"> · {{item.tail}}</text></text>
+          <text class="child-time">绑定于 {{item.boundText}}</text>
+        </view>
+        <view class="child-flags">
+          <text class="flag {{item.opened ? 'on' : ''}}">登录</text>
+          <text class="flag {{item.published ? 'on' : ''}}">发布</text>
+          <text class="flag {{item.leads ? 'on' : ''}}">留资</text>
+        </view>
+      </view>
+    </view>
+    <text wx:else class="empty">还没有人通过你的分享进入。先把卡片转给正在找房的朋友。</text>
+  </view>
+
+  <block wx:if="{{isOwner}}">
+    <!-- 全员漏斗 -->
+    <view class="card">
+      <text class="section-title">全员邀请漏斗</text>
+      <view class="funnel">
+        <view class="funnel-item"><text class="fnum">{{totals.shares || 0}}</text><text class="flabel">分享</text></view>
+        <view class="funnel-item"><text class="fnum">{{totals.opened || 0}}</text><text class="flabel">打开</text></view>
+        <view class="funnel-item"><text class="fnum">{{totals.logged || 0}}</text><text class="flabel">登录</text></view>
+        <view class="funnel-item"><text class="fnum">{{totals.published || 0}}</text><text class="flabel">发布</text></view>
+        <view class="funnel-item"><text class="fnum">{{totals.leads || 0}}</text><text class="flabel">留资</text></view>
+      </view>
+      <text class="hint">打开按匿名访客去重（同一人同一天同一码只算一次），登录/发布/留资按账号去重。下方按「邀请人数」排序。</text>
+
+      <view wx:if="{{inviters.length}}" class="inv-table">
+        <view class="inv-head">
+          <text class="inv-name">分享人</text>
+          <text class="inv-num">分享</text>
+          <text class="inv-num">邀请</text>
+          <text class="inv-num">登录</text>
+          <text class="inv-num">发布</text>
+          <text class="inv-num">留资</text>
+          <text class="inv-num">积分</text>
+        </view>
+        <view wx:for="{{inviters}}" wx:key="index" class="inv-row">
+          <text class="inv-name">{{item.name}}<text class="inv-tail"> · {{item.tail}}</text></text>
+          <text class="inv-num">{{item.shares}}</text>
+          <text class="inv-num">{{item.invited}}</text>
+          <text class="inv-num">{{item.logged}}</text>
+          <text class="inv-num">{{item.published}}</text>
+          <text class="inv-num">{{item.leads}}</text>
+          <text class="inv-num strong">{{item.points}}</text>
+        </view>
+      </view>
+      <text wx:else class="empty">还没有人分享。可以在工作台或本页分享一次，立刻就能看到数据。</text>
+    </view>
+
+    <!-- 积分管理 -->
+    <view class="card">
+      <text class="section-title">积分管理</text>
+      <text class="hint">给全体正常用户或指定用户加/减积分。每次变动都会记录操作人、原因和变动后余额，可追溯、不可改。</text>
+
+      <view class="seg">
+        <view class="seg-item {{scope === 'all' ? 'on' : ''}}" data-scope="all" bindtap="setScope">全体用户</view>
+        <view class="seg-item {{scope === 'pick' ? 'on' : ''}}" data-scope="pick" bindtap="setScope">指定用户</view>
+      </view>
+
+      <picker wx:if="{{scope === 'pick'}}" mode="selector" range="{{memberNames}}" value="{{memberIndex}}" bindchange="onMemberChange">
+        <view class="picker">选择用户：{{memberNames[memberIndex] || '请选择'}} ▾</view>
+      </picker>
+
+      <view class="delta-row">
+        <view class="delta-btn {{deltaSign === 1 ? 'on' : ''}}" data-sign="1" bindtap="setSign">加积分</view>
+        <view class="delta-btn {{deltaSign === -1 ? 'on danger' : ''}}" data-sign="-1" bindtap="setSign">扣积分</view>
+        <input class="input delta-input" type="number" value="{{deltaValue}}" bindinput="onDeltaInput" placeholder="数量" />
+      </view>
+
+      <picker mode="selector" range="{{reasonNames}}" value="{{reasonIndex}}" bindchange="onReasonChange">
+        <view class="picker">原因：{{reasonNames[reasonIndex]}} ▾</view>
+      </picker>
+
+      <input class="input" value="{{note}}" bindinput="onNoteInput" placeholder="备注（可选，写清活动或事由）" />
+
+      <button class="primary-button" loading="{{saving}}" disabled="{{saving}}" bindtap="submitPoints">
+        确认{{deltaSign === 1 ? '加' : '扣'}}积分
+      </button>
+      <text class="hint">当前范围：{{scopeText}}；本次变动：{{deltaSign === 1 ? '+' : '-'}}{{deltaValue || 0}}</text>
+    </view>
+
+    <!-- 最近积分变动 -->
+    <view class="card">
+      <text class="section-title">最近积分变动</text>
+      <view wx:if="{{recentPoints.length}}" class="log-list">
+        <view wx:for="{{recentPoints}}" wx:key="index" class="log-row">
+          <view class="log-left">
+            <text class="log-reason">{{item.name}} · {{item.tail}} · {{item.reasonText}}</text>
+            <text class="log-time">{{item.atText}}</text>
+          </view>
+          <text class="log-delta {{item.positive ? 'plus' : 'minus'}}">{{item.deltaText}}</text>
+        </view>
+      </view>
+      <text wx:else class="empty">还没有积分变动。上面调整后这里会留痕。</text>
+    </view>
+
+    <view class="card">
+      <text class="section-title">积分余额（前 50）</text>
+      <view wx:if="{{pointsTop.length}}" class="log-list">
+        <view wx:for="{{pointsTop}}" wx:key="index" class="log-row">
+          <view class="log-left">
+            <text class="log-reason">{{item.name}} · {{item.tail}}</text>
+          </view>
+          <text class="log-delta plus">{{item.balance}}</text>
+        </view>
+      </view>
+      <text wx:else class="empty">还没有用户有积分。用上面的「全体用户」加一次就能看到。</text>
+    </view>
+  </block>
+
+  <view class="footer-note">分佣与积分抵扣需等规则确认后开放；当前只记录贡献，不涉及资金结算</view>
+</view>
