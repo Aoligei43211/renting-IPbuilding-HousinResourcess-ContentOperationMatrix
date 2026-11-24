@@ -2,6 +2,7 @@
 // 所有生成走云端大模型（cloud.llm），小程序端只负责组装提示词和渲染结果
 
 const { cloud } = require('./cloud.js');
+const { readStreamContent } = require('./llm-stream.js');
 const RENTAL = require('../data/rental.js');
 const IP_RENTAL = require('../data/ip-framework.js');
 const PROPERTY = require('../data/property.js');
@@ -43,7 +44,8 @@ let cachedModelId = '';
 // 选取一个可用模型（优先 auto，其次第一个支持图片的可用模型）
 async function ensureModel() {
   if (cachedModelId) return cachedModelId;
-  const models = await cloud.llm.models.list();
+  const list = await cloud.llm.models.list();
+  const models = Array.isArray(list) ? list : [];
   const usable = models.filter((m) => m.disabled !== true && m.enabled !== false);
   const preferred = usable.find((m) => m.id === 'auto') || usable.find((m) => m.supportsImages === true) || usable[0];
   if (!preferred) {
@@ -58,7 +60,8 @@ let cachedVisionModelId = '';
 async function ensureVisionModelIfNeeded(imageUrls) {
   if (!imageUrls || !imageUrls.length) return (await ensureModel());
   if (cachedVisionModelId) return cachedVisionModelId;
-  const models = await cloud.llm.models.list();
+  const list = await cloud.llm.models.list();
+  const models = Array.isArray(list) ? list : [];
   const usable = models.filter((m) => m.disabled !== true && m.enabled !== false);
   const vision = usable.find((m) => m.supportsImages === true && m.id !== 'default' && m.id !== 'auto')
     || usable.find((m) => m.supportsImages === true)
@@ -114,14 +117,7 @@ async function callLLM(systemPrompt, userPrompt, options) {
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('生成超时，请稍后重试')), timeoutMs);
   });
-  const collect = (async () => {
-    let content = '';
-    for await (const chunk of request) {
-      const delta = chunk.choices[0] && chunk.choices[0].delta;
-      if (delta && delta.content) content += delta.content;
-    }
-    return content.trim();
-  })();
+  const collect = readStreamContent(request);
   try {
     return await Promise.race([collect, timeout]);
   } finally {

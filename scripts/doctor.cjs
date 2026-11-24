@@ -261,6 +261,27 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('邀请码体系不一致', '需脚本 7 收紧 create_invite（owner only + city_admin only），team.js 的 ROLE_OPTIONS 只剩 city_admin');
   }
+  // 上架校验：数据库 CHECK 约束必须与「凭证编号或凭证图片」口径一致，否则管理员通过核验会被拒
+  var approvedChkSql = read('server/db/2026-11-24-approved-truth-check.sql');
+  if (/DROP CONSTRAINT IF EXISTS listings_approved_truth_chk/.test(approvedChkSql)
+    && /evidence_images IS NOT NULL/.test(approvedChkSql)
+    && /approveBlockers/.test(auditJsNew)
+    && /listings_approved_truth_chk/.test(read('utils/cloud.js'))) {
+    pass('上架校验与凭证口径一致', 'CHECK 约束 listings_approved_truth_chk 允许凭证编号或凭证图片；核验页上架前本地预检，云端原始约束报错有中文解释');
+  } else {
+    fail('上架会被 CHECK 约束拦住', '需脚本 8 重建 listings_approved_truth_chk（含 evidence_images 分支）、audit.js 提供 approveBlockers 预检、cloud.js 解释该约束报错');
+  }
+  // 模型流式解析：不得直读 chunk.choices[0]（缺 choices 的 chunk 会抛 TypeError 盖住真实原因）
+  var distillSrcStream = read('utils/distill.js');
+  var streamSrc = read('utils/llm-stream.js');
+  if (/readStreamContent/.test(distillSrcStream)
+    && !/chunk\.choices\[0\]/.test(distillSrcStream)
+    && /Array\.isArray\(choices\)/.test(streamSrc)
+    && /模型没有返回内容/.test(streamSrc)) {
+    pass('模型流式解析容忍缺 choices 的 chunk', '统一走 utils/llm-stream.js：跳过 usage/空 chunk、透出 error chunk、兼容非流式 message、空内容给可读提示，不再报 reading 0');
+  } else {
+    fail('模型流式解析仍可能抛 reading 0', 'distill.js 必须调用 utils/llm-stream.js 的 readStreamContent，且不得再出现 chunk.choices[0] 直读');
+  }
   // 兜底：若代码里又退回 npm 包引用，真机会重新白屏，必须拦住
   var npmReq = [];
   ['app.js'].concat(list('.', 'js'), list('utils', 'js').map(function (f) { return 'utils/' + f; })).forEach(function (rel) {

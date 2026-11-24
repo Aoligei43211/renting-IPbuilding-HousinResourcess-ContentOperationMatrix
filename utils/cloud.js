@@ -29,6 +29,15 @@ function explainCloudError(e) {
   if (/ERR_FAILED|request:fail|net::|uploadFile/i.test(msg)) {
     return '文件上传失败。请确认：① 手机网络正常（可切 4G/WiFi 试）；② uploadFile 合法域名含 https://mp-api.app.workbuddy.host（若小程序已授权第三方平台代开发，此栏由平台配置、个人无法修改，可跳过此项）；③ 配置后需重新编译并重新扫码。（' + msg + '）';
   }
+  if (/listings_approved_truth_chk/.test(msg)) {
+    return '通过核验还差真实性材料：真实性承诺 + 凭证类型 +（凭证编号或凭证图片）+ 价格有效期 + 发布身份，缺一项数据库就会拒绝上架。请先在核验详情里点「编辑信息」补全后再通过。（' + msg + '）';
+  }
+  if (/violates check constraint|violates foreign key|duplicate key|violates not-null/i.test(msg)) {
+    return '数据未通过云端校验：' + msg + '。请检查必填项是否齐全（凭证、价格有效期、发布身份），或联系管理员确认字段规则。';
+  }
+  if (/invalid input syntax for type integer/i.test(msg)) {
+    return '数字字段填入了文字（例如把「3个月」写进整数列）。请重新选择选项后提交。（' + msg + '）';
+  }
   if (/network|timeout|fetch|ECONN|网络/i.test(msg)) {
     return '连接云服务失败，请检查网络后重试。（' + msg + '）';
   }

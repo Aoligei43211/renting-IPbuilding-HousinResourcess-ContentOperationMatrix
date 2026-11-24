@@ -377,3 +377,5 @@
 .compliance-line.ok { background: #eaf7ee; color: #1c7a43; }
 .compliance-line.bad { background: #fff1f0; color: #b42318; }
 .copy-button.alt { margin-top: 12rpx; background: #fff7e6; color: #8a5a12; }
+/* 版本徽标：确认真机加载到最新代码 */
+.studio-ver { margin-left: 12rpx; font-size: 22rpx; font-weight: 400; color: #9aa0a8; }

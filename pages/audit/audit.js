@@ -4,6 +4,7 @@
 const listings = require('../../utils/listings.js');
 const roles = require('../../utils/roles.js');
 const SCHEMA = require('../../data/listing-schema.js');
+const { explainCloudError } = require('../../utils/cloud.js');
 
 const CITY_NAMES = require('../../data/cities.js').CITIES.map(function (c) { return c.name; });
 
@@ -248,15 +249,41 @@ Page({
           await self.load();
           self.setData({ editing: false, success: '已保存并回到待核验，请重新审核' });
         } catch (e) {
-          self.setData({ loading: false, error: (e && e.message) || '保存失败' });
+          self.setData({ loading: false, error: explainCloudError(e) });
         }
       },
     });
   },
 
+  // 上架前本地预检：与云端 CHECK 约束（listings_approved_truth_chk）同口径，
+  // 避免管理员点「通过并上架」才看到数据库原始报错。
+  approveBlockers() {
+    var l = this.data.raw || {};
+    var reasons = [];
+    if (!l.truth_pledged) reasons.push('真实性承诺');
+    if (!String(l.evidence_type || '').trim()) reasons.push('凭证类型');
+    var hasNo = String(l.evidence_no || '').trim() !== '';
+    var hasImg = (this.data.evidenceUrls || []).length > 0;
+    if (!hasNo && !hasImg) reasons.push('凭证编号或凭证图片');
+    if (!String(l.price_valid_until || '').trim()) reasons.push('价格有效期');
+    if (!String(l.publisher_kind || '').trim()) reasons.push('发布身份');
+    return reasons;
+  },
+
   auditConfirm(e) {
     var decision = e.currentTarget.dataset.decision;
     var self = this;
+    if (decision === 'approved') {
+      var missing = this.approveBlockers();
+      if (missing.length) {
+        this.setData({
+          editing: true,
+          error: '还不能上架，缺少：' + missing.join('、') + '。请在上面编辑里补全并保存后再通过核验。',
+        });
+        wx.showToast({ title: '缺少' + missing[0], icon: 'none' });
+        return;
+      }
+    }
     wx.showModal({
       title: decision === 'approved' ? '通过核验并上架' : '驳回房源',
       content: decision === 'approved'
@@ -272,7 +299,7 @@ Page({
           await self.load();
           self.setData({ success: decision === 'approved' ? '已通过并上架' : '已驳回' });
         } catch (err) {
-          self.setData({ loading: false, error: (err && err.message) || '操作失败' });
+          self.setData({ loading: false, error: explainCloudError(err) });
         }
       },
     });
