@@ -105,6 +105,31 @@ Page({
 
   closeForm() { this.setData({ showForm: false }); },
 
+  // 导航到房源位置：只到小区/位置级别，不带楼栋门牌（与详情页脱敏口径一致）
+  openMap() {
+    var l = this.data.item || {};
+    var lat = Number(l.lat);
+    var lng = Number(l.lng);
+    if (!lat || !lng) {
+      wx.showModal({
+        title: '暂无位置',
+        content: '发布者没有在地图上标注位置。可以先站内咨询，确认大概位置后再约看房。',
+        showCancel: false,
+        confirmText: '知道了',
+      });
+      return;
+    }
+    var name = l.community_name || l.title || '房源位置';
+    var address = [l.city, l.district, l.community_name].filter(Boolean).join(' ');
+    wx.openLocation({
+      latitude: lat,
+      longitude: lng,
+      scale: 16,
+      name: name,
+      address: address || '房源所在位置',
+    });
+  },
+
   playVoice() {
     require('../../utils/speech.js').playVoice(this.data.voiceUrl);
   },

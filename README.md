@@ -278,6 +278,7 @@ hedong/
 | 零算力文案（本地模板拼装 + 合规自愈 + 换一批）      | `utils/local-copy.js` `data/copy-templates.js`          | ✅  |
 | 分享归因（转发卡片带 ref · 首次绑定不可改 · 末次来源追溯） | `utils/growth.js` `server/db/2026-11-24-share-referral-points.sql` | ✅  |
 | 邀请漏斗与积分账本（主管理员给全体/指定用户加减，逐笔留痕） | `pages/growth/growth` · `admin_adjust_points` | ✅ 消耗规则待定 |
+| 房源位置导航（详情页一键打开微信地图，只到小区级、不暴露门牌） | `pages/listing/listing` `openMap` | ✅  |
 | 确定性合规后置层（违禁词 / 必载事项尾板 / 硬红线阻断） | `utils/compliance.js`                                  | ✅  |
 | 合规 AI 显式标识 + 生成留痕              | `data/compliance-rules.js` `utils/attribution.js`      | ✅  |
 | 文案归因码 → 发布 → 线索归因统计            | `utils/attribution.js`                                 | ✅  |
@@ -359,7 +360,7 @@ hedong/
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（188 项 + SQL 9 + 文档 76 + 预检 40）；Gitee 流水线已开启 |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（188 项 + SQL 9 + 文档 76 + 预检 41）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |
@@ -638,7 +639,7 @@ hedong/
 | 关卡 | 做什么 | 通过标志 |
 |:--:|---|---|
 | 0 | 环境与代码：Node ≥ 18、仓库最新 | `node --version`、`git log -1` |
-| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/71/26/9 全绿，SQL 9 项，文档 76 项 0 失败，预检 40/0 |
+| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/71/26/9 全绿，SQL 9 项，文档 76 项 0 失败，预检 41/0 |
 | 2 | 本机三服务：`npm run dev` + `npm run health` + 三个 curl 用例 | 3/3 健康；抖音 dry-run 出话术且幂等；视频拦违规 |
 | 3 | 云端 SQL：两个脚本按序执行 + 7 条越权用例 | 匿名读只剩已核验、改价回退、自审被拒 |
 | 4 | 小程序真机：四类账号 + 14 条端到端 + 6 条专项 | 抓包无 `building`/`business_phone`/`evidence_no` |

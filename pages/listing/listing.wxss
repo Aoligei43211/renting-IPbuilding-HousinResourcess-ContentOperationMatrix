@@ -17,3 +17,23 @@
 }
 .contact-btn.green { background: #07c160; }
 .form-card .input { margin-bottom: 14rpx; }
+
+/* 导航到房源位置：主操作之一，和「站内咨询 / 预约看房」区分开 */
+.nav-button {
+  margin: 20rpx 0 10rpx;
+  padding: 0;
+  line-height: 80rpx;
+  border-radius: 12rpx;
+  border: 2rpx solid #1769e0;
+  background: #f4f8ff;
+  color: #1769e0;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.nav-hint {
+  display: block;
+  margin-bottom: 8rpx;
+  font-size: 21rpx;
+  line-height: 1.55;
+  color: #9aa0a8;
+}

@@ -313,6 +313,19 @@ if (exists(SDK_VENDOR)) {
     fail('文案→视频入口未合并', '需 studio 结果卡 toVideo + video.js 读 _opts.text + 后台不再有 goVideo 入口');
   }
 
+  // 房源导航：详情页能一键打开地图，且只能到小区/位置级（不把门牌传给微信地图）
+  var listingNav = read('pages/listing/listing.js');
+  var listingNavWxml = read('pages/listing/listing.wxml');
+  if (/openMap\(\)/.test(listingNav)
+    && /wx\.openLocation/.test(listingNav)
+    && /bindtap="openMap"/.test(listingNavWxml)
+    && listingNav.indexOf('[l.city, l.district, l.community_name]') > 0
+    && listingNav.indexOf('l.address') < 0) {
+    pass('房源详情可导航且只到小区级', '点「导航到房源位置」调 wx.openLocation；名称/地址只用城市+区域+小区，不传楼栋门牌；无坐标时给咨询提示');
+  } else {
+    fail('房源导航缺失或越界', '需 listing 页 openMap + wx.openLocation，地址只拼 city/district/community_name，禁止传 l.address');
+  }
+
   // 分享归因 + 积分：闭环链路必须齐（少了任何一环，数据就断在某一层）
   var growthSrc = read('utils/growth.js');
   var appSrc = read('app.js');

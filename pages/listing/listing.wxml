@@ -49,6 +49,8 @@
     <view class="card">
       <text class="section-title">联系看房</text>
       <text class="hint">全部在小程序站内完成，不展示电话、楼栋号与门牌。{{contactHint}}</text>
+      <button class="nav-button" bindtap="openMap">导航到房源位置</button>
+      <text class="nav-hint">导航只到小区 / 位置附近，不显示楼栋与门牌；具体位置由发布者在看房时带你过去。</text>
       <view class="contact-grid">
         <button class="contact-btn" data-intent="consult" bindtap="openForm">站内咨询</button>
         <button class="contact-btn" data-intent="tour" bindtap="openForm">预约看房</button>
