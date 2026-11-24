@@ -143,14 +143,11 @@ function dropBlocked(text, scan) {
   return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// 依次尝试：原文 → 软化 → 删句；都过不了才放弃这一条
+// 依次尝试：软化 → 删句；都过不了才放弃这一条。
+// 注意：软化是无条件执行的（不只是为了过扫描），"学区"这类边缘表述统一改成中性说法。
 function makeSafe(text, vertical) {
-  const raw = String(text || '');
-  let scan = compliance.scanText(raw, { vertical: vertical });
-  if (scan.passed) return raw;
-
-  const softened = softenText(raw);
-  scan = compliance.scanText(softened, { vertical: vertical });
+  const softened = softenText(String(text || ''));
+  let scan = compliance.scanText(softened, { vertical: vertical });
   if (scan.passed) return softened;
 
   const dropped = dropBlocked(softened, scan);
@@ -451,8 +448,8 @@ function generateFrameworkBatch(params) {
       if (vars._pains && vars._pains.length) vars.pain = vars._pains[0];
       // 同一条里每段用不同痛点，避免"首付凑不齐"连续出现三次
       const painList = (vars._pains || [vars.pain]).slice();
-      let painIdx = painList.indexOf(vars.pain);
-      if (painIdx < 0) painIdx = 0;
+      // 钩子不一定用到痛点，所以从 -1 开始，让第一次取到的是最相关的那个
+      let painIdx = -1;
       const nextPain = function () {
         painIdx = (painIdx + 1) % painList.length;
         return painList[painIdx];
