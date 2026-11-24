@@ -359,6 +359,7 @@ hedong/
 | 未捕获异常 / Promise 拒绝兜底（记 fatal 后退出，不带病运行） | `server/ops/lifecycle.js` | ✅ |
 | 一键启动 + 就绪等待 + 统一前缀日志 + 子进程异常联动退出 | `scripts/dev-all.cjs` | ✅ |
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
+| 一键打包存档（含 `.git` 历史与 `.workbuddy/memory`，覆盖资料库快照） | `scripts/pack-archive.cjs` `npm run archive` | ✅ 每次改动后跑 |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
 | CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（188 项 + SQL 9 + 文档 76 + 预检 41）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |

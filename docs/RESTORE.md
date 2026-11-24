@@ -75,3 +75,20 @@ node scripts/doctor.cjs     # 应看到 41 passed / 0 failed
 3. **小程序码 / 海报**——生成时把 `share_code` 写进 `scene`，让线下扫码也能归因（现在只有转发卡片带 `ref`）。
 4. **`server/video` 未部署**——`video-service.config.js` 的 `baseUrl` 仍为空，视频合成走本地/剪映兜底。
 5. **`bootstrap_codes.code` 明文列清理**（可选，脚本 9 Part 6）。
+
+## 5. 每次改动后的存档节奏（默认执行，不用再交代）
+
+```
+改完 → npm test && node scripts/doctor.cjs → git push → npm run archive → 覆盖资料库同一节点
+```
+
+| 项 | 约定 |
+|---|---|
+| 触发时机 | 每次代码 / 文档改动推完 Gitee 之后；同一天改多次就覆盖同一个条目，不新建 |
+| 打包命令 | `npm run archive`（生成 `_archives/hedong-src-<日期>-<短提交号>.zip`，已排除 `node_modules`、日志、旧 zip，包含 `.git` 与 `.workbuddy/memory`） |
+| 覆盖目标 | 资料库节点 `pJrYPSafR4RCHtDAO55rBD`（链接恒定：https://www.workbuddy.cn/space/d/pJrYPSafR4RCHtDAO55rBD ） |
+| 命名 | `河东找房小程序-源码存档-<日期>-<短提交号>.zip`，标题跟着提交号走，一眼能看出这份快照对应哪版代码 |
+| 旧版本 | 资料库保留历史版本；本地 `_archives/` 只是副本，可随时删 |
+| 失败处理 | 上传失败不阻塞开发：zip 已在本地产出，网络恢复后补传即可 |
+
+> 这样云端永远只多版本、不堆条目：一个链接看最新快照，历史版本可回溯。
