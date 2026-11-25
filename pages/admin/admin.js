@@ -1,7 +1,9 @@
 const roles = require('../../utils/roles.js');
 const video = require('../../utils/video.js');
 const listings = require('../../utils/listings.js');
-const REVIEW_MODE = !!require('../../public-config.js').reviewMode;
+const runtimeMode = require('../../utils/runtime-mode.js');
+// 线上/体验版/审核=提审降级版；本地带口令的开发版=完整版（见 utils/runtime-mode.js）
+const REVIEW_MODE = runtimeMode.isReviewMode();
 
 Page({
   data: {

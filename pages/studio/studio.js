@@ -1,5 +1,6 @@
-const publicConfig = require('../../public-config.js');
-const REVIEW_MODE = !!publicConfig.reviewMode;
+const runtimeMode = require('../../utils/runtime-mode.js');
+// 线上/体验版/审核=提审降级版；本地带口令的开发版=完整版（见 utils/runtime-mode.js）
+const REVIEW_MODE = runtimeMode.isReviewMode();
 const distill = require('../../utils/distill.js');
 const localCopy = require('../../utils/local-copy.js');
 const usage = require('../../utils/usage.js');

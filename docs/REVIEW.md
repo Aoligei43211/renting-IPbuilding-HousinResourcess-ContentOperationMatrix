@@ -85,9 +85,11 @@
 
 ```bash
 npm test                 # 52/30/71/26/9 全绿 + 文档 76 项
-node scripts/doctor.cjs  # 46 passed / 0 failed
+node scripts/doctor.cjs  # 47 passed / 0 failed
 npm run cost             # 成本报告可复跑
 ```
+
+> 提审包内 `reviewMode=true`，线上/体验版/审核看到的都是干净降级版。本地要用完整工作台自用，按 `docs/DEVICE-TEST.md` 第 2.2 节用带 `devunlock` 口令的自定义编译模式（双条件判定，审核版不带口令不会解锁）。企业主体资质齐全后改 `reviewMode=false` 永久恢复全套。
 
 - [ ] 微信开发者工具“清缓存 → 清除编译缓存”后重新编译，确认页面徽标为最新（对照 `docs/DEVICE-TEST.md`）。
 - [ ] 用**体验版 + 真机**跑 `docs/DEVICE-TEST.md` 18 条用例，逐条打勾； simulator 通过不等于真机通过。

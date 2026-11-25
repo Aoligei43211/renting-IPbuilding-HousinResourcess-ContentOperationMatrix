@@ -414,6 +414,21 @@ if (exists(SDK_VENDOR)) {
     fail('提审版仍可能调用云端 AI', '需 public-config.reviewMode + 首页切 local-requirement + studio REVIEW_MODE 强制本地 + 隐藏云端 pill/视频蒸馏 + 首页去 AI 字样');
   }
 
+  // 本地开发版自动解锁：双条件（develop + 启动口令）才放开完整工作台，
+  // 线上/体验版/审核一律降级。防止只凭 envVersion 误把审核版当开发版。
+  var runtimeSrc = read('utils/runtime-mode.js');
+  var adminSrcB = read('pages/admin/admin.js');
+  if (/envVersion\(\)\s*===\s*'develop'/.test(runtimeSrc)
+    && /launchQuery\(\)\[UNLOCK_KEY\]\s*===\s*UNLOCK_VALUE/.test(runtimeSrc)
+    && /!publicConfig\.reviewMode/.test(runtimeSrc)
+    && /isDevUnlocked\(\)\s*\)\s*return false/.test(runtimeSrc)
+    && /runtime-mode\.js/.test(adminSrcB)
+    && /runtime-mode\.js/.test(studioSrcB)) {
+    pass('本地开发版自动解锁完整工作台', '双条件：envVersion=develop 且启动参数 devunlock=口令才解锁；审核版虽也是 develop 但不带口令，线上 release 永不满足，线上保持干净的降级版');
+  } else {
+    fail('本地解锁机制缺失或不安全', '需 utils/runtime-mode.js 双条件判定 + admin/studio 接入；不能只靠 envVersion（审核版同为 develop）');
+  }
+
   // 积分消耗：服务端判定扣谁，幂等且不产生负余额
   var sql10 = read('server/db/2026-11-25-contact-points-spend.sql');
   var growthSrcC = read('utils/growth.js');
