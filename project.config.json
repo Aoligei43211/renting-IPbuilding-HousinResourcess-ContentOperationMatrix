@@ -35,6 +35,10 @@
         "type": "folder"
       },
       {
+        "value": "h5",
+        "type": "folder"
+      },
+      {
         "value": "docs",
         "type": "folder"
       },

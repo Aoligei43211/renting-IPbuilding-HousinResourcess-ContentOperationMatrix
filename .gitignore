@@ -41,3 +41,6 @@ server/social/data-selftest/
 server/video/.env
 server/video/data/
 server/video/out/
+
+# H5 文案台：云端 key 只在本地，不入库（样例见 h5/.env.example）
+h5/.env

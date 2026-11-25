@@ -1,0 +1,189 @@
+'use strict';
+// 河栋文案台 · H5 服务（零第三方依赖，Node >= 18）
+//   node h5/server.js            # 默认 http://localhost:8080
+//
+// 两种模式：
+//   1. 零算力：浏览器本地跑 data/*.js 模板，不经过本服务，断网可用；
+//   2. 云端增强：本服务做一次同源转发到 OpenAI 兼容接口，key 只在服务端环境变量里。
+//      没配 key 时 /api/llm 返回 501，前端会提示切回零算力，功能不受影响。
+
+var http = require('http');
+var fs = require('fs');
+var path = require('path');
+var promptLib = require('./public/prompt.js');
+
+// ---------- 读 h5/.env（可选，只支持 KEY=VALUE 单行） ----------
+(function loadEnv() {
+  var file = path.join(__dirname, '.env');
+  var text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return; }
+  text.split(/\r?\n/).forEach(function (line) {
+    var m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
+    if (!m) return;
+    if (process.env[m[1]]) return;
+    process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+  });
+})();
+
+var PORT = Number(process.env.PORT || 8080);
+var PUBLIC_DIR = path.join(__dirname, 'public');
+var BASE_URL = (process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1').replace(/\/+$/, '');
+var API_KEY = process.env.LLM_API_KEY || '';
+var MODEL = process.env.LLM_MODEL || 'deepseek-chat';
+var MAX_BODY = 256 * 1024;
+
+var MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon'
+};
+
+function send(res, code, type, body) {
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': type.indexOf('text/html') >= 0 ? 'no-store' : 'public, max-age=300' });
+  res.end(body);
+}
+
+function sendJson(res, code, obj) {
+  send(res, code, 'application/json; charset=utf-8', JSON.stringify(obj));
+}
+
+function serveStatic(pathname, res) {
+  var rel = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
+  var abs = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (abs.indexOf(PUBLIC_DIR) !== 0) return send(res, 403, 'text/plain; charset=utf-8', 'Forbidden');
+  fs.readFile(abs, function (err, buf) {
+    if (err) return send(res, 404, 'text/plain; charset=utf-8', 'Not found');
+    send(res, 200, MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream', buf);
+  });
+}
+
+function readBody(req) {
+  return new Promise(function (resolve, reject) {
+    var size = 0;
+    var chunks = [];
+    req.on('data', function (c) {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(new Error('请求体过大'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', function () {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch (e) {
+        reject(new Error('请求体不是合法 JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleLLM(req, res) {
+  if (!API_KEY) {
+    return sendJson(res, 501, {
+      error: '云端未配置：服务端没有 LLM_API_KEY。先用零算力模式即可，或填写环境变量后重启服务。'
+    });
+  }
+
+  var body;
+  try {
+    body = await readBody(req);
+  } catch (e) {
+    return sendJson(res, 400, { error: e.message });
+  }
+
+  var userPrompt;
+  try {
+    userPrompt = promptLib.build({
+      mode: body.mode === 'remix' ? 'remix' : 'topic',
+      vertical: body.vertical,
+      topic: body.topic,
+      sourceText: body.sourceText,
+      platforms: body.platforms,
+      style: body.style
+    });
+  } catch (e) {
+    return sendJson(res, 400, { error: '参数不完整：' + e.message });
+  }
+
+  var controller = new AbortController();
+  var timer = setTimeout(function () { controller.abort(); }, 60000);
+
+  try {
+    var upstream = await fetch(BASE_URL + '/chat/completions', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + API_KEY
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        temperature: 0.8,
+        messages: [
+          { role: 'system', content: '你是房产/租房行业的短视频文案编辑，只输出 JSON。' },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    });
+    clearTimeout(timer);
+
+    var raw = await upstream.text();
+    if (!upstream.ok) {
+      var hint = upstream.status === 401 ? '（API Key 无效）' : upstream.status === 402 ? '（额度不足）' : '';
+      return sendJson(res, 502, { error: '上游模型返回 ' + upstream.status + hint + '：' + raw.slice(0, 200) });
+    }
+
+    var payload;
+    try { payload = JSON.parse(raw); } catch (e) { return sendJson(res, 502, { error: '上游返回不是 JSON' }); }
+    var content = payload && payload.choices && payload.choices[0] && payload.choices[0].message && payload.choices[0].message.content;
+    if (!content) return sendJson(res, 502, { error: '模型没有返回内容，请重试' });
+
+    var results;
+    try { results = promptLib.parse(content); } catch (e) { return sendJson(res, 502, { error: e.message }); }
+
+    var usage = payload.usage || {};
+    sendJson(res, 200, {
+      results: results,
+      usage: { prompt: usage.prompt_tokens || 0, completion: usage.completion_tokens || 0, total: usage.total_tokens || 0 },
+      model: MODEL
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    var msg = e && e.name === 'AbortError' ? '上游超时（60s），请重试或切回零算力' : ('请求失败：' + (e && e.message));
+    sendJson(res, 502, { error: msg });
+  }
+}
+
+var server = http.createServer(function (req, res) {
+  var pathname = '/';
+  try {
+    pathname = new URL(req.url, 'http://localhost').pathname;
+  } catch (e) {
+    return send(res, 400, 'text/plain; charset=utf-8', 'Bad request');
+  }
+
+  if (pathname === '/api/health') {
+    return sendJson(res, 200, { ok: true, cloud: !!API_KEY, model: MODEL });
+  }
+  if (pathname === '/api/llm') {
+    if (req.method !== 'POST') return sendJson(res, 405, { error: '只支持 POST' });
+    return handleLLM(req, res);
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return send(res, 405, 'text/plain; charset=utf-8', 'Method not allowed');
+  }
+  serveStatic(pathname, res);
+});
+
+server.listen(PORT, function () {
+  console.log('文案台已启动：http://localhost:' + PORT);
+  console.log('云端增强：' + (API_KEY ? '已配置（' + MODEL + ' @ ' + BASE_URL + '）' : '未配置 LLM_API_KEY，仅零算力模式'));
+});

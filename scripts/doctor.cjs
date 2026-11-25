@@ -106,9 +106,9 @@ var packCfg = {};
 try { packCfg = JSON.parse(read('project.config.json') || '{}').packOptions || {}; } catch (e) { packCfg = {}; }
 var ignoreMap = {};
 (packCfg.ignore || []).forEach(function (it) { if (it && it.value) ignoreMap[it.value] = it.type || 'folder'; });
-var mustIgnore = ['server', 'deploy-video', 'node_modules', 'docs', 'scripts'];
+var mustIgnore = ['server', 'deploy-video', 'h5', 'node_modules', 'docs', 'scripts'];
 var notIgnored = mustIgnore.filter(function (d) { return ignoreMap[d] !== 'folder'; });
-if (!notIgnored.length) pass('非小程序目录已排除打包', 'server/deploy-video/docs/scripts/node_modules 不进上传包');
+if (!notIgnored.length) pass('非小程序目录已排除打包', 'server/deploy-video/h5/docs/scripts/node_modules 不进上传包');
 else fail('上传包混入非小程序目录', notIgnored.join(', ') + ' 未加入 project.config.json → packOptions.ignore，主包会超限导致发布失败');
 
 function packSize(dir, rel) {
