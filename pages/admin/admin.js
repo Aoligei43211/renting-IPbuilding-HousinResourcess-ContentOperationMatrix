@@ -32,13 +32,16 @@ Page({
     this.setData({ reviewMode: REVIEW_MODE });
   },
 
-  // 长按后台标题 → 仅「专用编译模式 + 主管理员本人」可解锁完整工作台。
-  // 三重条件缺一不可，任一不满足都静默返回（不弹窗、不提示、不改变界面）：
-  //   · 必须是 develop 且本次启动带 devunlock 口令 → 普通编译长按完全无反应（canDebugUnlock）
-  //   · 必须切到「本地完整工作台」自定义编译模式（它会注入上面的启动参数）
-  //   · 必须是主管理员 owner（owner 全局唯一、绑在提交者本人微信；审核测试账号拿不到）
+  // 长按后台标题 → 仅「主管理员本人 + 可解锁环境」能打开完整工作台。
+  // 可解锁环境二选一（见 utils/runtime-mode.js canUnlockInSession）：
+  //   · 开发版 develop + 本次启动带 devunlock 口令（=「本地完整工作台」编译模式）
+  //   · 体验版 trial（手机自用：不用开电脑，体验版长期有效）
+  // 其余情况一律静默返回（不弹窗、不提示）：
+  //   · 线上正式版 release → 永不解锁（审核和线上看到的始终是干净降级版）
+  //   · 普通编译 develop 但不带口令 → 长按完全无反应
+  //   · 任何环境的非 owner（审核员、普通用户、城市管理员）→ 静默返回
   async onDebugUnlock() {
-    if (!runtimeMode.canDebugUnlock()) return;
+    if (!runtimeMode.canUnlockInSession()) return;
     try {
       var p = await roles.getProfile(true);
       if (!roles.isOwner(p)) return;

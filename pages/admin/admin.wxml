@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title" bindlongpress="onDebugUnlock">管理员后台 <text class="admin-ver">v12 · 1125</text></text>
+    <text class="title" bindlongpress="onDebugUnlock">管理员后台 <text class="admin-ver">v13 · 1125</text></text>
     <text class="sub">短视频文案工作台、客户线索与归因都在这里，不在首页露出</text>
   </view>
 

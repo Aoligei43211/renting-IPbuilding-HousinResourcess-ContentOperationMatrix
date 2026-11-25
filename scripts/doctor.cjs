@@ -449,28 +449,37 @@ if (exists(SDK_VENDOR)) {
   // 长按解锁只认主管理员本人、且无任何口令输入/提示弹窗：
   // 审核员与普通用户长按必须静默无反应，避免把口令或调试弹窗暴露给审核。
   var unlockHandler = (adminSrcB.split('onDebugUnlock')[1] || '').split('async load()')[0];
-  if (/canDebugUnlock\(\)\)\s*return/.test(unlockHandler)
+  if (/canUnlockInSession\(\)\)\s*return/.test(unlockHandler)
     && /roles\.getProfile\(true\)/.test(unlockHandler)
     && /roles\.isOwner\(p\)\) return/.test(unlockHandler)
     && !/editable:\s*true/.test(unlockHandler)
     && !/showModal/.test(unlockHandler)
     && /unlockLocally\(\)/.test(unlockHandler)) {
-    pass('长按解锁仅专用编译模式 + 主管理员本人且无口令', '长按标题：未带 devunlock 启动参数（普通编译）静默返回、非 owner 静默返回、无口令输入框/无提示弹窗；只有切到「本地完整工作台」编译模式且是提交者本人才能解锁');
+    pass('长按解锁仅主管理员本人且无口令', '长按标题：环境不可解锁（线上/普通编译）静默返回、非 owner 静默返回、无口令输入框/无提示弹窗；只有主管理员本人在开发版（带口令）或体验版才能解锁');
   } else {
-    fail('长按解锁可能暴露给普通编译或审核员', 'onDebugUnlock 必须 canDebugUnlock（develop + 启动参数）+ roles.isOwner 三重校验且静默返回，不得有 editable 口令输入或 showModal 提示');
+    fail('长按解锁可能暴露给普通用户或审核员', 'onDebugUnlock 必须 canUnlockInSession + roles.isOwner 双校验且静默返回，不得有 editable 口令输入或 showModal 提示');
+  }
+
+  // 体验版可长期自用：trial 放开给主管理员长按解锁，线上 release 恒定降级。
+  if (/function canUnlockInSession\(\)[\s\S]*?envVersion\(\) === 'trial'/.test(runtimeSrc)
+    && /function isDevUnlocked\(\)[\s\S]*?!== 'trial'/.test(runtimeSrc)
+    && !/envVersion\(\) === 'release'/.test(runtimeSrc)) {
+    pass('体验版主管理员可解锁完整工作台', 'trial 环境放开长按解锁（手机自用不开电脑）；代码里不存在任何 release 放行分支，线上与审核始终是干净降级版；开发版仍须带 devunlock 口令');
+  } else {
+    fail('体验版解锁未放行或线上失去保护', '需 canUnlockInSession 放行 trial、且 release 绝不可解锁；isDevUnlocked 只认 develop/trial + 会话内长按');
   }
 
   // 普通编译长按必须完全无反应：canDebugUnlock 是长按的「钥匙」，
   // 且 unlockLocally 内部也要再校验一次，双保险；isDevUnlocked 不再因带参数自动解锁。
   if (/function canDebugUnlock\(\)/.test(runtimeSrc)
     && /launchQuery\(\)\[UNLOCK_KEY\]\s*!==\s*UNLOCK_VALUE/.test(runtimeSrc)
-    && /function unlockLocally\(\)[\s\S]*?if \(!canDebugUnlock\(\)\) return false/.test(runtimeSrc)
+    && /function unlockLocally\(\)[\s\S]*?if \(!canUnlockInSession\(\)\) return false/.test(runtimeSrc)
     && /function isDevUnlocked\(\)\s*\{[\s\S]*?return sessionHasUnlock\(\)/.test(runtimeSrc)
     && !/if \(launchQuery\(\)\[UNLOCK_KEY\] === UNLOCK_VALUE\) return true/.test(runtimeSrc)
-    && /if \(!runtimeMode\.canDebugUnlock\(\)\) return/.test(unlockHandler)) {
-    pass('普通编译长按无反应，只有专用编译模式可解锁', '启动参数 devunlock=local-full-2026 是长按钥匙：普通编译不带参数→canDebugUnlock=false→长按静默无反应；带参数也不会自动解锁，仍须主管理员长按；线上 release 永不满足');
+    && /if \(!runtimeMode\.canUnlockInSession\(\)\) return/.test(unlockHandler)) {
+    pass('普通编译长按无反应，只有专用编译模式可解锁', '启动参数 devunlock=local-full-2026 是开发版的钥匙：普通编译不带参数→长按静默无反应；带参数也不自动解锁，仍须主管理员长按；体验版另走 trial 通道；线上 release 永不满足');
   } else {
-    fail('普通编译可能解锁完整工作台', '需 canDebugUnlock 校验启动参数 + unlockLocally 二次校验 + 长按入口首判 canDebugUnlock + isDevUnlocked 去掉带参数自动解锁通道');
+    fail('普通编译可能解锁完整工作台', '需 canDebugUnlock 校验启动参数 + unlockLocally 二次校验（canUnlockInSession）+ 长按入口首判 + isDevUnlocked 去掉带参数自动解锁通道');
   }
 
   // 积分消耗：服务端判定扣谁，幂等且不产生负余额

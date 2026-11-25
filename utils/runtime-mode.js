@@ -4,11 +4,13 @@
 // public-config.js 的 reviewMode=true 是提审基线，保持不变——审核从后台打开提审包时
 // envVersion 也可能是 develop（微信官方文档：提交代码审核时默认使用开发版审核）。
 //
-// 解锁完整工作台必须三条同时满足，缺一不可：
-//   1) envVersion === 'develop'（开发者工具 / 真机调试；体验版 trial、正式版 release 不满足）
-//   2) 本次启动带本地调试口令参数 devunlock=local-full-2026
-//      —— 即必须用「本地完整工作台」自定义编译模式启动；普通编译不带参数，长按无反应
-//   3) 当前会话内由主管理员本人长按标题解锁（见 pages/admin/admin.js 的 onDebugUnlock）
+// 解锁完整工作台：环境门槛二选一，且都必须由主管理员本人长按。
+//   A) 开发版 develop + 本次启动带调试口令参数 devunlock=local-full-2026
+//      —— 必须用「本地完整工作台」自定义编译模式启动；普通编译不带参数，长按完全无反应
+//   B) 体验版 trial（手机端长期自用：不用开电脑、不用每次生成预览码）
+//      —— 体验版没有启动参数通道，唯一把关的是「主管理员 owner」身份
+//   共同条件：当前会话内由主管理员本人长按标题解锁（pages/admin/admin.js onDebugUnlock）
+// 线上正式版 release 两条门槛都不满足 → 永远是干净降级版。
 //
 // 为什么要用启动参数当「钥匙」：在开发者工具里，「普通编译」和「自定义编译模式」的
 // envVersion 都是 develop，光靠环境区分不了。唯一能区分的是自定义编译模式注入的启动参数。
@@ -75,14 +77,21 @@ function canDebugUnlock() {
   return true;
 }
 
+// 本次环境是否允许长按解锁：开发版走口令通道，体验版直接放开（靠 owner 身份把关）。
+// 线上 release 恒为 false；审核走 develop 但不带口令，也不满足。
+function canUnlockInSession() {
+  if (canDebugUnlock()) return true;
+  return envVersion() === 'trial';
+}
+
 // 会话内是否已解锁（主管理员长按后置位）
 function sessionHasUnlock() {
   return sessionUnlocked === true;
 }
 
-// 会话内解锁：必须先「武装」（develop + 带启动参数），且只存内存，不写 storage。
+// 会话内解锁：必须先过环境门槛（develop 带参数 / trial），且只存内存，不写 storage。
 function unlockLocally() {
-  if (!canDebugUnlock()) return false;
+  if (!canUnlockInSession()) return false;
   sessionUnlocked = true;
   return true;
 }
@@ -98,15 +107,17 @@ function diagnose() {
     launchQuery: launchQuery(),
     launchHasKey: launchQuery()[UNLOCK_KEY] === UNLOCK_VALUE,
     canDebugUnlock: canDebugUnlock(),
+    canUnlockInSession: canUnlockInSession(),
     sessionUnlocked: sessionHasUnlock(),
     reviewMode: isReviewMode(),
   };
 }
 
-// 是否本地完整版：develop + 当前会话已由主管理员长按解锁。
+// 是否已解锁完整版：develop 或 trial + 当前会话已由主管理员长按解锁。
 // 注意：带启动参数本身不会自动解锁——必须再长按一次；普通编译即使长按也无效。
 function isDevUnlocked() {
-  if (envVersion() !== 'develop') return false;
+  var env = envVersion();
+  if (env !== 'develop' && env !== 'trial') return false;
   return sessionHasUnlock();
 }
 
@@ -123,6 +134,7 @@ module.exports = {
   envVersion: envVersion,
   launchQuery: launchQuery,
   canDebugUnlock: canDebugUnlock,
+  canUnlockInSession: canUnlockInSession,
   isDevUnlocked: isDevUnlocked,
   isReviewMode: isReviewMode,
   unlockLocally: unlockLocally,
