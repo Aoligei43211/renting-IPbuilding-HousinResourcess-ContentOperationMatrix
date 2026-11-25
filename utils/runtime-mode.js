@@ -2,28 +2,28 @@
 //
 // 背景：个人主体提审必须提交「降级版」（无云端 AI 入口、无视频蒸馏、措辞为条件筛选）。
 // public-config.js 的 reviewMode=true 是提审基线，保持不变——审核从后台打开提审包时
-// envVersion 也可能是 develop（微信官方文档：提交代码审核时默认使用开发版审核），
-// 因此不能只靠 envVersion 判断，必须再叠加「当前会话内由主管理员长按解锁」这一条件。
+// envVersion 也可能是 develop（微信官方文档：提交代码审核时默认使用开发版审核）。
 //
-// 解锁条件（两条同时满足）：
+// 解锁完整工作台必须三条同时满足，缺一不可：
 //   1) envVersion === 'develop'（开发者工具 / 真机调试；体验版 trial、正式版 release 不满足）
-//   2) 当前会话内已由主管理员长按标题解锁（见 pages/admin/admin.js 的 onDebugUnlock）
+//   2) 本次启动带本地调试口令参数 devunlock=local-full-2026
+//      —— 即必须用「本地完整工作台」自定义编译模式启动；普通编译不带参数，长按无反应
+//   3) 当前会话内由主管理员本人长按标题解锁（见 pages/admin/admin.js 的 onDebugUnlock）
 //
-// 关键改动（2026-11-25）：解锁态**只保存在进程内存**，不写 storage。
-// 因为 storage 会在普通重新编译时被读回，导致「普通编译进后台也自动解锁」，
-// 与「只有长按才解锁」的预期不符，也容易被审核员在 develop 环境下看到完整版。
-// 现在每次小程序重新启动（重新编译 / 重新扫码 / 杀进程重进）都回到干净降级版，
-// 只有 develop + 主管理员本人长按才在当前会话内解锁。
+// 为什么要用启动参数当「钥匙」：在开发者工具里，「普通编译」和「自定义编译模式」的
+// envVersion 都是 develop，光靠环境区分不了。唯一能区分的是自定义编译模式注入的启动参数。
+// 所以普通编译 / 审核版 / 线上不带参数 → 长按入口静默无反应，绝不会解锁完整工作台。
 //
-// 用途：让管理员在个人主体、线上保持降级版的前提下，本地自用完整工作台
-// （云端增强、视频蒸馏、转成视频）。不涉及任何业务数据，只读环境标识。
+// 关键约束：解锁态**只保存在进程内存**，不写 storage（见下方 sessionUnlocked）。
+// 重新编译 / 重新扫码 / 杀进程重进都回到干净降级版，只有 develop + 带参数 + owner 长按
+// 才在当前会话内解锁。
 //
-// 进入方式见 docs/DEVICE-TEST.md §2.2：开发者工具「编译」进管理员后台 →
-// 主管理员本人长按标题直接解锁（无口令）。
+// 进入方式见 docs/DEVICE-TEST.md §2.2：先用「本地完整工作台」编译模式启动 →
+// 主管理员本人长按后台标题直接解锁（无口令输入）。
 var publicConfig = require('../public-config.js');
 
 var UNLOCK_KEY = 'devunlock';
-// 本地自用口令（启动参数备用通道）。写在代码包里仅用于挡普通访问，不是安全边界；
+// 本地自用口令（自定义编译模式的启动参数值）。写在代码包里仅用于挡普通访问，不是安全边界；
 // 真正保证线上干净的是「线上 envVersion=release 永不满足 develop 条件」。
 var UNLOCK_VALUE = 'local-full-2026';
 var OLD_STORAGE_KEY = 'dev_full_unlock'; // 历史版本遗留键，启动时清理，不再使用
@@ -67,14 +67,22 @@ function launchQuery() {
   return merged;
 }
 
+// 是否「已武装」：develop + 本次启动带调试口令参数（=切到「本地完整工作台」编译模式）。
+// 普通编译、审核版、体验版、线上都不满足 → 长按解锁入口直接静默返回，绝不解锁。
+function canDebugUnlock() {
+  if (envVersion() !== 'develop') return false;
+  if (launchQuery()[UNLOCK_KEY] !== UNLOCK_VALUE) return false;
+  return true;
+}
+
 // 会话内是否已解锁（主管理员长按后置位）
 function sessionHasUnlock() {
   return sessionUnlocked === true;
 }
 
-// 会话内解锁：仅开发版可置位，且只存内存，不写 storage。
+// 会话内解锁：必须先「武装」（develop + 带启动参数），且只存内存，不写 storage。
 function unlockLocally() {
-  if (envVersion() !== 'develop') return false;
+  if (!canDebugUnlock()) return false;
   sessionUnlocked = true;
   return true;
 }
@@ -89,21 +97,21 @@ function diagnose() {
     envVersion: envVersion(),
     launchQuery: launchQuery(),
     launchHasKey: launchQuery()[UNLOCK_KEY] === UNLOCK_VALUE,
+    canDebugUnlock: canDebugUnlock(),
     sessionUnlocked: sessionHasUnlock(),
     reviewMode: isReviewMode(),
   };
 }
 
-// 是否本地开发者工具 + 当前会话已解锁（启动参数备用通道 或 主管理员长按）
+// 是否本地完整版：develop + 当前会话已由主管理员长按解锁。
+// 注意：带启动参数本身不会自动解锁——必须再长按一次；普通编译即使长按也无效。
 function isDevUnlocked() {
   if (envVersion() !== 'develop') return false;
-  if (launchQuery()[UNLOCK_KEY] === UNLOCK_VALUE) return true;
-  if (sessionHasUnlock()) return true;
-  return false;
+  return sessionHasUnlock();
 }
 
 // 是否处于「提审降级版」：线上、体验版、审核、普通开发版一律 true。
-// 只有 develop + 会话内主管理员长按解锁，或显式把 public-config.reviewMode
+// 只有 develop + 带启动参数 + 会话内主管理员长按解锁，或显式把 public-config.reviewMode
 // 改成 false（企业主体正式版），才返回 false 解锁完整能力。
 function isReviewMode() {
   if (!publicConfig.reviewMode) return false;
@@ -114,6 +122,7 @@ function isReviewMode() {
 module.exports = {
   envVersion: envVersion,
   launchQuery: launchQuery,
+  canDebugUnlock: canDebugUnlock,
   isDevUnlocked: isDevUnlocked,
   isReviewMode: isReviewMode,
   unlockLocally: unlockLocally,

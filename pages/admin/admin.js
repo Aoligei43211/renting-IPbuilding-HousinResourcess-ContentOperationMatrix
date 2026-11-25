@@ -32,13 +32,13 @@ Page({
     this.setData({ reviewMode: REVIEW_MODE });
   },
 
-  // 长按后台标题 → 仅「开发版 + 主管理员本人」可直接解锁完整工作台，无需口令。
-  // 审核员/其他任何人长按都不会有任何反应（不弹窗、不提示、不改变界面）：
-  //   · 环境不是 develop（线上 release / 体验版 trial）→ 静默返回
-  //   · 不是主管理员 owner（owner 全局唯一、绑在提交者本人微信；审核测试账号拿不到）→ 静默返回
-  // 这是启动参数方案的兜底：真机调试热启动会丢启动参数，用它最直接。
+  // 长按后台标题 → 仅「专用编译模式 + 主管理员本人」可解锁完整工作台。
+  // 三重条件缺一不可，任一不满足都静默返回（不弹窗、不提示、不改变界面）：
+  //   · 必须是 develop 且本次启动带 devunlock 口令 → 普通编译长按完全无反应（canDebugUnlock）
+  //   · 必须切到「本地完整工作台」自定义编译模式（它会注入上面的启动参数）
+  //   · 必须是主管理员 owner（owner 全局唯一、绑在提交者本人微信；审核测试账号拿不到）
   async onDebugUnlock() {
-    if (runtimeMode.envVersion() !== 'develop') return;
+    if (!runtimeMode.canDebugUnlock()) return;
     try {
       var p = await roles.getProfile(true);
       if (!roles.isOwner(p)) return;
