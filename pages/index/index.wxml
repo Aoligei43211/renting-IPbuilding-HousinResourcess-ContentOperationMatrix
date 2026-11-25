@@ -2,7 +2,7 @@
   <view class="chat-head">
     <view class="chat-title-row">
       <text class="chat-title">一句话，找到你需要的房子</text>
-      <text class="pub-ver">v9 · 1124</text>
+      <text class="pub-ver">v10 · 1124</text>
     </view>
     <text class="chat-sub">说出需求后 AI 自动理解并追问，确认无误即可找房</text>
   </view>
@@ -68,6 +68,11 @@
   </view>
 
   <view class="admin-link" bindtap="goAdmin"><text>管理员入口</text></view>
+
+  <!-- 客服电话：小字展示，点一下直接拉起拨号；号码来自 public-config.adminPhone -->
+  <view class="admin-contact" bindtap="callAdmin">
+    <text>有疑问请联系管理员 </text><text class="admin-phone">{{adminPhone}}</text>
+  </view>
 
   <view class="footer-note"><text>位置仅用于本地地图视野，不上传、不保存</text></view>
 </view>

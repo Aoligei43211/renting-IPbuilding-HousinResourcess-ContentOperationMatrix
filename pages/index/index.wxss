@@ -90,3 +90,7 @@
   line-height: 76rpx;
 }
 .share-btn::after { border: none; }
+
+/* 客服小字：不抢主流程，点击整行拉起拨号 */
+.admin-contact { margin-top: 20rpx; text-align: center; color: #9aa0a8; font-size: 22rpx; }
+.admin-phone { color: #1a4f9c; text-decoration: underline; }

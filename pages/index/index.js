@@ -3,6 +3,7 @@ const cities = require('../../data/cities.js');
 const SCHEMA = require('../../data/listing-schema.js');
 const roles = require('../../utils/roles.js');
 const growth = require('../../utils/growth.js');
+const publicConfig = require('../../public-config.js');
 
 const app = getApp();
 
@@ -36,6 +37,7 @@ Page({
     isAdminUser: false,
     roleText: '',
     identityText: '未登录',
+    adminPhone: publicConfig.adminPhone || '',
   },
 
   onLoad() {
@@ -273,4 +275,18 @@ Page({
 
   goManage() { wx.navigateTo({ url: '/pages/manage/manage' }); },
   goAdmin() { wx.navigateTo({ url: '/pages/admin/admin' }); },
+
+  // 首页客服小字：点一下拉起系统拨号，用户取消不算失败
+  callAdmin() {
+    var phone = this.data.adminPhone;
+    if (!phone) return;
+    wx.makePhoneCall({
+      phoneNumber: phone,
+      fail: function (err) {
+        var msg = (err && err.errMsg) || '';
+        if (msg.indexOf('cancel') >= 0) return;
+        wx.showToast({ title: '拨打失败，请手动记下号码', icon: 'none' });
+      },
+    });
+  },
 });
