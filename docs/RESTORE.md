@@ -23,7 +23,7 @@ cd hedong
 npm install                 # 只装开发工具（小程序运行时零第三方依赖）
 npm run hooks:install       # 恢复 pre-push 校验
 npm test                    # 应看到 52/30/71/26/9 全绿 + 文档 76 项
-node scripts/doctor.cjs     # 应看到 41 passed / 0 failed
+node scripts/doctor.cjs     # 应看到 42 passed / 0 failed
 ```
 
 然后用微信开发者工具「导入项目」选这个目录，AppID `wxb9f6d6bc2baccbb0`，编译即可。
@@ -65,7 +65,7 @@ node scripts/doctor.cjs     # 应看到 41 passed / 0 failed
 | 快照日期 | 2026-11-24 |
 | 快照提交 | 以 zip 内 `.git` 为准：解压后 `git log -1` 即当天主线 HEAD（本轮为「邀请积分入口并入发布管理页」之后的版本） |
 | 页面数 | 13 |
-| 自测 | 抖音 52 · 多平台 30 · 视频 71 · 运维 26 · 路由 9（共 188）· 文档 76 · SQL 9 · 预检 41 |
+| 自测 | 抖音 52 · 多平台 30 · 视频 71 · 运维 26 · 路由 9（共 188）· 文档 76 · SQL 9 · 预检 42 |
 | 云端脚本 | 9 个（均已执行，台账见 `server/db/README.md`） |
 
 ### 未完成（下次接着做）
@@ -74,7 +74,7 @@ node scripts/doctor.cjs     # 应看到 41 passed / 0 failed
 2. **分佣结算**——涉及资质与资金合规，当前只记贡献值与积分，钱走线下或持牌渠道。
 3. **小程序码 / 海报**——生成时把 `share_code` 写进 `scene`，让线下扫码也能归因（现在只有转发卡片带 `ref`）。
 4. **`server/video` 未部署**——`video-service.config.js` 的 `baseUrl` 仍为空，视频合成走本地/剪映兜底。
-5. **`bootstrap_codes.code` 明文列清理**（可选，脚本 9 Part 6）。
+5. ~~`bootstrap_codes.code` 明文列清理~~ ✅ 2026-11-25 已完成（脚本 2 Part 6，非脚本 9）：明文归零、`REDACTED-` 占位、列级 SELECT 已撤销；台账见 `server/db/README.md`。
 
 ## 5. 每次改动后的存档节奏（默认执行，不用再交代）
 

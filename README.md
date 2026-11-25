@@ -361,7 +361,7 @@ hedong/
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 一键打包存档（含 `.git` 历史与 `.workbuddy/memory`，覆盖资料库快照） | `scripts/pack-archive.cjs` `npm run archive` | ✅ 每次改动后跑 |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（188 项 + SQL 9 + 文档 76 + 预检 41）；Gitee 流水线已开启 |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（188 项 + SQL 9 + 文档 76 + 预检 42）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |
@@ -370,6 +370,8 @@ hedong/
 | 算力与成本（文案 token 实测 · 视频按分钟计费 · 自测命令） | [`docs/COST.md`](docs/COST.md) | ✅ 可复跑 |
 | 分享归因与积分（首次绑定口径 · 漏斗定义 · 加减积分规则 · 真机自测 6 步） | [`docs/GROWTH.md`](docs/GROWTH.md) | ✅ 已上线 |
 | 存档与恢复（Gitee / 资料库 zip / 记忆三层备份 · 恢复步骤 · 进度快照） | [`docs/RESTORE.md`](docs/RESTORE.md) | ✅ 本次快照 |
+| 视频服务部署方案与成本估算（三档对比 · 云托管刊例价 · 建议暂不部署） | [`docs/VIDEO-DEPLOY.md`](docs/VIDEO-DEPLOY.md) | ✅ 待你确认 |
+| 上线提审资质与清单（主体路线 · 深度合成/房产类目 · 隐私协议 · 技术自检） | [`docs/REVIEW.md`](docs/REVIEW.md) | ✅ 提审前逐项打勾 |
 
 > 运维层是"三个服务共用一份"：日志格式、健康语义、退出行为只在这里改，不在各服务里各写一套。
 
@@ -641,7 +643,7 @@ hedong/
 | 关卡 | 做什么 | 通过标志 |
 |:--:|---|---|
 | 0 | 环境与代码：Node ≥ 18、仓库最新 | `node --version`、`git log -1` |
-| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/71/26/9 全绿，SQL 9 项，文档 76 项 0 失败，预检 41/0 |
+| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/71/26/9 全绿，SQL 9 项，文档 76 项 0 失败，预检 42/0 |
 | 2 | 本机三服务：`npm run dev` + `npm run health` + 三个 curl 用例 | 3/3 健康；抖音 dry-run 出话术且幂等；视频拦违规 |
 | 3 | 云端 SQL：两个脚本按序执行 + 7 条越权用例 | 匿名读只剩已核验、改价回退、自审被拒 |
 | 4 | 小程序真机：四类账号 + 14 条端到端 + 6 条专项 | 抓包无 `building`/`business_phone`/`evidence_no` |

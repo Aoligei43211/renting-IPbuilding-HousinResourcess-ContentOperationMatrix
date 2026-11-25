@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title">邀请与积分 <text class="ver">v1 · 1124</text></text>
+    <text class="title">邀请与积分 <text class="ver">v2 · 1124</text></text>
     <text class="sub">好友带着你的分享码进入，首次绑定后永久归你；只记录贡献，不做多级分销</text>
   </view>
 
@@ -18,6 +18,26 @@
     <text class="hint">请用下面的按钮或右上角「转发」分享。在微信里手动复制路径发给别人不会带分享码，统计不到。</text>
     <button class="primary-button" open-type="share">分享给好友</button>
     <view class="link-row"><text class="link" bindtap="shareHint">归因规则说明</text></view>
+
+    <!-- 线下推广：海报带邀请码，好友在小程序内输入即可绑定；scene=ref=邀请码 供将来小程序码服务复用 -->
+    <view class="poster-block">
+      <text class="section-title">线下推广海报</text>
+      <text class="hint">生成一张带邀请码的图片发给好友。好友打开小程序后，在下面输入邀请码即可绑定；scene 口径为 <text class="mono">ref={{shareCode}}</text>，将来部署小程序码服务可直接复用。</text>
+      <button class="mini-button" bindtap="makePoster" disabled="{{posterMaking}}">{{posterMaking ? '生成中…' : '生成海报'}}</button>
+      <image wx:if="{{posterPath}}" class="poster-preview" src="{{posterPath}}" mode="widthFix" show-menu-by-longpress />
+      <button wx:if="{{posterPath}}" class="mini-button gray" bindtap="savePoster">保存到相册</button>
+      <canvas type="2d" id="posterCanvas" class="poster-canvas"></canvas>
+    </view>
+  </view>
+
+  <!-- 好友拿到邀请码后手动绑定 -->
+  <view class="card">
+    <text class="section-title">我有朋友的邀请码</text>
+    <text class="hint">朋友发来海报或邀请码时，填在这里绑定一次。首次绑定后不可更改，和扫码/转发卡片是同一套规则。</text>
+    <view class="bind-row">
+      <input class="input" value="{{inviteInput}}" bindinput="onInviteInput" placeholder="输入 S 开头的邀请码" maxlength="24" />
+      <button class="mini-button" bindtap="bindInvite" disabled="{{binding}}">{{binding ? '绑定中…' : '绑定'}}</button>
+    </view>
   </view>
 
   <!-- 我的积分 -->

@@ -366,6 +366,22 @@ if (exists(SDK_VENDOR)) {
     fail('分享归因链路断点', '需 app.js capture/onLogin + index/listing/manage onShareAppMessage + publish/lead trackEvent + manage 页 goGrowth 入口（首页不再单列）+ growth 页注册 + 脚本 9 的首次绑定与末次来源');
   }
 
+  // 小程序码/海报归因：scene 写入函数 + 线下海报口令 + 好友手动绑定，必须齐
+  var growthWxml3 = read('pages/growth/growth.wxml');
+  var growthSrc3 = read('pages/growth/growth.js');
+  if (/function sceneOf\(/.test(growthSrc)
+    && /sceneOf: sceneOf/.test(growthSrc)
+    && /function bindInviteCode/.test(growthSrc)
+    && /bindInviteCode/.test(growthSrc3)
+    && /bindtap="bindInvite"/.test(growthWxml3)
+    && /makePoster/.test(growthSrc3)
+    && /posterCanvas/.test(growthWxml3)
+    && /scene = ref=/.test(growthSrc3)) {
+    pass('线下海报归因闭环', 'scene=ref=<分享码> 与转发卡片同口径（将来小程序码服务直接复用）；海报带邀请码可保存相册；好友输入邀请码走服务端首次绑定，不可改');
+  } else {
+    fail('线下海报归因断链', '需 growth.sceneOf + bindInviteCode + growth 页 makePoster/posterCanvas/bindInvite 入口');
+  }
+
   if (/ENABLE ROW LEVEL SECURITY/.test(sql9)
     && /coalesce\(public\.app_role\(\), ''\) <> 'owner'/.test(sql9)
     && /admin_adjust_points/.test(sql9)

@@ -43,6 +43,13 @@ function visitorId() {
   return id;
 }
 
+// 小程序码生成时要把自己的分享码写进 scene（微信限制 32 个可见字符）。
+// scene 与转发卡片统一用 ref= 前缀，服务端首次绑定逻辑不必区分来源。
+function sceneOf(code) {
+  var c = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+  return c ? ('ref=' + c) : '';
+}
+
 // 从启动参数里拿 ref：普通链接在 query.ref；小程序码可能放在 scene（形如 "ref=S123"）
 function pickRef(options) {
   var opt = options || {};
@@ -181,6 +188,20 @@ async function recordShare(channel, path) {
   }
 }
 
+// 好友在海报/口令里拿到邀请码后手动绑定：走与扫码同一条服务端首次绑定逻辑。
+// 首次绑定不可改由服务端保证；这里只负责把成功结果缓存到本地，避免重复上报。
+async function bindInviteCode(code) {
+  var c = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+  if (!c) throw new Error('请填写邀请码');
+  await video.ensureLogin();
+  var r = await rpc('track_referral', { p_code: c, p_kind: 'login', p_path: currentPath() });
+  if (r && r.ok) {
+    safeSet(BOUND_KEY, '1');
+    if (r.inviterCode) safeSet(BOUND_CODE_KEY, r.inviterCode);
+  }
+  return r;
+}
+
 async function myGrowth() {
   await video.ensureLogin();
   return rpc('my_growth', {});
@@ -209,7 +230,9 @@ module.exports = {
   warmCode: warmCode,
   cachedCode: cachedCode,
   withRef: withRef,
+  sceneOf: sceneOf,
   recordShare: recordShare,
+  bindInviteCode: bindInviteCode,
   myGrowth: myGrowth,
   adminOverview: adminOverview,
   adjustPoints: adjustPoints,

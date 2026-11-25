@@ -50,6 +50,7 @@
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | city-admin-invite-only | ✅ 通过 | `CREATE OR REPLACE FUNCTION create_invite()` + COMMENT 成功；收紧为仅 owner 可生成、`p_role` 仅接受 `city_admin`。验证 `invite_city_admin_only=1 / owner_only_issuer=1`。首次执行因 base64 传递字符损坏报 `LOOS` 语法错，删除函数体内冗余 FOREACH 段后重传成功 |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | share-referral-points | ✅ 通过 | 5 张表 `relrowsecurity=true` 且 `policies=0`；8 个函数就位（`ensure_share_code`/`record_share`/`track_referral_visit`/`track_referral`/`my_growth`/`admin_growth_overview`/`admin_adjust_points`/`mask_name`）；`profiles.share_code` 列与唯一索引各 1；`mask_name('张三','abcdef1234')='张**'`、空昵称回退 `用户1234`。客户端只授函数 EXECUTE，不授表权限 |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | approved-truth-check | ✅ 通过 | `DROP CONSTRAINT IF EXISTS listings_approved_truth_chk` + `ADD CONSTRAINT` 均成功。验证 `pg_get_constraintdef` 已含 `evidence_images IS NOT NULL` 分支；执行前 `approved=0` 故加约束无需回填 |
+| 2026-11-25 | **生产（WorkBuddy 云服务）** | AI Agent | bootstrap-code-hash Part 6 | ✅ 通过 | 明文清理：执行前 total=1 / hashed=1 / unused=0；`code` 由明文改为 `REDACTED-` + 哈希前 8 位；复查 `plaintext_left=0 / redacted=1`；已 revoke anon/authenticated 对 `code`、`code_hash` 的列级 SELECT（表级 SELECT 为脚本 6 遗留授权，未动，避免影响其它流程） |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
 > ⏸ 表示脚本已入库但尚未在云端执行；执行后由执行人把状态改为 ✅ 并贴实际验证输出。
@@ -90,6 +91,7 @@ node scripts/doctor.cjs --strict  # 本地配置与端口
 - [x] **凭证图片列（脚本 4）已执行**：`listings.evidence_images text` 存在，公开视图 `listings_public` 不含该列
 - [x] **审核触发器（脚本 5）已执行**：凭证图片可替代编号；出租/出售提交后仍为 pending，由管理员审核后才公开
 - [x] **微信一键绑定主管理员（脚本 6）已执行**：新函数 2 个就位、旧激活码 0 条可用；更换仍仅现任 owner 可转让
+- [x] **激活码明文已清理（2026-11-25）**：`plaintext_left=0`，列级 SELECT 已撤销；哈希列保留用于历史校验，激活码通道整体已废弃
 - [x] **邀请码仅城市管理员（脚本 7）已执行**：`create_invite` 仅 owner 可调用、仅生成 `city_admin`；房东/经纪人/普通用户为个人用户无需邀请码
 - [x] **分享归因与积分（脚本 9）已执行**：`profiles.share_code` 唯一；5 张新表 RLS 全开、0 policy、客户端无表权限；首次绑定邀请人不可改，同表记录末次分享来源；积分只经 `admin_adjust_points` 变更（owner 校验）并逐笔留痕
 - [x] **上架 CHECK 约束（脚本 8）已执行**：`listings_approved_truth_chk` 允许「凭证编号 或 凭证图片」二选一，管理员通过核验不再报 check constraint

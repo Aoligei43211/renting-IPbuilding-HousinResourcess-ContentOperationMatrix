@@ -134,3 +134,11 @@
 .delta-input { flex: 1; margin: 0; }
 
 .empty { display: block; padding: 30rpx 0; text-align: center; color: #9aa0a8; font-size: 24rpx; line-height: 1.6; }
+
+/* 线下海报 + 手动绑定邀请码 */
+.poster-block { margin-top: 26rpx; padding-top: 22rpx; border-top: 2rpx solid #eef0f3; }
+.mono { font-family: monospace; color: #1769e0; }
+.poster-preview { display: block; width: 100%; margin: 18rpx 0; border-radius: 12rpx; }
+.poster-canvas { position: fixed; left: -9999rpx; top: -9999rpx; width: 750rpx; height: 1120rpx; }
+.bind-row { display: flex; align-items: center; margin-top: 16rpx; }
+.bind-row .input { flex: 1; margin-right: 16rpx; }

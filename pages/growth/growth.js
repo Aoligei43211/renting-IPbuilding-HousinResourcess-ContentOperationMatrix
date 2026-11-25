@@ -67,6 +67,11 @@ Page({
     deltaValue: '10',
     reasonNames: REASON_NAMES,
     reasonIndex: 4,
+    // 线下海报 / 手动绑定
+    posterMaking: false,
+    posterPath: '',
+    inviteInput: '',
+    binding: false,
   },
 
   onLoad() {
@@ -213,6 +218,99 @@ Page({
     var code = this.data.shareCode;
     if (!code) { this.setData({ error: '分享码还没生成，请稍后重试' }); return; }
     wx.setClipboardData({ data: code });
+  },
+
+  onInviteInput(e) {
+    this.setData({ inviteInput: String(e.detail.value || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 24) });
+  },
+
+  // 好友拿到海报上的邀请码后手动绑定：走服务端 track_referral，首次绑定不可改
+  async bindInvite() {
+    if (this.data.binding) return;
+    var code = (this.data.inviteInput || '').trim();
+    if (!code) { wx.showToast({ title: '请先填写邀请码', icon: 'none' }); return; }
+    var mine = this.data.shareCode;
+    if (mine && code.toUpperCase() === mine.toUpperCase()) {
+      wx.showToast({ title: '不能绑定自己的邀请码', icon: 'none' });
+      return;
+    }
+    this.setData({ binding: true, error: '', success: '' });
+    try {
+      var r = await growth.bindInviteCode(code);
+      this.setData({ binding: false, success: r && r.ok ? '绑定成功，对方的邀请关系已记录' : '邀请码无效或已被使用，请核对后重试' });
+      if (r && r.ok) this.setData({ inviteInput: '' });
+    } catch (e) {
+      this.setData({ binding: false, error: (e && e.message) || '绑定失败，请稍后重试' });
+    }
+  },
+
+  // 生成推广海报：纯本地 canvas，不联网。scene=ref=<邀请码> 写进说明，供将来小程序码服务复用。
+  makePoster() {
+    var self = this;
+    var code = this.data.shareCode;
+    if (!code) { wx.showToast({ title: '邀请码生成中，稍后再试', icon: 'none' }); return; }
+    if (this.data.posterMaking) return;
+    this.setData({ posterMaking: true });
+    wx.createSelectorQuery().in(this).select('#posterCanvas').fields({ node: true, size: true }).exec(function (res) {
+      var item = res && res[0];
+      if (!item || !item.node) {
+        self.setData({ posterMaking: false });
+        wx.showToast({ title: '海报组件未就绪，请重试', icon: 'none' });
+        return;
+      }
+      try {
+        var canvas = item.node;
+        var ctx = canvas.getContext('2d');
+        var dpr = 2;
+        var W = 750, H = 1120;
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        ctx.scale(dpr, dpr);
+        ctx.fillStyle = '#f3f7ff'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#1769e0'; ctx.fillRect(0, 0, W, 250);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 58px sans-serif'; ctx.fillText('一句话找房', 60, 130);
+        ctx.font = '30px sans-serif'; ctx.fillText('本地租房 · 买房 · 房源信息', 60, 195);
+        ctx.fillStyle = '#1f2329';
+        ctx.font = 'bold 34px sans-serif'; ctx.fillText('我的邀请码', 60, 340);
+        ctx.fillStyle = '#1769e0';
+        ctx.font = 'bold 92px sans-serif'; ctx.fillText(code, 48, 465);
+        ctx.fillStyle = '#4e5359';
+        ctx.font = '30px sans-serif';
+        ctx.fillText('打开小程序 → 邀请与积分 → 「我有朋友的邀请码」', 60, 575);
+        ctx.fillText('填入上面的邀请码，即绑定你为邀请人', 60, 625);
+        ctx.fillText('首次绑定后不可更改 · 只记录贡献，不涉及资金', 60, 675);
+        ctx.strokeStyle = '#d6e6fb'; ctx.strokeRect(60, 735, 630, 260);
+        ctx.fillStyle = '#646a73'; ctx.font = '26px sans-serif';
+        ctx.fillText('微信扫码/转发卡片带 ref=' + code, 90, 800);
+        ctx.fillText('好友首次进入即绑定，发布与留资都记在邀请人名下', 90, 850);
+        ctx.fillText('有疑问联系管理员：' + (require('../../public-config.js').adminPhone || ''), 90, 900);
+        ctx.fillStyle = '#9aa0a8'; ctx.font = '22px sans-serif';
+        ctx.fillText('scene = ref=' + code + '（小程序码服务可直接复用）', 60, 1060);
+        wx.canvasToTempFilePath({
+          canvas: canvas,
+          success: function (r) { self.setData({ posterPath: r.tempFilePath, posterMaking: false }); },
+          fail: function () { self.setData({ posterMaking: false }); wx.showToast({ title: '海报生成失败，请重试', icon: 'none' }); },
+        });
+      } catch (e) {
+        self.setData({ posterMaking: false });
+        wx.showToast({ title: '海报生成失败，请重试', icon: 'none' });
+      }
+    });
+  },
+
+  savePoster() {
+    var path = this.data.posterPath;
+    if (!path) return;
+    wx.saveImageToPhotosAlbum({
+      filePath: path,
+      success: function () { wx.showToast({ title: '已保存到相册' }); },
+      fail: function (e) {
+        var msg = (e && e.errMsg) || '';
+        if (msg.indexOf('cancel') >= 0) return;
+        wx.showToast({ title: '请在设置里允许保存到相册', icon: 'none' });
+      },
+    });
   },
 
   // 说明分享是怎么带归因的，避免用户以为随便转发就能统计
