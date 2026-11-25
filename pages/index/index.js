@@ -1,16 +1,22 @@
-const reqEngine = require('../../utils/requirement.js');
+// reviewMode=true（个人主体提审版）用本地规则解析，绝不加载云端大模型；
+// reviewMode=false（企业主体正式版）才走 utils/requirement.js 的云端抽取。
+// 两个文件必须在顶层各自 require，避免把 cloud 打进提审包的执行路径。
+const publicConfig = require('../../public-config.js');
+const reqEngine = publicConfig.reviewMode
+  ? require('../../utils/local-requirement.js')
+  : require('../../utils/requirement.js');
 const cities = require('../../data/cities.js');
 const SCHEMA = require('../../data/listing-schema.js');
 const roles = require('../../utils/roles.js');
 const growth = require('../../utils/growth.js');
-const publicConfig = require('../../public-config.js');
 
 const app = getApp();
 
 const PLACEHOLDER = {
-  rental: '一句话说出你的需求，例如：国贸附近 3000 以内租一年，下个月入住',
-  property: '一句话说出你的需求，例如：房东直售总价 300 万以内，靠近公园',
+  rental: '按条件填写，例如：国贸附近 预算3000 合租主卧 租一年',
+  property: '按条件填写，例如：海淀 总价300万以内 房东直售',
 };
+const REVIEW_MODE = !!publicConfig.reviewMode;
 
 // 停止输入后多久自动识别（毫秒）
 const RECOGNIZE_DELAY = 700;

@@ -394,6 +394,43 @@ if (exists(SDK_VENDOR)) {
     fail('积分权限边界不完整', '需脚本 9 的 owner 校验 + RLS + 流水余额，且 growth 页有加减积分表单');
   }
 
+  // B 降级路线（个人主体提审版）：reviewMode=true 时云端 LLM 调用必须真正不可达
+  var pubCfgSrc = read('public-config.js');
+  var localReqSrc = read('utils/local-requirement.js');
+  var indexSrcB = read('pages/index/index.js');
+  var studioSrcB = read('pages/studio/studio.js');
+  var studioWxmlB = read('pages/studio/studio.wxml');
+  var indexWxmlB = read('pages/index/index.wxml');
+  if (/reviewMode:\s*true/.test(pubCfgSrc)
+    && /local-requirement/.test(indexSrcB)
+    && !/require\('utils\/requirement\.js'\)/.test(indexSrcB)
+    && /ENGINE:\s*'local-rule-based'/.test(localReqSrc)
+    && /REVIEW_MODE \|\|/.test(studioSrcB)
+    && /wx:if="\{\{!reviewMode\}\}"/.test(studioWxmlB)
+    && /预算、区域、户型/.test(indexWxmlB)
+    && !/AI 自动理解/.test(indexWxmlB)) {
+    pass('提审版云端 AI 不可达', 'reviewMode=true：首页用本地规则解析、工作台强制 isLocal、云端入口与视频蒸馏隐藏；措辞改为条件筛选');
+  } else {
+    fail('提审版仍可能调用云端 AI', '需 public-config.reviewMode + 首页切 local-requirement + studio REVIEW_MODE 强制本地 + 隐藏云端 pill/视频蒸馏 + 首页去 AI 字样');
+  }
+
+  // 积分消耗：服务端判定扣谁，幂等且不产生负余额
+  var sql10 = read('server/db/2026-11-25-contact-points-spend.sql');
+  var growthSrcC = read('utils/growth.js');
+  var listingSrcC = read('pages/listing/listing.js');
+  if (/spend_points_for_contact/.test(sql10)
+    && /publisher_kind/.test(sql10)
+    && /share_code = v_code/.test(sql10)
+    && /balance >= v_cost/.test(sql10)
+    && /point(s)?_spend_events/.test(sql10)
+    && /REVOKE ALL ON public\.points_spend_events FROM anon, authenticated/.test(sql10)
+    && /spendPointsForContact/.test(growthSrcC)
+    && /contactKey/.test(listingSrcC)) {
+    pass('联系房源积分消耗闭环', '机构扣转载者/发布者、个人房源扣发起用户，服务端判定扣费对象；幂等键防重复扣、UPDATE 原子校验防负余额，失败不阻断咨询');
+  } else {
+    fail('积分消耗链路不完整', '需脚本 10 的 spend_points_for_contact + 服务端判定对象 + 幂等表 + growth.spendPointsForContact + 房源详情触发');
+  }
+
   // 算力可自测：文案能记录真实 usage，视频时长不被封顶（报价=实付）
   try {
     var sb = require('../server/video/providers/storyboard.js');

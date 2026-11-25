@@ -16,6 +16,7 @@
 | 7 | [`2026-11-24-city-admin-invite-only.sql`](./2026-11-24-city-admin-invite-only.sql) | 邀请码只用于城市管理员：`create_invite` 收紧为「仅 owner 可生成、p_role 仅接受 city_admin」；房东/经纪人/普通用户为个人用户，微信登录即可，发布身份在发布房源时按条选择 | 是 | 已有 `app_role()`、`invite_codes` 表（云端原函数替换） |
 | 8 | [`2026-11-24-approved-truth-check.sql`](./2026-11-24-approved-truth-check.sql) | 重建 CHECK 约束 `listings_approved_truth_chk`：approved 时「凭证编号 或 凭证图片（非 `[]`）」二选一即可，与脚本 5 触发器同口径；不改表结构、不动数据、不改 RLS | 是 | 脚本 4 的 `listings.evidence_images` 列 |
 | 9 | [`2026-11-24-share-referral-points.sql`](./2026-11-24-share-referral-points.sql) | 分享归因与积分：`profiles.share_code`、5 张表（`share_events`/`referral_bindings`/`referral_events`/`points_accounts`/`points_ledger`，RLS 全开且 0 policy）、8 个函数（分享码、分享流水、匿名打开、登录绑定、我的邀请、全员漏斗、积分加减、脱敏） | 是 | 已有 `profiles`、`auth.uid()`、`app_role()`、`is_owner` 口径 |
+| 10 | [`2026-11-25-contact-points-spend.sql`](./2026-11-25-contact-points-spend.sql) | 积分消耗：`points_spend_events` 幂等表（RLS 全开 0 policy）+ `spend_points_for_contact` RPC。机构房源扣转载者/发布者 20 分、个人房源扣发起用户 20 分，服务端判定扣费对象、余额不足不阻断联系 | 是 | 脚本 9 的 `points_accounts`/`points_ledger`、`listings.publisher_kind`、`profiles.share_code` |
 
 ## 云端环境（唯一一套）
 
@@ -50,7 +51,7 @@
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | city-admin-invite-only | ✅ 通过 | `CREATE OR REPLACE FUNCTION create_invite()` + COMMENT 成功；收紧为仅 owner 可生成、`p_role` 仅接受 `city_admin`。验证 `invite_city_admin_only=1 / owner_only_issuer=1`。首次执行因 base64 传递字符损坏报 `LOOS` 语法错，删除函数体内冗余 FOREACH 段后重传成功 |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | share-referral-points | ✅ 通过 | 5 张表 `relrowsecurity=true` 且 `policies=0`；8 个函数就位（`ensure_share_code`/`record_share`/`track_referral_visit`/`track_referral`/`my_growth`/`admin_growth_overview`/`admin_adjust_points`/`mask_name`）；`profiles.share_code` 列与唯一索引各 1；`mask_name('张三','abcdef1234')='张**'`、空昵称回退 `用户1234`。客户端只授函数 EXECUTE，不授表权限 |
 | 2026-11-24 | **生产（WorkBuddy 云服务）** | AI Agent | approved-truth-check | ✅ 通过 | `DROP CONSTRAINT IF EXISTS listings_approved_truth_chk` + `ADD CONSTRAINT` 均成功。验证 `pg_get_constraintdef` 已含 `evidence_images IS NOT NULL` 分支；执行前 `approved=0` 故加约束无需回填 |
-| 2026-11-25 | **生产（WorkBuddy 云服务）** | AI Agent | bootstrap-code-hash Part 6 | ✅ 通过 | 明文清理：执行前 total=1 / hashed=1 / unused=0；`code` 由明文改为 `REDACTED-` + 哈希前 8 位；复查 `plaintext_left=0 / redacted=1`；已 revoke anon/authenticated 对 `code`、`code_hash` 的列级 SELECT（表级 SELECT 为脚本 6 遗留授权，未动，避免影响其它流程） |
+| 2026-11-25 | **生产（WorkBuddy 云服务）** | AI Agent | contact-points-spend（脚本 10） | ✅ 通过 | 建 `points_spend_events` 幂等表（RLS 开 / 0 policy / REVOKE anon,authenticated）、创建 `spend_points_for_contact` 函数 + GRANT。验证 `fn_count=1 / rls_on=true / policy_count=0`。规则：机构房源扣转载者（share_code→uid）否则扣发布者；个人房源扣发起用户；`balance >= v_cost` 原子防负 |\n| 2026-11-25 | **生产（WorkBuddy 云服务）** | AI Agent | bootstrap-code-hash Part 6 | ✅ 通过 | 明文清理：执行前 total=1 / hashed=1 / unused=0；`code` 由明文改为 `REDACTED-` + 哈希前 8 位；复查 `plaintext_left=0 / redacted=1`；已 revoke anon/authenticated 对 `code`、`code_hash` 的列级 SELECT（表级 SELECT 为脚本 6 遗留授权，未动，避免影响其它流程） |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
 > ⏸ 表示脚本已入库但尚未在云端执行；执行后由执行人把状态改为 ✅ 并贴实际验证输出。

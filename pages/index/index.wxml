@@ -2,9 +2,9 @@
   <view class="chat-head">
     <view class="chat-title-row">
       <text class="chat-title">一句话，找到你需要的房子</text>
-      <text class="pub-ver">v10 · 1124</text>
+      <text class="pub-ver">v11 · 1125</text>
     </view>
-    <text class="chat-sub">说出需求后 AI 自动理解并追问，确认无误即可找房</text>
+    <text class="chat-sub">按预算、区域、户型（合租还是整租）、租期时间等条件筛选房源</text>
   </view>
 
   <view class="filter-row">
@@ -17,7 +17,7 @@
     </view>
   </view>
 
-  <!-- 大输入区：直接写需求，停止输入后 AI 自动识别，无发送按钮 -->
+  <!-- 大输入区：按条件填写，停止输入后本地规则匹配（提审版不调用大模型），无发送按钮 -->
   <view class="need-input-area">
     <textarea
       class="need-textarea"
@@ -27,7 +27,7 @@
       placeholder-class="need-placeholder"
       maxlength="500"
       auto-height />
-    <view wx:if="{{loading}}" class="recognize-tip"><text>正在理解你的需求…</text></view>
+    <view wx:if="{{loading}}" class="recognize-tip"><text>正在匹配条件…</text></view>
   </view>
 
   <!-- 识别结果：完整文字展示，方便核对 -->
@@ -40,9 +40,9 @@
     </view>
   </view>
 
-  <!-- AI 自动追问：只在缺项时出现 -->
+  <!-- 条件补全：只在必填条件缺失时出现 -->
   <view wx:if="{{askVisible}}" class="card follow-card">
-    <text class="section-title">AI 追问 · {{pendingLabel}}</text>
+    <text class="section-title">补充条件 · {{pendingLabel}}</text>
     <text class="hint">点一下直接回答，或继续补充上面的需求</text>
     <view class="chips">
       <view wx:for="{{followOptions}}" wx:key="*this" class="chip" data-text="{{item}}" bindtap="answerFollow"><text>{{item}}</text></view>
@@ -57,7 +57,7 @@
   <view class="entry" bindtap="goManage">
     <view class="entry-left">
       <text class="entry-title">发布与管理房源</text>
-      <text class="entry-desc">当前身份：{{identityText}} · 个人房东 / 二房东 / 中介 / 经纪人 / 托管都能发布，发布后在此上下架、改价</text>
+      <text class="entry-desc">当前身份：{{identityText}} · 个人房东 / 房产机构 / 托管都能登记房源，发布后在此上下架、改价</text>
     </view>
     <text class="entry-arrow">›</text>
   </view>

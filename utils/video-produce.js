@@ -9,6 +9,11 @@ function base() {
 }
 function configured() { return !!base(); }
 
+function withShareCode(path) {
+  if (!CFG.shareCode) return path;
+  return path + (path.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(CFG.shareCode);
+}
+
 function request(path, method, data) {
   return new Promise(function (resolve, reject) {
     if (!configured()) {
@@ -18,7 +23,7 @@ function request(path, method, data) {
     var header = { 'Content-Type': 'application/json' };
     if (CFG.apiToken) header['X-Video-Token'] = CFG.apiToken;
     wx.request({
-      url: base() + path,
+      url: withShareCode(base() + path),
       method: method || 'GET',
       data: data || undefined,
       header: header,
@@ -49,6 +54,7 @@ function artifactUrl(artifactPath) {
   var url = base() + '/out/' + rel;
   // <image>/<web-view> 无法自定义请求头，产物鉴权走 query token
   if (CFG.apiToken) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(CFG.apiToken);
+  if (CFG.shareCode) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(CFG.shareCode);
   return url;
 }
 

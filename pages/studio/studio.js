@@ -1,3 +1,5 @@
+const publicConfig = require('../../public-config.js');
+const REVIEW_MODE = !!publicConfig.reviewMode;
 const distill = require('../../utils/distill.js');
 const localCopy = require('../../utils/local-copy.js');
 const usage = require('../../utils/usage.js');
@@ -11,26 +13,26 @@ const VERTICAL_UI = {
   rental: {
     eyebrow: 'RENTAL · IP GROWTH SYSTEM',
     title: '租房IP增长作战台',
-    subtitle: '四维框架批量出片 · 爆款蒸馏翻拍 · 客户留资获客',
+    subtitle: '本地模板素材生成 · 合规扫描 · 客户咨询入口',
     field: '租房',
     placeholderTopic: '例如：毕业季第一次租房怎么避坑',
     placeholderDistill: '例如：押一付一、地铁房，留空则自动匹配',
     placeholderSubtopic: '具体切入点（可选，如：租房贷套路）',
     distillButton: '蒸馏骨架并翻拍租房文案',
-    videoNotice: '上传爆款视频，AI 自动看画面中的字幕和场景，提炼爆款骨架后翻拍成租房文案。首次使用视频解析需微信一键登录；只读取烧录字幕，读不到纯音频口播。',
-    footer: '租房爆款文案工作台 · 云端 AI 生成',
+    videoNotice: '把视频字幕或画面描述贴进来，本地按模板翻拍成租房文案；自动读画面仅在非提审版可用。',
+    footer: '租房文案素材工作台 · 本地模板生成',
   },
   property: {
     eyebrow: 'PROPERTY · IP GROWTH SYSTEM',
     title: '房产买卖IP增长作战台',
-    subtitle: '买房卖房爆款文案 · 四维框架批量出片 · 客户留资获客',
+    subtitle: '买房卖房文案素材 · 本地模板生成 · 客户咨询入口',
     field: '房产买卖',
     placeholderTopic: '例如：首次买房怎么避开烂尾楼',
     placeholderDistill: '例如：定金陷阱、学区房，留空则自动匹配',
     placeholderSubtopic: '具体切入点（可选，如：二手房砍价）',
     distillButton: '蒸馏骨架并翻拍房产文案',
-    videoNotice: '上传爆款视频，AI 自动看画面中的字幕和场景，提炼爆款骨架后翻拍成房产买卖文案。首次使用视频解析需微信一键登录；只读取烧录字幕，读不到纯音频口播。',
-    footer: '房产买卖IP增长作战台 · 云端 AI 生成',
+    videoNotice: '把视频字幕或画面描述贴进来，本地按模板翻拍成房产文案；自动读画面仅在非提审版可用。',
+    footer: '房产买卖文案素材台 · 本地模板生成',
   },
 };
 
@@ -41,6 +43,7 @@ Page({
     tab: 'topic',
     // 生成引擎：local = 零算力（本地模板，断网可用、不耗 token）；cloud = 云端大模型增强
     engine: 'local',
+    reviewMode: REVIEW_MODE,
     engineHint: '零算力模式：本地素材库拼装，不联网、不消耗 token，点击即刻出稿',
     loading: false,
     loadingText: '',
@@ -122,7 +125,7 @@ Page({
     this.setData({
       vertical: vertical,
       ui: VERTICAL_UI[vertical],
-      footerText: VERTICAL_UI[vertical].title + ' · ' + (this.data.engine === 'cloud' ? '云端 AI 生成' : '本地零算力生成'),
+      footerText: VERTICAL_UI[vertical].title + ' · ' + (this.data.engine === 'cloud' && !REVIEW_MODE ? '云端增强生成' : '本地模板生成'),
       platforms,
       skeletons,
       topicStyle: skeletons[0] || '',
@@ -158,7 +161,9 @@ Page({
 
   // 生成引擎切换：零算力（本地）/ 云端增强
   switchEngine(event, silent) {
-    const key = event && event.currentTarget && event.currentTarget.dataset.engine === 'cloud' ? 'cloud' : 'local';
+    // 提审版禁止切云端：即使有人从缓存或别的入口注入，也强制本地
+    const wantCloud = event && event.currentTarget && event.currentTarget.dataset.engine === 'cloud';
+    const key = REVIEW_MODE || !wantCloud ? 'local' : 'cloud';
     const local = key === 'local';
     const ui = VERTICAL_UI[this.data.vertical] || VERTICAL_UI.rental;
     this.setData({
@@ -166,7 +171,7 @@ Page({
       engineHint: local
         ? '零算力模式：本地素材库拼装，不联网、不消耗 token，点击即刻出稿'
         : '云端增强：调用大模型，句子更活、理解更细，按量消耗 token',
-      footerText: ui.title + ' · ' + (local ? '本地零算力生成' : '云端 AI 生成'),
+      footerText: ui.title + ' · ' + (local ? '本地模板生成' : '云端增强生成'),
     });
     if (silent) return;
     try { wx.setStorageSync('studioEngine', key); } catch (e) {}
@@ -259,7 +264,8 @@ Page({
   },
 
   isLocal() {
-    return this.data.engine !== 'cloud';
+    // 提审版永远走本地，杜绝任何云端 LLM 调用（包括缓存里残留的 cloud）
+    return REVIEW_MODE || this.data.engine !== 'cloud';
   },
 
   // 用量自测：零算力固定 0；云端优先用网关返回的真实 usage，缺失时标记为估算

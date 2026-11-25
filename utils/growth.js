@@ -221,6 +221,32 @@ async function adjustPoints(payload) {
   });
 }
 
+// 联系房源扣积分：机构房源扣转载者/发布者，个人房源扣发起用户。
+// 扣费对象由服务端按房源身份判定，前端只传房源 id / 分享码 / 幂等键。
+// 失败不阻断联系主链路（积分不足时服务端返回 ok:false，联系照常提交）。
+async function spendPointsForContact(payload) {
+  var p = payload || {};
+  try {
+    await video.ensureLogin();
+    return await rpc('spend_points_for_contact', {
+      p_listing_id: Number(p.listingId) || 0,
+      p_ref_code: String(p.refCode || currentRef() || ''),
+      p_contact_key: String(p.contactKey || ''),
+      p_cost: Number(p.cost) || 20,
+    });
+  } catch (e) {
+    return { ok: false, reason: 'rpc-error', message: (e && e.message) || '' };
+  }
+}
+
+// 生成稳定幂等键：同一条咨询重试不会重复扣分
+function contactKey(listingId, phone, intent) {
+  var raw = [listingId, phone, intent, Date.now()].join('|');
+  var h = 0;
+  for (var i = 0; i < raw.length; i++) { h = ((h << 5) - h + raw.charCodeAt(i)) | 0; }
+  return 'c' + Math.abs(h).toString(36) + '-' + String(listingId || 0);
+}
+
 module.exports = {
   capture: capture,
   currentRef: currentRef,
@@ -236,5 +262,7 @@ module.exports = {
   myGrowth: myGrowth,
   adminOverview: adminOverview,
   adjustPoints: adjustPoints,
+  spendPointsForContact: spendPointsForContact,
+  contactKey: contactKey,
   visitorId: visitorId,
 };

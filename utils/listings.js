@@ -84,8 +84,23 @@ async function listListings(query) {
   if (q.city) b = b.eq('city', q.city);
   if (q.district) b = b.eq('district', q.district);
   if (q.sourceType) b = b.eq('source_type', q.sourceType);
+  // 租期在数据库是 term_months 整数，按选项区间做服务端精确过滤（0=可协商，不参与区间比较）。
+  if (q.term) {
+    var tm = SCHEMA.termMonthsByIndex[SCHEMA.LISTING_FIELDS.termOptions.indexOf(q.term)];
+    if (tm > 0) b = b.eq('term_months', tm);
+  }
   var rows = unwrap(await b.order('created_at', { ascending: false }).limit(100));
   var list = rows || [];
+  // 合租/整租：房源没有独立字段，按 rooms 取值推导（主卧独卫/次卧/厅卧=合租，一室~四室=整租）。
+  // 放在客户端过滤，与 maxPrice / keyword 同口径，避免改数据库结构。
+  if (q.rentType === '合租' || q.rentType === '整租') {
+    var shared = SCHEMA.SHARED_ROOMS || ['主卧独卫', '次卧', '厅卧'];
+    list = list.filter(function (l) {
+      var isShared = shared.indexOf(l.rooms) >= 0;
+      return q.rentType === '合租' ? isShared : !isShared;
+    });
+  }
+  if (q.rooms) list = list.filter(function (l) { return l.rooms === q.rooms; });
   // 价格筛选在客户端按每条房源的单位换算成"元"后比较。
   // 原因：租房 price 存"元/月"、买房 price 存"万元"，数据库里没有统一单位，
   // 直接 .lte('price', 元值) 会让买房预算完全失效。maxPrice 约定一律为"元"。

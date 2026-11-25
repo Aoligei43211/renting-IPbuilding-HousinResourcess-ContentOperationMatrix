@@ -1,6 +1,7 @@
 const roles = require('../../utils/roles.js');
 const video = require('../../utils/video.js');
 const listings = require('../../utils/listings.js');
+const REVIEW_MODE = !!require('../../public-config.js').reviewMode;
 
 Page({
   data: {
@@ -16,6 +17,7 @@ Page({
     inviteCode: '',
     canBindOwner: false,
     pendingAudit: 0, // 房源管理入口的待核验角标
+    reviewMode: REVIEW_MODE,
   },
 
   onLoad() { this.load(); },

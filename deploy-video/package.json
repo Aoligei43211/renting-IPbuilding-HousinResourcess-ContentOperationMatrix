@@ -1,0 +1,9 @@
+{
+  "name": "hedong-video-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "河东找房 · 视频素材服务（发布沙箱自包含入口）",
+  "scripts": {
+    "start": "node index.js"
+  }
+}

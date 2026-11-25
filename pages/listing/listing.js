@@ -34,6 +34,8 @@ Page({
     this.setData({
       id: options.id || '',
       trackCode: options.tk || (app.globalData && app.globalData.trackCode) || '',
+      // 从谁的分享链接进来，机构房源就扣谁的积分；服务端按此码查转载者
+      refCode: options.ref || '',
     });
     // 分享详情页也要带分享码，先预取
     growth.warmCode();
@@ -141,6 +143,7 @@ Page({
     if (!name) { this.setData({ error: '请填写称呼' }); return; }
     if (!phone) { this.setData({ error: '请填写联系方式，方便发布者回复你' }); return; }
     var l = this.data.item;
+    var contactKey = growth.contactKey(l.id, phone, this.data.intent);
     this.setData({ submitting: true, error: '' });
     try {
       await listings.contactPublisher({
@@ -161,8 +164,19 @@ Page({
         budget: l.price ? String(l.price) : '',
         area: l.district || '',
       });
+      // 咨询已落库，再扣积分；扣费失败/余额不足不回滚咨询，只提示。
+      var spend = await growth.spendPointsForContact({
+        listingId: l.id,
+        refCode: this.data.refCode || '',
+        contactKey: contactKey,
+        cost: 20,
+      });
       this.setData({ submitting: false, success: true });
-      wx.showToast({ title: '已提交，受理方会联系你', icon: 'success' });
+      if (spend && spend.ok) {
+        wx.showToast({ title: '已提交，受理方会联系你', icon: 'success' });
+      } else {
+        wx.showToast({ title: '已提交（贡献记录不足或未登录，本次未扣）', icon: 'none' });
+      }
     } catch (e) {
       this.setData({ submitting: false, error: (e && e.message) || '提交失败' });
     }

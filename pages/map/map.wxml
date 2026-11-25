@@ -15,6 +15,12 @@
     <picker mode="selector" range="{{cityNames}}" value="{{cityIndex}}" bindchange="onCityChange">
       <view class="picker-box">{{cityName}} ▾</view>
     </picker>
+    <picker wx:if="{{vertical !== 'property'}}" mode="selector" range="{{rentTypes}}" value="{{rentTypeIndex}}" bindchange="onRentType">
+      <view class="picker-box">{{rentTypes[rentTypeIndex]}} ▾</view>
+    </picker>
+    <picker wx:if="{{vertical !== 'property'}}" mode="selector" range="{{termNames}}" value="{{termIndex}}" bindchange="onTerm">
+      <view class="picker-box">{{termNames[termIndex]}} ▾</view>
+    </picker>
   </view>
 
   <view class="card filter-more">
@@ -52,7 +58,7 @@
   <view wx:if="{{loading}}" class="notice soft"><text class="notice-text">正在加载房源…</text></view>
   <view wx:if="{{error}}" class="error-card"><text class="error-text">{{error}}</text></view>
 
-  <button class="primary-button" bindtap="restateNeeds">AI 助手 · 重说需求 / 找其他房源</button>
+  <button class="primary-button" bindtap="restateNeeds">重新填写条件 / 找其他房源</button>
   <button class="mini-button inline-btn" bindtap="goPublish">我也要发布房源</button>
   <view class="footer-note"><text>找房需先说需求；地址仅到小区/区域，楼栋门牌与联系方式已隐藏</text></view>
 </view>

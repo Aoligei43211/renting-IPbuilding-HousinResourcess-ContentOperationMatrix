@@ -62,10 +62,12 @@ const VERTICALS = {
   },
 };
 
-// 租房需求：价格 / 位置 / 租期 / 入住时间
+// 租房需求：预算 / 区域 / 户型（合租还是整租）/ 租期时间 / 入住时间
+// B 降级路线（个人主体提审版）用这些确定性条件筛选，替代自然语言大模型抽取。
 const RENTAL_REQUIREMENT = [
   { key: 'budget', label: '预算', hint: '例如 3000 以内 / 2500-3500', required: true },
-  { key: 'location', label: '位置', hint: '例如 国贸附近 / 2号线沿线 / 海淀中关村', required: true },
+  { key: 'location', label: '区域', hint: '例如 国贸附近 / 2号线沿线 / 海淀中关村', required: true },
+  { key: 'rentType', label: '户型', hint: '合租单间 还是 整租一套', required: true },
   { key: 'term', label: '租期', hint: '例如 一年 / 半年 / 短租3个月', required: true },
   { key: 'moveIn', label: '入住时间', hint: '例如 随时 / 下个月 / 12月初', required: false },
 ];
@@ -173,6 +175,8 @@ module.exports = {
   RENTAL_REQUIREMENT: RENTAL_REQUIREMENT,
   PROPERTY_REQUIREMENT: PROPERTY_REQUIREMENT,
   LISTING_FIELDS: LISTING_FIELDS,
+  SHARED_ROOMS: ['主卧独卫', '次卧', '厅卧'],
+  WHOLE_ROOMS: ['一室', '两室', '三室', '四室及以上'],
   LEAD_STATUS: LEAD_STATUS,
   INQUIRY_INTENTS: INQUIRY_INTENTS,
   getVertical: getVertical,

@@ -18,6 +18,10 @@ Page({
     vertical: 'rental',
     sourceTypes: [],
     sourceIndex: 0,
+    rentTypes: ['户型不限', '整租', '合租'],
+    rentTypeIndex: 0,
+    termNames: ['租期不限'].concat(SCHEMA.LISTING_FIELDS.termOptions),
+    termIndex: 0,
     keyword: '',
     maxPrice: '',
     query: {},
@@ -40,6 +44,8 @@ Page({
       if (options.city) q.city = options.city;
       if (options.district) q.district = options.district;
       if (options.sourceType) q.sourceType = options.sourceType;
+      if (options.rentType) q.rentType = options.rentType;
+      if (options.term) q.term = options.term;
       if (options.keyword) q.keyword = decodeURIComponent(options.keyword);
       if (options.maxPrice) q.maxPrice = Number(options.maxPrice) || 0;
     }
@@ -57,6 +63,8 @@ Page({
     var sourceTypes = [{ key: '', name: '全部来源' }].concat(st);
     var sourceIndex = q.sourceType ? sourceTypes.findIndex(function (s) { return s.key === q.sourceType; }) : 0;
     if (sourceIndex < 0) sourceIndex = 0;
+    var rentTypes = ['户型不限', '整租', '合租'];
+    var termNames = ['租期不限'].concat(SCHEMA.LISTING_FIELDS.termOptions);
     this.setData({
       city: c.key,
       cityName: c.name,
@@ -69,6 +77,10 @@ Page({
       sourceTypes: sourceTypes,
       districtIndex: districtIndex,
       sourceIndex: sourceIndex,
+      rentTypes: rentTypes,
+      rentTypeIndex: rentTypes.indexOf(q.rentType || '') > 0 ? rentTypes.indexOf(q.rentType) : 0,
+      termNames: termNames,
+      termIndex: termNames.indexOf(q.term || '') > 0 ? termNames.indexOf(q.term) : 0,
       keyword: q.keyword || '',
       maxPrice: q.maxPrice > 0 ? String(q.maxPrice) : '',
       query: q,
@@ -80,6 +92,8 @@ Page({
 
   onDistrict(e) { this.setData({ districtIndex: Number(e.detail.value) }); this.applyFilter(); },
   onSource(e) { this.setData({ sourceIndex: Number(e.detail.value) }); this.applyFilter(); },
+  onRentType(e) { this.setData({ rentTypeIndex: Number(e.detail.value) }); this.applyFilter(); },
+  onTerm(e) { this.setData({ termIndex: Number(e.detail.value) }); this.applyFilter(); },
   onKeyword(e) { this.setData({ keyword: e.detail.value }); },
   onPrice(e) { this.setData({ maxPrice: e.detail.value }); },
   applyFilter() { this.load(); },
@@ -98,6 +112,8 @@ Page({
       var srcKey = this.data.sourceTypes[this.data.sourceIndex].key;
       if (srcKey) q.sourceType = srcKey;
       else q.sourceType = '';
+      q.rentType = this.data.rentTypeIndex > 0 ? this.data.rentTypes[this.data.rentTypeIndex] : '';
+      q.term = this.data.termIndex > 0 ? this.data.termNames[this.data.termIndex] : '';
       if (String(this.data.keyword || '').trim()) q.keyword = this.data.keyword.trim();
       if (this.data.maxPrice && Number(this.data.maxPrice) > 0) q.maxPrice = Number(this.data.maxPrice);
       var rows = await listings.listListings(q);

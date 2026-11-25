@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title">管理员后台 <text class="admin-ver">v6 · 1124</text></text>
+    <text class="title">管理员后台 <text class="admin-ver">v7 · 1125</text></text>
     <text class="sub">短视频文案工作台、客户线索与归因都在这里，不在首页露出</text>
   </view>
 
@@ -28,7 +28,7 @@
       <text class="entry-arrow">›</text>
     </view>
 
-    <view class="entry" bindtap="goStudio">
+    <view wx:if="{{!reviewMode}}" class="entry" bindtap="goStudio">
       <view class="entry-left">
         <text class="entry-title">短视频文案工作台</text>
         <text class="entry-desc">生成即落库、带归因码；每条文案可直接「转成视频」，不用另找入口</text>
@@ -62,8 +62,8 @@
   </view>
 
   <view wx:if="{{isAdmin}}" class="card coming-soon">
-    <text class="section-title">商业化（待资质完成后开放）</text>
-    <text class="hint">签约与分账属于资质问题而非技术问题：需企业主体、支付/电子签资质与地方资金监管通道。当前仅完成数据结构预留，不开放任何资金入口。</text>
+    <text class="section-title">后续服务（暂未开放）</text>
+    <text class="hint">以下服务暂未开放。当前不收取任何费用，也不提供资金结算。</text>
     <view class="entry muted" data-feature="contract" bindtap="onCommerceSoon">
       <view class="entry-left">
         <text class="entry-title">签约管理 · 即将开放</text>
@@ -73,15 +73,15 @@
     </view>
     <view class="entry muted" data-feature="payout" bindtap="onCommerceSoon">
       <view class="entry-left">
-        <text class="entry-title">佣金结算 · 即将开放</text>
-        <text class="entry-desc">资金走持牌分账机构，平台不归集、不二次清算</text>
+        <text class="entry-title">分账服务 · 暂未开放</text>
+        <text class="entry-desc">需具备相应资质后另行开放</text>
       </view>
       <text class="entry-arrow">›</text>
     </view>
     <view class="entry muted" data-feature="member" bindtap="onCommerceSoon">
       <view class="entry-left">
-        <text class="entry-title">会员体系 · 即将开放</text>
-        <text class="entry-desc">机构版上架/会员收费，平台自收服务费，不碰分账</text>
+        <text class="entry-title">会员服务 · 暂未开放</text>
+        <text class="entry-desc">暂未开放收费服务</text>
       </view>
       <text class="entry-arrow">›</text>
     </view>
