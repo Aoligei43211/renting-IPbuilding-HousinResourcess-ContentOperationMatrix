@@ -32,38 +32,22 @@ Page({
     this.setData({ reviewMode: REVIEW_MODE });
   },
 
-  // 长按后台标题 → 开发版解锁完整工作台（线上/体验版完全无效）。
+  // 长按后台标题 → 仅「开发版 + 主管理员本人」可直接解锁完整工作台，无需口令。
+  // 审核员/其他任何人长按都不会有任何反应（不弹窗、不提示、不改变界面）：
+  //   · 环境不是 develop（线上 release / 体验版 trial）→ 静默返回
+  //   · 不是主管理员 owner（owner 全局唯一、绑在提交者本人微信；审核测试账号拿不到）→ 静默返回
   // 这是启动参数方案的兜底：真机调试热启动会丢启动参数，用它最直接。
-  onDebugUnlock() {
-    var diag = runtimeMode.diagnose();
-    if (diag.envVersion !== 'develop') {
-      wx.showModal({
-        title: '本地调试不可用',
-        content: '当前环境 ' + (diag.envVersion || '未知') + '，仅开发者工具/真机调试（develop）可解锁。线上与体验版始终保持提审降级版。',
-        showCancel: false,
-      });
+  async onDebugUnlock() {
+    if (runtimeMode.envVersion() !== 'develop') return;
+    try {
+      var p = await roles.getProfile(true);
+      if (!roles.isOwner(p)) return;
+    } catch (e) {
       return;
     }
-    var self = this;
-    var paramTip = diag.launchHasKey ? '启动参数已识别' : '启动参数未识别（热启动常这样，正常）';
-    var savedTip = diag.remembered ? '已记住解锁' : '尚未解锁';
-    wx.showModal({
-      title: '本地完整工作台',
-      content: '环境 ' + diag.envVersion + '｜' + paramTip + '｜' + savedTip + '\n\n输入本地调试口令解锁完整工作台（云端增强 / 视频蒸馏 / 转成视频）；线上不受影响。',
-      editable: true,
-      placeholderText: '调试口令',
-      success: function (res) {
-        if (!res.confirm) return;
-        var input = String((res.content || '').trim());
-        if (input === runtimeMode.UNLOCK_VALUE || input === 'lock') {
-          runtimeMode.unlockLocally();
-          self.syncMode();
-          wx.showToast({ title: '已解锁完整工作台', icon: 'success' });
-        } else {
-          wx.showModal({ title: '口令不正确', content: '口令见 docs/DEVICE-TEST.md §2.2。', showCancel: false });
-        }
-      },
-    });
+    runtimeMode.unlockLocally();
+    this.syncMode();
+    wx.showToast({ title: '已解锁完整工作台', icon: 'success' });
   },
 
   async load() {

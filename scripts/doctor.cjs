@@ -433,6 +433,20 @@ if (exists(SDK_VENDOR)) {
     fail('本地解锁机制缺失或不安全', '需 utils/runtime-mode.js 双条件判定 + getEnterOptionsSync/unlockLocally 兜底 + 后台长按入口 + admin/studio 接入；不能只靠 envVersion（审核版同为 develop）');
   }
 
+  // 长按解锁只认主管理员本人、且无任何口令输入/提示弹窗：
+  // 审核员与普通用户长按必须静默无反应，避免把口令或调试弹窗暴露给审核。
+  var unlockHandler = (adminSrcB.split('onDebugUnlock')[1] || '').split('async load()')[0];
+  if (/envVersion\(\)\s*!==\s*'develop'\)\s*return/.test(unlockHandler)
+    && /roles\.getProfile\(true\)/.test(unlockHandler)
+    && /roles\.isOwner\(p\)\) return/.test(unlockHandler)
+    && !/editable:\s*true/.test(unlockHandler)
+    && !/showModal/.test(unlockHandler)
+    && /unlockLocally\(\)/.test(unlockHandler)) {
+    pass('长按解锁仅主管理员本人且无口令', '长按标题：非 develop 静默返回、非 owner 静默返回、无口令输入框/无提示弹窗；审核员与普通用户长按无任何反应，只有提交者本人的开发版可直接解锁');
+  } else {
+    fail('长按解锁可能暴露给审核员', 'onDebugUnlock 必须 develop + roles.isOwner 双校验且静默返回，不得有 editable 口令输入或 showModal 提示');
+  }
+
   // 积分消耗：服务端判定扣谁，幂等且不产生负余额
   var sql10 = read('server/db/2026-11-25-contact-points-spend.sql');
   var growthSrcC = read('utils/growth.js');
