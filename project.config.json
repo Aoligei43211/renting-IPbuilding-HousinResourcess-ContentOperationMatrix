@@ -5,6 +5,66 @@
       {
         "value": ".workbuddy",
         "type": "folder"
+      },
+      {
+        "value": ".git",
+        "type": "folder"
+      },
+      {
+        "value": ".github",
+        "type": "folder"
+      },
+      {
+        "value": ".githooks",
+        "type": "folder"
+      },
+      {
+        "value": ".workflow",
+        "type": "folder"
+      },
+      {
+        "value": "node_modules",
+        "type": "folder"
+      },
+      {
+        "value": "server",
+        "type": "folder"
+      },
+      {
+        "value": "deploy-video",
+        "type": "folder"
+      },
+      {
+        "value": "docs",
+        "type": "folder"
+      },
+      {
+        "value": "scripts",
+        "type": "folder"
+      },
+      {
+        "value": "README.md",
+        "type": "file"
+      },
+      {
+        "value": "BOOTSTRAP-CODE.txt",
+        "type": "file"
+      },
+      {
+        "value": "package.json",
+        "type": "file"
+      },
+      {
+        "value": "package-lock.json",
+        "type": "file"
+      },
+      {
+        "value": ".wbapp_9gvSFicXUHFoHLcXrdbcBY.genie",
+        "type": "file"
+      },
+      {
+        "value": ".wbapp_9gvSFicXUHFoHLcXrdbcBY.privacy.json",
+        "type": "file"
       }
     ],
     "include": []

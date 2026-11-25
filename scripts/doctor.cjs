@@ -100,6 +100,36 @@ pages.forEach(function (p) {
 if (!bindMiss.length) pass('WXML 事件绑定均有同名方法');
 else fail('WXML 绑定缺方法定义（' + bindMiss.length + '）', bindMiss.slice(0, 6).join('; '));
 
+// 上传包体积：miniprogramRoot 就是工程根目录，server/docs/deploy-video 如果不忽略，
+// 会被当成小程序文件一起上传（2026-11-25 踩过：应用卡点发布报「发布失败，请稍后重试」）。
+var packCfg = {};
+try { packCfg = JSON.parse(read('project.config.json') || '{}').packOptions || {}; } catch (e) { packCfg = {}; }
+var ignoreMap = {};
+(packCfg.ignore || []).forEach(function (it) { if (it && it.value) ignoreMap[it.value] = it.type || 'folder'; });
+var mustIgnore = ['server', 'deploy-video', 'node_modules', 'docs', 'scripts'];
+var notIgnored = mustIgnore.filter(function (d) { return ignoreMap[d] !== 'folder'; });
+if (!notIgnored.length) pass('非小程序目录已排除打包', 'server/deploy-video/docs/scripts/node_modules 不进上传包');
+else fail('上传包混入非小程序目录', notIgnored.join(', ') + ' 未加入 project.config.json → packOptions.ignore，主包会超限导致发布失败');
+
+function packSize(dir, rel) {
+  var total = 0, entries;
+  try { entries = fs.readdirSync(dir); } catch (e) { return 0; }
+  entries.forEach(function (name) {
+    var r = rel ? rel + '/' + name : name;
+    if (ignoreMap[r]) return;
+    var abs = path.join(dir, name), st;
+    try { st = fs.statSync(abs); } catch (e) { return; }
+    total += st.isDirectory() ? packSize(abs, r) : st.size;
+  });
+  return total;
+}
+var KB = 1024, MB = 1024 * 1024;
+var packBytes = packSize(root, '');
+var packMB = (packBytes / MB).toFixed(2);
+if (packBytes > 2 * MB) fail('上传包超主包上限 2MB', '当前约 ' + packMB + 'MB，去掉非小程序目录或改分包');
+else if (packBytes > 1.6 * MB) warn('上传包接近 2MB 上限', '当前约 ' + packMB + 'MB，再加页面前考虑分包');
+else pass('上传包体积合规', '约 ' + Math.round(packBytes / KB) + 'KB / 上限 2048KB');
+
 // ---------- 4. 服务与配置 ----------
 var services = [
   { name: 'douyin', port: 8787, env: 'server/douyin/.env', dir: 'server/douyin' },
