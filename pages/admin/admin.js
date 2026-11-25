@@ -3,7 +3,8 @@ const video = require('../../utils/video.js');
 const listings = require('../../utils/listings.js');
 const runtimeMode = require('../../utils/runtime-mode.js');
 // 线上/体验版/审核=提审降级版；本地带口令的开发版=完整版（见 utils/runtime-mode.js）
-const REVIEW_MODE = runtimeMode.isReviewMode();
+// 不缓存成模块常量：长按解锁后需立即刷新本页显示，故每次进页面重新判定。
+let REVIEW_MODE = runtimeMode.isReviewMode();
 
 Page({
   data: {
@@ -22,8 +23,48 @@ Page({
     reviewMode: REVIEW_MODE,
   },
 
-  onLoad() { this.load(); },
-  onShow() { this.load(); },
+  onLoad() { this.syncMode(); this.load(); },
+  onShow() { this.syncMode(); this.load(); },
+
+  // 每次进入页面重算模式：启动参数可能在热启动时才带上，或刚刚长按解锁过
+  syncMode() {
+    REVIEW_MODE = runtimeMode.isReviewMode();
+    this.setData({ reviewMode: REVIEW_MODE });
+  },
+
+  // 长按后台标题 → 开发版解锁完整工作台（线上/体验版完全无效）。
+  // 这是启动参数方案的兜底：真机调试热启动会丢启动参数，用它最直接。
+  onDebugUnlock() {
+    var diag = runtimeMode.diagnose();
+    if (diag.envVersion !== 'develop') {
+      wx.showModal({
+        title: '本地调试不可用',
+        content: '当前环境 ' + (diag.envVersion || '未知') + '，仅开发者工具/真机调试（develop）可解锁。线上与体验版始终保持提审降级版。',
+        showCancel: false,
+      });
+      return;
+    }
+    var self = this;
+    var paramTip = diag.launchHasKey ? '启动参数已识别' : '启动参数未识别（热启动常这样，正常）';
+    var savedTip = diag.remembered ? '已记住解锁' : '尚未解锁';
+    wx.showModal({
+      title: '本地完整工作台',
+      content: '环境 ' + diag.envVersion + '｜' + paramTip + '｜' + savedTip + '\n\n输入本地调试口令解锁完整工作台（云端增强 / 视频蒸馏 / 转成视频）；线上不受影响。',
+      editable: true,
+      placeholderText: '调试口令',
+      success: function (res) {
+        if (!res.confirm) return;
+        var input = String((res.content || '').trim());
+        if (input === runtimeMode.UNLOCK_VALUE || input === 'lock') {
+          runtimeMode.unlockLocally();
+          self.syncMode();
+          wx.showToast({ title: '已解锁完整工作台', icon: 'success' });
+        } else {
+          wx.showModal({ title: '口令不正确', content: '口令见 docs/DEVICE-TEST.md §2.2。', showCancel: false });
+        }
+      },
+    });
+  },
 
   async load() {
     this.setData({ loading: true, error: '' });

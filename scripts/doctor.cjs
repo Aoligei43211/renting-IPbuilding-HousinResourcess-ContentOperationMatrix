@@ -418,15 +418,19 @@ if (exists(SDK_VENDOR)) {
   // 线上/体验版/审核一律降级。防止只凭 envVersion 误把审核版当开发版。
   var runtimeSrc = read('utils/runtime-mode.js');
   var adminSrcB = read('pages/admin/admin.js');
-  if (/envVersion\(\)\s*===\s*'develop'/.test(runtimeSrc)
+  if (/envVersion\(\)\s*[!=]==\s*'develop'/.test(runtimeSrc)
     && /launchQuery\(\)\[UNLOCK_KEY\]\s*===\s*UNLOCK_VALUE/.test(runtimeSrc)
     && /!publicConfig\.reviewMode/.test(runtimeSrc)
     && /isDevUnlocked\(\)\s*\)\s*return false/.test(runtimeSrc)
+    && /getEnterOptionsSync/.test(runtimeSrc)
+    && /unlockLocally/.test(runtimeSrc)
+    && /onDebugUnlock/.test(adminSrcB)
+    && /bindlongpress="onDebugUnlock"/.test(read('pages/admin/admin.wxml'))
     && /runtime-mode\.js/.test(adminSrcB)
     && /runtime-mode\.js/.test(studioSrcB)) {
-    pass('本地开发版自动解锁完整工作台', '双条件：envVersion=develop 且启动参数 devunlock=口令才解锁；审核版虽也是 develop 但不带口令，线上 release 永不满足，线上保持干净的降级版');
+    pass('本地开发版自动解锁完整工作台', '双条件：envVersion=develop 且带本地口令（启动参数或长按解锁）才解锁；补 getEnterOptionsSync + storage 兜底解决真机调试热启动丢参数；审核版虽 develop 但不带口令，线上 release 永不满足，线上保持干净降级版');
   } else {
-    fail('本地解锁机制缺失或不安全', '需 utils/runtime-mode.js 双条件判定 + admin/studio 接入；不能只靠 envVersion（审核版同为 develop）');
+    fail('本地解锁机制缺失或不安全', '需 utils/runtime-mode.js 双条件判定 + getEnterOptionsSync/unlockLocally 兜底 + 后台长按入口 + admin/studio 接入；不能只靠 envVersion（审核版同为 develop）');
   }
 
   // 积分消耗：服务端判定扣谁，幂等且不产生负余额

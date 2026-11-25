@@ -1,6 +1,7 @@
 const runtimeMode = require('../../utils/runtime-mode.js');
 // 线上/体验版/审核=提审降级版；本地带口令的开发版=完整版（见 utils/runtime-mode.js）
-const REVIEW_MODE = runtimeMode.isReviewMode();
+// 用 let 并在 onShow 重算：后台长按解锁后跳转进来也要立即生效。
+let REVIEW_MODE = runtimeMode.isReviewMode();
 const distill = require('../../utils/distill.js');
 const localCopy = require('../../utils/local-copy.js');
 const usage = require('../../utils/usage.js');
@@ -93,6 +94,12 @@ Page({
     ipExtra: '',
     growthPlan: null,
     showPlan: false,
+  },
+
+  onShow() {
+    // 后台可能刚刚长按解锁；每次显示页面都重新判定，保证 tab/引擎即时生效
+    REVIEW_MODE = runtimeMode.isReviewMode();
+    this.setData({ reviewMode: REVIEW_MODE });
   },
 
   async onLoad() {
