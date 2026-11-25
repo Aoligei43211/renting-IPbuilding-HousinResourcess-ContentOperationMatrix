@@ -133,7 +133,8 @@ cd server/video  && cp .env.example .env && node server.js    # :8795 文案转�
 2. `public-config.js` 填 endpoint / publishableKey / oauthClientId。
 3. `video-service.config.js` 填视频服务地址（本地调试填局域网 IP，如 `http://192.168.1.10:8795`，正式部署必须 HTTPS）。
 4. 小程序后台把服务域名加入 **request 合法域名** 与 **web-view 业务域名**。
-5. `app.json` 已声明 `WechatSI` 插件（语音识别），需在小程序后台添加插件，未授权时语音自动降级。
+5. `app.json` 无插件声明：`WechatSI` 个人主体不支持，已移除，语音降级为文字输入/录音附件（换企业主体可加回）。
+6. 用户隐私保护指引按代码实际调用勾 5 项（照片视频/麦克风/剪切板/位置信息/用户填写的信息），无第三方插件；详见 `docs/DEVICE-TEST.md` §1.5。
 
 ### 云端数据库（**已在生产执行，此节说明怎么复现**）
 

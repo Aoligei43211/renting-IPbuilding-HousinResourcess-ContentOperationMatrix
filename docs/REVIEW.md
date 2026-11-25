@@ -50,12 +50,14 @@
 
 | 收集/使用项 | 本项目实际用途 | 代码位置 | 是否需要在指引中声明 |
 |---|---|---|---|
-| 位置信息 | `chooseLocation` 选房源位置、`getLocation` 地图视野 | `pages/publish` `pages/map` | ✅ 必须（如提审版本仍调用） |
-| 选中的照片或视频 | 房源图/视频、视频抽帧 | `pages/publish` `pages/video` | ✅ 必须 |
-| 麦克风 | 语音输入需求、语音识别 | `pages/index` `pages/manage` | ✅ 必须 |
-| 剪切板 | 复制产物/邀请码/话术 | `pages/growth` 等 | ✅ 必须 |
-| 手机号 | 留资时用户主动填写，不经微信手机号接口 | `pages/lead` | ✅ 作为“用户填写的信息”声明 |
+| 选中的照片或视频 | `chooseMedia` 选房源图/视频、视频抽帧 | `pages/publish` `pages/audit` `utils/video.js` | ✅ 必须 |
+| 麦克风 | `getRecorderManager` 录房源语音介绍 | `utils/speech.js` | ✅ 必须 |
+| 剪切板 | `setClipboardData` 复制邀请码/话术/留资入口 | `pages/growth` `pages/leads` 等 | ✅ 必须 |
+| 位置信息 | `chooseLocation` 发布页选小区位置，个人主体无权限时降级城市中心点 | `pages/publish` | ✅ 必须（提审版本仍调用；`getLocation` 已移除） |
+| 用户填写的信息 | 留资时用户主动填写的联系电话，不经微信手机号接口 `getPhoneNumber` | `pages/leads` | ✅ 必须 |
 | 微信昵称/头像 | 默认不取；如后续取需补声明 | `utils/roles.js` | 当前不需要 |
+| 摄像头/通讯录/身份证/设备号 | 代码无调用 | — | ❌ 不要勾，声明与实际不符会被驳回 |
+| 第三方插件 | `WechatSI` 已于 2026-11-23 移除（个人主体不支持） | `app.json` | ⏭ 无需声明，无插件 |
 
 - [ ] 隐私指引与实际调用一致（`docs/DEVICE-TEST.md` 有逐项对照表）。
 - [ ] 首次进入时隐私弹窗正常出现、同意/拒绝都不影响核心功能（拒绝时相关功能要降级提示，不能白屏）。
