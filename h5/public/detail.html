@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#1769e0" />
+<title>房源详情 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body class="no-tabbar">
+<div class="wrap">
+  <header class="page">
+    <div class="brand">
+      <b>房源详情</b>
+      <span id="sub">LOADING</span>
+    </div>
+    <a class="badge" href="./index.html">返回</a>
+  </header>
+
+  <div id="content">
+    <div class="skeleton" style="height:200px"></div>
+    <div class="skeleton"></div>
+  </div>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="sheet" id="sheet">
+  <h3>留下需求，让发布者联系你</h3>
+  <p class="sub" id="contactHint">个人信息仅用于本次咨询，不会公开展示。</p>
+  <div class="row">
+    <p class="label">怎么称呼你</p>
+    <input id="lName" type="text" placeholder="例如：王先生" maxlength="30" />
+  </div>
+  <div class="row">
+    <p class="label">手机号或邮箱</p>
+    <input id="lPhone" type="tel" placeholder="用于发布者联系你" />
+  </div>
+  <div class="row">
+    <p class="label">需求补充（可选）</p>
+    <textarea id="lNote" placeholder="预算、入住时间、是否带家具等"></textarea>
+  </div>
+  <div class="status" id="leadStatus"></div>
+  <div class="actions">
+    <button class="cancel" id="leadCancel">取消</button>
+    <button class="save" id="leadSubmit">提交</button>
+  </div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var id = A.qs('id');
+  var listing = null;
+  var ownerCode = '';
+
+  function $(x) { return document.getElementById(x); }
+
+  function setLeadStatus(msg, kind) {
+    var el = $('leadStatus');
+    el.textContent = msg || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function kv(label, value) {
+    if (!value) return '';
+    return '<div><b>' + A.esc(value) + '</b><span>' + A.esc(label) + '</span></div>';
+  }
+
+  function render(l) {
+    var sub = [l.city, l.district, l.community_name].filter(Boolean).join(' · ');
+    $('sub').textContent = sub || 'HEDONG';
+    document.title = (l.title || '房源详情') + ' · 河栋';
+
+    var facilities = A.parseJsonArray(l.facilities);
+    var tiles = [
+      kv('户型', l.rooms), kv('面积', l.area ? l.area + '㎡' : ''), kv('楼层', l.floor),
+      kv('朝向', l.orientation), kv('装修', l.decoration), kv('入住', l.move_in)
+    ].filter(Boolean).join('');
+
+    var audit = l.audit_status === 'approved'
+      ? '<div class="notice">该房源已完成真实性核验。楼栋号、门牌与联系方式不对外公开，看房请通过下方登记由发布者联系你。</div>'
+      : '<div class="notice">该房源尚未完成核验，暂不公开展示。</div>';
+
+    $('content').innerHTML = [
+      '<div class="card">',
+      '<div class="item-title" style="font-size:18px">' + A.esc(l.title || '未命名房源') + '</div>',
+      '<div class="item-sub" style="margin-top:4px">' + A.esc(sub) + '</div>',
+      '<div class="price-row" style="margin-top:10px"><span class="big">' + A.fmtPrice(l) + '</span>',
+      l.price_valid_until ? '<span class="unit">价格有效期至 ' + A.esc(String(l.price_valid_until).slice(0, 10)) + '</span>' : '',
+      '</div>',
+      tiles ? '<div class="kv">' + tiles + '</div>' : '',
+      audit,
+      '</div>',
+
+      '<div class="card">',
+      '<p class="label">房源说明</p>',
+      '<div class="desc">' + A.esc(l.description || '发布者暂未填写详细说明。') + '</div>',
+      facilities.length ? '<p class="label" style="margin-top:12px">配套</p><div class="item-tags">' +
+        facilities.map(function (f) { return '<span class="tag">' + A.esc(f) + '</span>'; }).join('') + '</div>' : '',
+      '</div>',
+
+      '<div class="card">',
+      '<p class="label">发布者</p>',
+      '<div style="font-size:14px">' + A.esc(A.publisherLabel(l)) + '</div>',
+      l.agency_name ? '<div class="item-sub" style="margin-top:2px">' + A.esc(l.agency_name) + (l.agent_name ? ' · ' + A.esc(l.agent_name) : '') + '</div>' : '',
+      l.license_no ? '<div class="item-sub">机构备案号 ' + A.esc(l.license_no) + '</div>' : '',
+      '<button class="primary" id="btnContact">我要咨询这套房</button>',
+      '<p class="footer-note" id="phoneLine"></p>',
+      '</div>'
+    ].join('');
+
+    ownerCode = HD.policy.contactOwnerCode(l);
+    var hint = HD.policy.contactHint ? HD.policy.contactHint(l) : '';
+    if (hint) $('contactHint').textContent = hint + '（个人信息仅用于本次咨询，不会公开展示）';
+
+    var phone = A.config.adminPhone;
+    $('phoneLine').innerHTML = phone
+      ? '急事可直接致电 <a href="tel:' + A.esc(phone) + '">' + A.esc(phone) + '</a>'
+      : '';
+
+    $('btnContact').addEventListener('click', openSheet);
+  }
+
+  function openSheet() {
+    $('mask').classList.add('show');
+    $('sheet').classList.add('show');
+  }
+  function closeSheet() {
+    $('mask').classList.remove('show');
+    $('sheet').classList.remove('show');
+  }
+  $('mask').addEventListener('click', closeSheet);
+  $('leadCancel').addEventListener('click', closeSheet);
+
+  $('leadSubmit').addEventListener('click', function () {
+    if (!listing) return;
+    var btn = this;
+    setLeadStatus('');
+    btn.disabled = true;
+    try {
+      A.submitLead({
+        ownerCode: ownerCode,
+        name: $('lName').value,
+        phone: $('lPhone').value,
+        note: $('lNote').value,
+        vertical: listing.vertical,
+        city: listing.city,
+        listingId: listing.id,
+        source: 'h5-detail',
+        demandType: listing.vertical === 'property' ? '买房' : '租房',
+        budget: listing.price ? String(listing.price) + (listing.price_unit || '') : '',
+        area: listing.district || ''
+      }).then(function () {
+        btn.disabled = false;
+        setLeadStatus('已提交，发布者会尽快联系你', 'ok');
+        setTimeout(closeSheet, 1200);
+      }).catch(function (err) {
+        btn.disabled = false;
+        var msg = (err && err.message) || '请稍后重试';
+        if (/42501|row-level security|permission denied/i.test(msg)) {
+          msg = '留资需要先登录（登录在下一批接入）。急事请直接打电话：' + (A.config.adminPhone || '');
+        }
+        setLeadStatus('提交失败：' + msg, 'err');
+      });
+    } catch (e) {
+      btn.disabled = false;
+      setLeadStatus(e.message || '请检查填写内容', 'err');
+    }
+  });
+
+  A.tabs('find');
+
+  if (!id) {
+    $('content').innerHTML = '<div class="empty">缺少房源编号，请从列表进入</div>';
+    return;
+  }
+
+  A.getListing(id).then(function (l) {
+    listing = l;
+    render(l);
+  }).catch(function (err) {
+    $('content').innerHTML = '<div class="empty">' + A.esc(err.message || '房源加载失败') + '<br/><a href="./index.html">返回找房</a></div>';
+  });
+})();
+</script>
+</body>
+</html>

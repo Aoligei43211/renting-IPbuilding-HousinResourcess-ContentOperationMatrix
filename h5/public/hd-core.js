@@ -1,4 +1,4 @@
-/* 自动生成，勿手改。源：data/*.js + utils/local-copy.js + utils/compliance.js
+/* 自动生成，勿手改。源：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}.js
    构建：node scripts/build-h5.cjs */
 (function (global) {
   var __defs = {};
@@ -1983,9 +1983,891 @@ module.exports = {
 
   };
 
-  global.HDCopyCore = {
+  /* ---- data/listing-schema.js ---- */
+  __defs["data/listing-schema.js"] = function (module, exports, require) {
+// 房源卡片 + 需求结构化定义
+// 设计原则：房源是"事实对象"，字段未填写就不允许在文案里陈述。
+// 需求字段分赛道，租房与买卖的决策链不同，CTA 也不同。
+
+// 发布者身份（统一口径）：联系人分流只看 publisher_kind。
+// - person（个人房东）→ 咨询只由城市管理员 / 主管理员承接，不直接给个人联系方式
+// - org（中介/二房东/托管/装修代卖/法拍/资产拍卖）→ 咨询直达推送该链接的发布者
+// kind 决定分流；vertical 决定在哪个赛道展示；source_type 是给旧筛选器用的粗分类。
+const PUBLISHER_TYPES = [
+  { key: 'landlord', name: '房东直租', kind: 'person', vertical: 'rental', sourceType: 'landlord' },
+  { key: 'owner', name: '房东直售', kind: 'person', vertical: 'property', sourceType: 'owner' },
+  { key: 'subletter', name: '二房东', kind: 'org', vertical: 'both', sourceType: 'agent' },
+  { key: 'operator', name: '托管代运营公司', kind: 'org', vertical: 'both', sourceType: 'agent' },
+  { key: 'agent', name: '中介', kind: 'org', vertical: 'both', sourceType: 'agent' },
+  { key: 'renovation', name: '装修代卖', kind: 'org', vertical: 'property', sourceType: 'agent' },
+  { key: 'auction', name: '法拍', kind: 'org', vertical: 'property', sourceType: 'agent' },
+  { key: 'asset_auction', name: '资产拍卖', kind: 'org', vertical: 'property', sourceType: 'agent' },
+];
+
+// 真实性凭证类型（必填之一 + 编号）：发布即声明，管理员审核时才核验原件。
+const EVIDENCE_TYPES = [
+  { key: 'verify_code', name: '房源核验码' },
+  { key: 'entrust', name: '业主书面委托' },
+  { key: 'property_cert', name: '不动产权证' },
+  { key: 'business_license', name: '营业执照 + 委托' },
+  { key: 'auction_notice', name: '法院/拍卖公告' },
+  { key: 'other', name: '其他可核验凭证' },
+];
+
+// 审核状态：pending 待核验 / approved 已核验上架 / rejected 驳回
+const AUDIT_STATUS = [
+  { key: 'pending', name: '待核验' },
+  { key: 'approved', name: '已核验' },
+  { key: 'rejected', name: '已驳回' },
+];
+
+function publisherTypesFor(vertical) {
+  var v = vertical === 'property' ? 'property' : 'rental';
+  return PUBLISHER_TYPES.filter(function (t) { return t.vertical === v || t.vertical === 'both'; });
+}
+function getPublisherType(key) {
+  return PUBLISHER_TYPES.find(function (t) { return t.key === key; }) || PUBLISHER_TYPES[0];
+}
+function isOrgPublisher(key) { return getPublisherType(key).kind === 'org'; }
+
+const VERTICALS = {
+  rental: {
+    key: 'rental',
+    label: '租房',
+    priceLabel: '月租金',
+    priceUnit: '元/月',
+    cta: '约看房',
+    sourceTypes: publisherTypesFor('rental').map(function (t) { return { key: t.key, name: t.name }; }),
+  },
+  property: {
+    key: 'property',
+    label: '买房',
+    priceLabel: '总价',
+    priceUnit: '万元',
+    cta: '算资质 / 预约带看',
+    sourceTypes: publisherTypesFor('property').map(function (t) { return { key: t.key, name: t.name }; }),
+  },
+};
+
+// 租房需求：预算 / 区域 / 户型（合租还是整租）/ 租期时间 / 入住时间
+// B 降级路线（个人主体提审版）用这些确定性条件筛选，替代自然语言大模型抽取。
+const RENTAL_REQUIREMENT = [
+  { key: 'budget', label: '预算', hint: '例如 3000 以内 / 2500-3500', required: true },
+  { key: 'location', label: '区域', hint: '例如 国贸附近 / 2号线沿线 / 海淀中关村', required: true },
+  { key: 'rentType', label: '户型', hint: '合租单间 还是 整租一套', required: true },
+  { key: 'term', label: '租期', hint: '例如 一年 / 半年 / 短租3个月', required: true },
+  { key: 'moveIn', label: '入住时间', hint: '例如 随时 / 下个月 / 12月初', required: false },
+];
+
+// 买房需求：房源来源 / 价格 / 位置 / 周边配套 / 教育配套
+const PROPERTY_REQUIREMENT = [
+  { key: 'sourceType', label: '房源来源', hint: '中介房源 还是 房东直售', required: true },
+  { key: 'budget', label: '预算', hint: '例如 总价 300万以内 / 首付 80万', required: true },
+  { key: 'location', label: '位置', hint: '例如 学区周边 / 地铁沿线 / 某个区', required: true },
+  { key: 'facilities', label: '周边配套', hint: '例如 地铁、商超、医院、公园', required: false },
+  { key: 'school', label: '教育配套', hint: '例如 关注周边学校（不作入学承诺）', required: false },
+];
+
+// 房源卡片字段（发布表单与详情共用）
+const LISTING_FIELDS = {
+  // 「开间」已按合租分隔口径替换为更具体的隔间类型（2026-11-24 用户要求）
+  rooms: ['一室', '两室', '三室', '四室及以上', '主卧独卫', '次卧', '厅卧'],
+  orientation: ['朝南', '朝北', '南北通透', '朝东', '朝西'],
+  decoration: ['毛坯', '简装', '精装', '豪装'],
+  areaType: ['建筑面积', '套内建筑面积'],
+  // 租期展示文案与数据库 term_months(integer, 单位：月) 一一对应。
+  // 旧版本直接把「3个月」写进 integer 列，提交会报 invalid input syntax for type integer。
+  termOptions: ['3个月', '6个月', '1年', '2年', '3年以上', '可协商'],
+  termMonthsByIndex: [3, 6, 12, 24, 36, 0], // 0 = 可协商；数据库仍存整数
+  moveInOptions: ['随时入住', '1个月内', '3个月内', '可协商'],
+  facilityOptions: ['地铁', '公交', '商超', '菜市场', '医院', '公园', '健身房', '餐饮', '银行', '快递柜'],
+  priceValidOptions: ['7天内', '30天内', '长期有效', '以合同为准'],
+};
+
+// 线索状态机
+const LEAD_STATUS = [
+  { key: 'new', name: '待联系', next: 'contacted' },
+  { key: 'contacted', name: '已联系', next: 'toured' },
+  { key: 'toured', name: '已带看', next: 'deal' },
+  { key: 'deal', name: '已成交', next: null },
+  { key: 'lost', name: '已流失', next: null },
+];
+
+const INQUIRY_INTENTS = [
+  { key: 'consult', name: '咨询房源' },
+  { key: 'tour', name: '预约看房' },
+  { key: 'call', name: '电话沟通' },
+];
+
+function getVertical(key) {
+  return VERTICALS[key] || VERTICALS.rental;
+}
+
+function getRequirementFields(vertical) {
+  return vertical === 'property' ? PROPERTY_REQUIREMENT : RENTAL_REQUIREMENT;
+}
+
+function getStatusName(key) {
+  var s = LEAD_STATUS.find(function (x) { return x.key === key; });
+  return s ? s.name : '待联系';
+}
+
+function nextStatus(key) {
+  var s = LEAD_STATUS.find(function (x) { return x.key === key; });
+  return s ? s.next : null;
+}
+
+// 发布页收集的是人类可读文案；数据库 term_months 是整数月数。
+// 统一在这里转换，避免「3个月 / 1年 / 可协商」被原样写进 integer 列。
+function normalizeTermMonths(value, fallbackIndex) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    return Math.round(value);
+  }
+  var s = String(value).trim();
+  var idx = LISTING_FIELDS.termOptions.indexOf(s);
+  if (idx >= 0) return LISTING_FIELDS.termMonthsByIndex[idx];
+  if (s === '可协商' || s === '协商' || /协商/.test(s)) return 0;
+  var m = s.match(/^(\d+)\s*(?:个月|月)$/);
+  if (m) return Number(m[1]);
+  if (fallbackIndex !== undefined && fallbackIndex !== null) {
+    var i = Number(fallbackIndex);
+    if (Number.isInteger(i) && i >= 0 && i < LISTING_FIELDS.termMonthsByIndex.length) {
+      return LISTING_FIELDS.termMonthsByIndex[i];
+    }
+  }
+  return null;
+}
+
+// 详情展示用：把整数月数还原成中文口径；0 表示可协商，null/空表示未填写。
+function termLabelFromMonths(months) {
+  if (months === null || months === undefined || months === '') return '';
+  var n = Number(months);
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n === 0) return '可协商';
+  if (n === 3) return '3个月';
+  if (n === 6) return '6个月';
+  if (n === 12) return '1年';
+  if (n === 24) return '2年';
+  if (n >= 36) return '3年以上';
+  return n + '个月';
+}
+
+module.exports = {
+  VERTICALS: VERTICALS,
+  PUBLISHER_TYPES: PUBLISHER_TYPES,
+  EVIDENCE_TYPES: EVIDENCE_TYPES,
+  AUDIT_STATUS: AUDIT_STATUS,
+  RENTAL_REQUIREMENT: RENTAL_REQUIREMENT,
+  PROPERTY_REQUIREMENT: PROPERTY_REQUIREMENT,
+  LISTING_FIELDS: LISTING_FIELDS,
+  SHARED_ROOMS: ['主卧独卫', '次卧', '厅卧'],
+  WHOLE_ROOMS: ['一室', '两室', '三室', '四室及以上'],
+  LEAD_STATUS: LEAD_STATUS,
+  INQUIRY_INTENTS: INQUIRY_INTENTS,
+  getVertical: getVertical,
+  getPublisherType: getPublisherType,
+  publisherTypesFor: publisherTypesFor,
+  isOrgPublisher: isOrgPublisher,
+  getRequirementFields: getRequirementFields,
+  getStatusName: getStatusName,
+  nextStatus: nextStatus,
+  normalizeTermMonths: normalizeTermMonths,
+  termLabelFromMonths: termLabelFromMonths,
+};
+
+  };
+
+  /* ---- data/cities.js ---- */
+  __defs["data/cities.js"] = function (module, exports, require) {
+// 城市实体 —— 本地垂直赛道的"语境"锚点
+// 合规说明：坐标仅为公开城市中心近似值（GCJ-02），用于地图初始视野。
+// 房源精确位置由发布者通过 wx.chooseLocation 主动选择，属于其主动公开的房源经营信息；
+// 用户当前定位只用于本地地图中心，不上传、不存储、不用于画像。
+// 底图使用微信小程序原生 map 组件（腾讯地图，GCJ-02），不引入任何境外地图源，不内嵌任何地图 key。
+
+const CITIES = [
+  { key: 'beijing', name: '北京', lat: 39.9042, lng: 116.4074, districts: ['朝阳', '海淀', '东城', '西城', '丰台', '通州', '昌平', '大兴', '顺义', '石景山'] },
+  { key: 'shanghai', name: '上海', lat: 31.2304, lng: 121.4737, districts: ['浦东', '徐汇', '静安', '黄浦', '长宁', '普陀', '闵行', '杨浦', '宝山', '松江'] },
+  { key: 'guangzhou', name: '广州', lat: 23.1291, lng: 113.2644, districts: ['天河', '越秀', '海珠', '荔湾', '白云', '番禺', '黄埔', '增城', '花都', '南沙'] },
+  { key: 'shenzhen', name: '深圳', lat: 22.5431, lng: 114.0579, districts: ['南山', '福田', '罗湖', '宝安', '龙岗', '龙华', '坪山', '光明', '盐田', '大鹏'] },
+  { key: 'hangzhou', name: '杭州', lat: 30.2741, lng: 120.1551, districts: ['西湖', '拱墅', '上城', '滨江', '余杭', '萧山', '钱塘', '临平', '富阳'] },
+  { key: 'chengdu', name: '成都', lat: 30.5728, lng: 104.0668, districts: ['锦江', '青羊', '武侯', '高新', '成华', '金牛', '天府新区', '双流', '龙泉驿'] },
+  { key: 'chongqing', name: '重庆', lat: 29.5630, lng: 106.5516, districts: ['渝中', '江北', '南岸', '沙坪坝', '九龙坡', '渝北', '巴南', '两江新区'] },
+  { key: 'wuhan', name: '武汉', lat: 30.5928, lng: 114.3055, districts: ['武昌', '江汉', '江岸', '洪山', '汉阳', '光谷', '东西湖', '青山'] },
+  { key: 'xian', name: '西安', lat: 34.3416, lng: 108.9398, districts: ['雁塔', '碑林', '新城', '莲湖', '未央', '高新', '曲江', '灞桥'] },
+  { key: 'nanjing', name: '南京', lat: 32.0603, lng: 118.7969, districts: ['鼓楼', '玄武', '建邺', '秦淮', '江宁', '浦口', '栖霞', '雨花台'] },
+  { key: 'suzhou', name: '苏州', lat: 31.2989, lng: 120.5853, districts: ['姑苏', '园区', '新区', '吴中', '相城', '昆山', '常熟', '吴江'] },
+  { key: 'changsha', name: '长沙', lat: 28.2282, lng: 112.9388, districts: ['岳麓', '芙蓉', '天心', '开福', '雨花', '望城', '长沙县'] },
+  { key: 'zhengzhou', name: '郑州', lat: 34.7466, lng: 113.6254, districts: ['金水', '二七', '中原', '管城', '郑东新区', '高新', '惠济'] },
+  { key: 'tianjin', name: '天津', lat: 39.3434, lng: 117.3616, districts: ['和平', '河西', '南开', '河东', '河北', '滨海新区', '西青'] },
+  { key: 'qingdao', name: '青岛', lat: 36.0671, lng: 120.3826, districts: ['市南', '市北', '崂山', '李沧', '黄岛', '城阳', '即墨'] },
+  { key: 'hefei', name: '合肥', lat: 31.8206, lng: 117.2272, districts: ['蜀山', '包河', '庐阳', '瑶海', '政务', '滨湖', '高新'] },
+];
+
+const DEFAULT_CITY = 'beijing';
+
+function listCities() {
+  return CITIES.map(function (c) { return { key: c.key, name: c.name }; });
+}
+
+function getCity(key) {
+  return CITIES.find(function (c) { return c.key === key || c.name === key; }) || CITIES[0];
+}
+
+function getCenter(key) {
+  var c = getCity(key);
+  return { latitude: c.lat, longitude: c.lng };
+}
+
+function getDistricts(key) {
+  return getCity(key).districts.slice();
+}
+
+module.exports = {
+  CITIES: CITIES,
+  DEFAULT_CITY: DEFAULT_CITY,
+  listCities: listCities,
+  getCity: getCity,
+  getCenter: getCenter,
+  getDistricts: getDistricts,
+};
+
+  };
+
+  /* ---- utils/local-requirement.js ---- */
+  __defs["utils/local-requirement.js"] = function (module, exports, require) {
+// 本地需求解析器（B 降级路线 / 提审版）
+// 纯确定性规则：正则 + 词典抽取，不 require cloud、不联网、不消耗 token。
+// 支持条件：预算 / 区域 / 户型（合租还是整租）/ 租期时间 / 入住时间 / 房源来源。
+// 与 utils/requirement.js 导出同名 API，页面只需换一处 require 即可在「本地 / 云端」间切换。
+//
+// 设计约束：只抽取用户明说的字段，不推断政策/学区/利率；金额换算与查询口径沿用 requirement.toQuery。
+
+const SCHEMA = require('../data/listing-schema.js');
+const CITIES = require('../data/cities.js').CITIES;
+
+// 常见商圈/地标（不是行政区划，只作为关键词，不作入学/升值承诺）
+const LANDMARKS = ['国贸', '望京', '中关村', '三里屯', '五道口', '西单', '陆家嘴', '徐家汇', '静安寺', '天河城', '珠江新城', '科技园', '南山科技园', '光谷', '宽窄巷子', '解放碑'];
+
+// 户型词典：把"两居/一室一厅/主卧独卫"归一到房源卡片 rooms 的取值。
+const WHOLE_ROOMS = ['一室', '两室', '三室', '四室及以上'];
+const SHARED_ROOMS = ['主卧独卫', '次卧', '厅卧'];
+const ROOM_WORDS = [
+  { re: /(四室|四居|4室|4居)/, room: '四室及以上' },
+  { re: /(三室|三居|3室|3居)/, room: '三室' },
+  { re: /(两室|二室|两居|二居|2室|2居)/, room: '两室' },
+  { re: /(一室|一居|单间整租|开间|1室|1居)/, room: '一室' },
+  { re: /(主卧独卫|主卧)/, room: '主卧独卫' },
+  { re: /(次卧)/, room: '次卧' },
+  { re: /(厅卧|客厅隔间)/, room: '厅卧' },
+];
+
+// 合租/整租意图词
+const SHARED_WORDS = /(合租|拼租|与人合|室友|单间|隔间|主卧|次卧|厅卧)/;
+const WHOLE_WORDS = /(整租|整套|独租|一家人|全家|自己住)/;
+
+// 租期：归一到 LISTING_FIELDS.termOptions 的文案
+const TERM_WORDS = [
+  { re: /(半年|六个月|6个月)/, term: '6个月' },
+  { re: /(一年|1年|十二个月|12个月|整年)/, term: '1年' },
+  { re: /(两年|2年|24个月)/, term: '2年' },
+  { re: /(三年|3年|三年以上)/, term: '3年以上' },
+  { re: /(三个月|3个月|短租|季度)/, term: '3个月' },
+  { re: /(可协商|商量|都行|灵活)/, term: '可协商' },
+];
+
+// 入住时间：归一到 moveInOptions
+const MOVEIN_WORDS = [
+  { re: /(随时|立刻|马上|即住)/, v: '随时入住' },
+  { re: /(下个月|下月|一个月内)/, v: '1个月内' },
+  { re: /(三个月内|3个月内|年底|下季度)/, v: '3个月内' },
+  { re: /(未定|再说|可协商)/, v: '可协商' },
+];
+
+function firstMatch(text, table, key) {
+  for (var i = 0; i < table.length; i++) {
+    if (table[i].re.test(text)) return table[i][key];
+  }
+  return '';
+}
+
+// 预算：只取用户明说的数字，支持"8000""八千""300万""2500-3500""预算 3 千"
+const CN_NUM = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+function cnDigits(s) {
+  // 只处理常见的"八千/三千/两万/一万二"写法，复杂中文数字不强求
+  var m = s.match(/^([一两二三四五六七八九十]+)(千|万|百)?$/);
+  if (!m) return 0;
+  var head = m[1];
+  var n = 0;
+  if (head.length === 1) n = CN_NUM[head] || 0;
+  else if (head.length === 2 && head[0] === '十') n = 10 + (CN_NUM[head[1]] || 0);
+  else if (head.length === 2) n = (CN_NUM[head[0]] || 0) * 10 + (CN_NUM[head[1]] || 0);
+  if (!n) return 0;
+  var unit = m[2] === '万' ? 10000 : m[2] === '千' ? 1000 : m[2] === '百' ? 100 : 1;
+  return n * unit;
+}
+
+function parseBudget(text, vertical) {
+  var s = String(text || '');
+  // 区间优先：2500-3500 / 2500到3500 / 3000~4000，取上限作为预算
+  var range = s.match(/(\d+(?:\.\d+)?|[\一两二三四五六七八九十]+[千万百]?)\s*[-~—至到]\s*(\d+(?:\.\d+)?|[\一两二三四五六七八九十]+[千万百]?)/);
+  var numeral = range ? range[2] : '';
+  if (!numeral) {
+    // 中文数字（八千 / 两万）
+    var cn = s.match(/([一两二三四五六七八九十]+)(千万|万|千|百)/);
+    if (cn) numeral = cn[1] + cn[2];
+  }
+  if (!numeral) {
+    var num = s.match(/(\d+(?:\.\d+)?)\s*(万|亿|千)?/);
+    if (num) numeral = num[1] + (num[2] || '');
+  }
+  if (!numeral) return '';
+  var value = 0;
+  if (/\d/.test(numeral)) {
+    value = parseFloat(numeral) || 0;
+    if (/万/.test(numeral)) value *= 10000;
+    else if (/亿/.test(numeral)) value *= 100000000;
+    else if (/千/.test(numeral)) value *= 1000;
+  } else {
+    value = cnDigits(numeral);
+  }
+  if (!value || value < 100) return '';
+  // 买房按"总价万元"说话时，用户说"300万"就是 3000000；toQuery 会再按 budget 文案换算
+  return /万|亿/.test(numeral) ? value / 10000 + '万' : String(Math.round(value));
+}
+
+// 区域：优先按城市区域表 / 商圈词典命中；再退到"XX区/XX附近/XX沿线"通用写法。
+// 命中后写入 keyword 做客户端匹配；若能同时确定 district 则写入 district 供服务端精确筛选。
+function parseLocation(text) {
+  var s = String(text || '');
+  var i, j;
+  for (i = 0; i < LANDMARKS.length; i++) {
+    if (s.indexOf(LANDMARKS[i]) >= 0) return LANDMARKS[i];
+  }
+  for (i = 0; i < CITIES.length; i++) {
+    var ds = CITIES[i].districts || [];
+    for (j = 0; j < ds.length; j++) {
+      if (ds[j].length >= 2 && s.indexOf(ds[j]) >= 0) return ds[j];
+    }
+  }
+  var m = s.match(/([\u4e00-\u9fa5]{2,8}(?:区|县|街道|镇))/);
+  if (m) return m[1];
+  m = s.match(/([\u4e00-\u9fa5]{2,8}(?:附近|周边|沿线|地铁站|小区|花园|家园|苑|公寓))/);
+  if (m) return m[1];
+  m = s.match(/(\d+号线)/);
+  if (m) return m[1];
+  return '';
+}
+
+function parseSourceType(text, vertical) {
+  var s = String(text || '');
+  if (/(房东直租|直租|房东本人|个人房东|业主直租)/.test(s)) return '房东直租';
+  if (/(房东直售|直售|业主直售|个人房源)/.test(s)) return '房东直售';
+  if (/(机构|房产公司|中介房源|经纪)/.test(s)) return '机构房源';
+  return '';
+}
+
+// 抽取主入口：返回与 requirement.extract 同形的结构
+function extract(text, vertical, history) {
+  var v = vertical === 'property' ? 'property' : 'rental';
+  var s = String(text || '').trim();
+  if (!s) return { vertical: v, fields: {}, missing: [], raw: '', district: '', city: '' };
+
+  var fields = {};
+  var budget = parseBudget(s, v);
+  if (budget) fields.budget = budget;
+
+  var location = parseLocation(s);
+  if (location) fields.location = location;
+
+  if (v === 'rental') {
+    var shared = SHARED_WORDS.test(s);
+    var whole = WHOLE_WORDS.test(s);
+    var room = firstMatch(s, ROOM_WORDS, 'room');
+    // 合租/整租优先于户型词：说"合租两室"时按合租算
+    var rentType = shared ? '合租' : whole ? '整租' : '';
+    if (!rentType && room) rentType = SHARED_ROOMS.indexOf(room) >= 0 ? '合租' : WHOLE_ROOMS.indexOf(room) >= 0 ? '整租' : '';
+    if (rentType) fields.rentType = rentType;
+    if (room) fields.rooms = room;
+    var term = firstMatch(s, TERM_WORDS, 'term');
+    if (term) fields.term = term;
+    var moveIn = firstMatch(s, MOVEIN_WORDS, 'v');
+    if (moveIn) fields.moveIn = moveIn;
+  } else {
+    var st = parseSourceType(s, v);
+    if (st) fields.sourceType = st;
+    if (/学[区块]/.test(s)) fields.school = '关注周边学校（不作入学承诺）';
+    if (/(地铁|商超|菜场|医院|公园)/.test(s)) fields.facilities = (s.match(/(地铁|商超|菜场|医院|公园)/g) || []).join('、');
+  }
+
+  var out = { vertical: v, fields: fields, missing: [], raw: s, district: '', city: '' };
+  SCHEMA.getRequirementFields(v).forEach(function (f) {
+    if (f.required && !fields[f.key]) out.missing.push(f.key);
+  });
+  return out;
+}
+
+function merge(prev, next) {
+  var out = { vertical: next.vertical || prev.vertical, fields: Object.assign({}, prev.fields || {}), missing: [], raw: next.raw || prev.raw, district: next.district || prev.district, city: next.city || prev.city };
+  Object.keys(next.fields || {}).forEach(function (k) { out.fields[k] = next.fields[k]; });
+  SCHEMA.getRequirementFields(out.vertical).forEach(function (f) {
+    if (f.required && !out.fields[f.key]) out.missing.push(f.key);
+  });
+  return out;
+}
+
+const FOLLOW_UP = {
+  budget: {
+    text: '还差「预算」：大概多少？（直接说个数或区间都行）',
+    options: ['3000 以内', '2500-3500', '总价 300 万以内', '首付 80 万左右', '暂不确定'],
+  },
+  location: {
+    text: '还差「位置」：想在哪个片区或沿线找？',
+    options: ['国贸附近', '地铁沿线', '某个区就行', '具体小区名'],
+  },
+  rentType: {
+    text: '还差「户型」：想合租单间，还是整租一套？',
+    options: ['合租单间', '整租一室', '整租两室', '都可以'],
+  },
+  term: {
+    text: '还差「租期」：准备租多久？',
+    options: ['一年', '半年', '短租 3 个月', '两年以上'],
+  },
+  moveIn: {
+    text: '还差「入住时间」：什么时候搬进去？',
+    options: ['随时入住', '下个月', '一个月内', '时间未定'],
+  },
+  sourceType: {
+    text: '还差「房源来源」：看机构房源，还是房东直售？',
+    options: ['机构房源', '房东直售', '两种都可以'],
+  },
+  facilities: {
+    text: '还差「周边配套」：比较看重什么？',
+    options: ['地铁', '商超菜场', '医院', '公园', '都行'],
+  },
+  school: {
+    text: '还差「教育配套」：是否关注周边学校？（只描述配套，不作入学承诺）',
+    options: ['关注周边学校', '不关注', '有幼儿园就行'],
+  },
+};
+
+function nextQuestion(req) {
+  var miss = (req && req.missing) || [];
+  if (!miss.length) return '';
+  var f = SCHEMA.getRequirementFields(req.vertical).find(function (x) { return x.key === miss[0]; });
+  return f ? '还想确认一下：' + f.label + '？（' + f.hint + '）' : '';
+}
+
+function nextFollowUp(req) {
+  var miss = (req && req.missing) || [];
+  if (!miss.length) return null;
+  var f = SCHEMA.getRequirementFields(req.vertical).find(function (x) { return x.key === miss[0]; });
+  if (!f) return null;
+  var cfg = FOLLOW_UP[f.key] || {};
+  return { key: f.key, label: f.label, text: cfg.text || ('还想确认一下：' + f.label + '？'), options: cfg.options || [] };
+}
+
+function summarize(req) {
+  var v = SCHEMA.getVertical(req.vertical);
+  var parts = Object.keys(req.fields || {}).map(function (k) {
+    var f = SCHEMA.getRequirementFields(req.vertical).find(function (x) { return x.key === k; });
+    return (f ? f.label : k) + '：' + req.fields[k];
+  });
+  return v.label + '需求 · ' + parts.join(' / ');
+}
+
+function toQuery(req, cityKey) {
+  var f = req.fields || {};
+  var q = { vertical: req.vertical, city: cityKey || req.city || '', district: req.district || '', sourceType: '', maxPrice: 0, keyword: '', term: '', rentType: '', rooms: '' };
+  var budget = String(f.budget || '');
+  var nums = budget.match(/\d+(\.\d+)?/g);
+  if (nums && nums.length) {
+    var n = Number(nums[nums.length - 1]);
+    if (/万/.test(budget)) n = n * 10000;
+    else if (/亿/.test(budget)) n = n * 100000000;
+    q.maxPrice = n;
+  }
+  if (f.sourceType) {
+    if (/机构|中介|经纪/.test(f.sourceType)) q.sourceType = 'agent';
+    if (/直售|直租|房东/.test(f.sourceType)) q.sourceType = req.vertical === 'property' ? 'owner' : 'landlord';
+  }
+  q.keyword = [f.location, f.facilities, f.school].filter(Boolean).join(' ');
+  q.term = f.term || '';
+  q.rentType = f.rentType || '';
+  q.rooms = f.rooms || '';
+  q.moveIn = f.moveIn || '';
+  return q;
+}
+
+module.exports = {
+  extract: extract,
+  merge: merge,
+  nextQuestion: nextQuestion,
+  nextFollowUp: nextFollowUp,
+  summarize: summarize,
+  toQuery: toQuery,
+  ENGINE: 'local-rule-based',
+};
+
+  };
+
+  /* ---- data/intent-signals.js ---- */
+  __defs["data/intent-signals.js"] = function (module, exports, require) {
+// 意向信号规则库 —— 确定性识别，不调用任何模型、不消耗算力
+// 用途：对用户在评论区/私信/留资里的原话打分，判断真实找房意向强弱
+// 设计原则：
+//   1. 只看用户自己说的话，不推断身份、不补全政策、不猜测隐私
+//   2. 强意向 = 具体行动/具体条件；弱意向 = 泛泛询问；风险 = 导流/同行/垃圾
+//   3. 命中可复现、可举证，每条信号带 label 与 weight，前端可展示"为什么判高/低"
+
+// 强意向信号：说明对方有具体需求或已进入决策动作
+const STRONG = [
+  { key: 'ask_price', label: '问具体价格', weight: 12, patterns: [/(多少钱|什么价|价格|租金|月租|总价|首付多少|月供|报价)/] },
+  { key: 'ask_detail', label: '问房源细节', weight: 14, patterns: [/(几室|几居|户型|面积|平米|平方|楼层|朝向|几楼|有没有电梯|几梯几户|产证|满五|满二)/] },
+  { key: 'ask_location', label: '指名小区或地铁', weight: 12, patterns: [/(小区|花园|苑|家园|地铁|号线|[一二三四五六七八九十\d]号线|某站)/] },
+  { key: 'ask_tour', label: '提出看房', weight: 18, patterns: [/(能看房|可以看房|约看|带看|实地看|什么时候能看|想去看|约个时间|明天看|今天看|周末看)/] },
+  { key: 'ask_contact', label: '主动要联系方式 / 留电话', weight: 16, patterns: [/(联系方式|电话|手机号|微信|留个|加一下|发我|联系你)/] },
+  { key: 'give_budget', label: '报出明确预算', weight: 14, patterns: [/(?:(?:预算|租金|月租|总价|首付|价位)\s*\d+|\d+\s*(?:万|w|W|千|块|元))/] },
+  { key: 'time_urgent', label: '给出明确时间', weight: 12, patterns: [/(今天|明天|这周|本周|月底|下个月|马上|急|尽快|随时搬|一周内)/] },
+  { key: 'self_situation', label: '说明自身情况', weight: 10, patterns: [/(首套|刚需|改善|结婚|小孩|孩子|上学|毕业|外地|落户|单身|一家[三四]口|养宠)/] },
+  { key: 'ask_loan', label: '问贷款 / 产权 / 税费', weight: 12, patterns: [/(贷款|首付|按揭|利率|公积金|产权|房本|过户|税费|契税|中介费)/] },
+];
+
+// 弱意向信号：有互动但没有具体条件
+const WEAK = [
+  { key: 'generic', label: '泛泛询问', weight: 6, patterns: [/(有没有房|有房吗|租房|买房|求租|想租|想买|看一下|了解一下)/] },
+  { key: 'ask_available', label: '问是否还在', weight: 8, patterns: [/(还在吗|还有吗|出了没|卖了吗|租出去了吗|还在租)/] },
+];
+
+// 风险信号：命中即降级或剔除，不进入优先跟进
+// 说明：这些是"对方说的话"里出现的导流/同行特征，用于保护运营方，
+//       不生成任何规避话术，只提示"合规风险，勿在站内回复联系方式"
+const RISK = [
+  { key: 'offsite', label: '要求站外联系', level: 'high', patterns: [/(加微|加v|加V|vx|VX|薇|绿泡泡|二维码|扫码|私下聊|站外|其他平台)/] },
+  { key: 'peer', label: '疑似同行 / 中介探价', level: 'high', patterns: [/(同行|我是中介|我就是中介|加盟|代理|批发|一手房|渠道费|返点|佣金多少|同行价)/] },
+  { key: 'ad', label: '疑似广告 / 垃圾信息', level: 'medium', patterns: [/(兼职|日结|刷单|加群领|免费领取|点击链接|http|www\.)/] },
+];
+
+// 等级阈值：分数越高意向越强；命中高危风险直接降级为 low
+const GRADES = [
+  { key: 'high', name: '高意向', min: 46, hint: '黄金 5 分钟内人工首次联系，优先匹配真实房源' },
+  { key: 'medium', name: '中意向', min: 22, hint: '2 小时内人工回复，先补齐预算/位置/时间条件' },
+  { key: 'low', name: '低意向', min: 0, hint: '先观察或内容培育，不主动打扰、不批量触达' },
+];
+
+module.exports = {
+  STRONG: STRONG,
+  WEAK: WEAK,
+  RISK: RISK,
+  GRADES: GRADES,
+};
+
+  };
+
+  /* ---- utils/intent-score.js ---- */
+  __defs["utils/intent-score.js"] = function (module, exports, require) {
+// 意向打分引擎 —— 纯确定性规则，不调用模型、不消耗算力
+// 输入：用户在评论区/私信/留资里的原话
+// 输出：分数、等级、命中信号（可举证的判定依据）、风险提示、建议动作
+// 关键约束：
+//   1. 本模块只做"分析与排序"。平台内动作分两种：
+//      - 主动触达陌生人：一律不做（各平台均无合规通道）
+//      - 用户主动私信后的被动回复：可由 server/douyin 走官方 im_reply_msg 接口自动发出
+//   2. 生成的回复话术强制过 utils/compliance.js，含导流词直接兜底替换
+//   3. 命中"站外联系/同行"风险的转人工，不自动回复
+
+const S = require('../data/intent-signals.js');
+const compliance = require('./compliance.js');
+
+function pick(v, fallback) { return v && String(v).trim() ? String(v).trim() : fallback; }
+
+// 对单段文本打分
+function scoreText(text, ctx) {
+  var t = String(text || '').trim();
+  var c = ctx || {};
+  var hits = [];
+  var score = 0;
+
+  S.STRONG.forEach(function (sig) {
+    var matched = [];
+    sig.patterns.forEach(function (p) {
+      var m = t.match(p);
+      if (m) matched.push(m[0]);
+    });
+    if (matched.length) {
+      score += sig.weight;
+      hits.push({ key: sig.key, label: sig.label, weight: sig.weight, matched: matched.slice(0, 2), kind: 'strong' });
+    }
+  });
+
+  S.WEAK.forEach(function (sig) {
+    var matched = [];
+    sig.patterns.forEach(function (p) {
+      var m = t.match(p);
+      if (m) matched.push(m[0]);
+    });
+    if (matched.length) {
+      score += sig.weight;
+      hits.push({ key: sig.key, label: sig.label, weight: sig.weight, matched: matched.slice(0, 2), kind: 'weak' });
+    }
+  });
+
+  var risks = [];
+  S.RISK.forEach(function (sig) {
+    var matched = [];
+    sig.patterns.forEach(function (p) {
+      var m = t.match(p);
+      if (m) matched.push(m[0]);
+    });
+    if (matched.length) {
+      risks.push({ key: sig.key, label: sig.label, level: sig.level, matched: matched.slice(0, 2) });
+    }
+  });
+
+  var highRisk = risks.some(function (r) { return r.level === 'high'; });
+  var grade = S.GRADES.find(function (g) { return score >= g.min; }) || S.GRADES[S.GRADES.length - 1];
+  // 高危风险（导流/同行）无论说得多具体，都降级为低意向，避免把垃圾流量排到最前
+  var level = highRisk ? 'low' : grade.key;
+  var gradeInfo = S.GRADES.find(function (g) { return g.key === level; });
+
+  return {
+    text: t,
+    score: highRisk ? Math.min(score, 12) : score,
+    level: level,
+    levelName: gradeInfo.name,
+    hits: hits,
+    risks: risks,
+    highRisk: highRisk,
+    action: gradeInfo.hint,
+    vertical: c.vertical || 'rental',
+    source: c.source || '',
+    scoredAt: new Date().toISOString(),
+    ruleVersion: '2026-11-21',
+  };
+}
+
+// 批量打分并按分数降序，风险项沉底
+function scoreBatch(texts, ctx) {
+  var list = (texts || []).filter(function (x) { return x && String(x).trim(); }).map(function (x) {
+    var item = typeof x === 'string' ? { text: x } : x;
+    var r = scoreText(item.text, Object.assign({}, ctx, { vertical: item.vertical || (ctx && ctx.vertical), source: item.source || (ctx && ctx.source) }));
+    r.ref = item.ref || '';
+    r.name = item.name || '';
+    return r;
+  });
+  list.sort(function (a, b) {
+    if (a.highRisk !== b.highRisk) return a.highRisk ? 1 : -1;
+    return b.score - a.score;
+  });
+  return list;
+}
+
+// 生成回复话术（供人工核对，或经官方接口在用户主动私信后被动回复；强制过合规扫描）
+function buildReply(result, ctx) {
+  var r = result || {};
+  var c = Object.assign({}, ctx, { vertical: r.vertical || (ctx && ctx.vertical) || 'rental' });
+  var isBuy = c.vertical === 'property';
+  var raw = '';
+
+  if (r.highRisk) {
+    // 对方要求站外联系或疑似同行：不给任何联系方式，只给站内官方路径
+    raw = '您好，为了保障双方权益，沟通和看房都在这个平台内进行。' +
+      (isBuy ? '您关注的房源信息、产权与交易流程' : '您关注的房源信息、租金与租期条款') +
+      '我可以在这里逐条说明；需要进一步登记需求的话，点主页的官方咨询入口填写即可。';
+  } else if (r.level === 'high') {
+    raw = '您好，看到您在找' + (isBuy ? '买房' : '租房') + '，条件说得挺清楚。' +
+      '我这边按您的要求核对了几套真实在架的' + (isBuy ? '房源' : '出租房') + '，' +
+      '面积口径、' + (isBuy ? '产权与总价' : '租金与押付') + '都核实过。' +
+      '方便的话说一下您最看重哪一点，我优先把匹配的发您，合适再看房。';
+  } else if (r.level === 'medium') {
+    raw = '您好，可以帮您按条件筛' + (isBuy ? '房源' : '出租房') + '。' +
+      '为了给您找得准，麻烦补充一下' + (isBuy ? '预算区间、意向区域和看房时间' : '预算、想住的区域和入住时间') +
+      '，我按这三点给您整理真实在架的信息。';
+  } else {
+    raw = '您好，房源信息都在主页，您先看看有没有合适的；' +
+      '有具体条件（' + (isBuy ? '预算、区域' : '预算、区域、租期') + '）随时告诉我，我再帮您核对。';
+  }
+
+  var scan = compliance.scanText(raw, c);
+  // 命中硬红线则用保守通用话术兜底，绝不把违规文本交出去
+  if (!scan.passed) {
+    raw = '您好，房源信息都在主页，具体条件可以点主页的官方咨询入口登记，我按您的需求核对真实在架的房源。';
+  }
+  return {
+    text: raw,
+    compliance: scan.passed ? 'pass' : 'blocked',
+    note: r.highRisk ? '对方含站外导流/同行特征：勿在站内回复任何联系方式，引导至官方组件' : '',
+  };
+}
+
+// ABCD 客户分级 —— 把分数翻译成销售能直接执行的优先顺序
+// A 高意向、B 中意向、C 低意向、D 无效/风险；有高危风险（导流/同行）一律 D，不看分数
+var ABCD = [
+  { key: 'A', short: 'A 类', name: 'A 类 · 高意向', tone: 'red', min: 46, hint: '5 分钟内人工首次联系，优先匹配真实在架房源' },
+  { key: 'B', short: 'B 类', name: 'B 类 · 中意向', tone: 'amber', min: 22, hint: '2 小时内回复，先补齐预算、区域、入住时间' },
+  { key: 'C', short: 'C 类', name: 'C 类 · 低意向', tone: 'gray', min: 1, hint: '内容培育为主，不主动打扰、不批量触达' },
+  { key: 'D', short: 'D 类', name: 'D 类 · 无效/风险', tone: 'dark', min: 0, hint: '导流/同行/广告或没提找房需求，不投入跟进' },
+];
+
+function gradeOf(score, highRisk) {
+  var s = Number(score) || 0;
+  if (highRisk) return ABCD[3];
+  for (var i = 0; i < ABCD.length; i++) {
+    if (s >= ABCD[i].min) return ABCD[i];
+  }
+  return ABCD[3];
+}
+
+// 汇总统计（给后台展示）
+function summarize(results) {
+  var list = results || [];
+  var byLevel = { high: 0, medium: 0, low: 0 };
+  var riskCount = 0;
+  list.forEach(function (r) {
+    byLevel[r.level] = (byLevel[r.level] || 0) + 1;
+    if (r.highRisk) riskCount++;
+  });
+  return {
+    total: list.length,
+    high: byLevel.high,
+    medium: byLevel.medium,
+    low: byLevel.low,
+    risk: riskCount,
+    top: list.slice(0, 3).map(function (r) { return { text: r.text, score: r.score, level: r.level }; }),
+  };
+}
+
+// 命中信号的可读摘要（前端展示"为什么这么判"）
+function explain(result) {
+  var r = result || {};
+  var parts = (r.hits || []).map(function (h) { return h.label + '（' + h.matched.join('、') + ' +' + h.weight + '）'; });
+  var riskParts = (r.risks || []).map(function (x) { return '风险：' + x.label; });
+  return parts.concat(riskParts).join('；') || '未命中明确意向信号';
+}
+
+module.exports = {
+  scoreText: scoreText,
+  scoreBatch: scoreBatch,
+  buildReply: buildReply,
+  summarize: summarize,
+  explain: explain,
+  gradeOf: gradeOf,
+  GRADES: S.GRADES,
+  ABCD: ABCD,
+};
+
+  };
+
+  /* ---- utils/listing-policy.js ---- */
+  __defs["utils/listing-policy.js"] = function (module, exports, require) {
+'use strict';
+// 房源身份、真实性、可见性与联系分流的统一策略（纯函数，零副作用，可单测）。
+// 规则来源：用户产品需求 —— 身份四类（个人房东 / 中介 / 二房东 / 托管代运营）＋售房扩展；
+// 真实性＝强制承诺+凭证 且 管理员核验通过；联系分流＝机构类找推送者，个人类找管理员。
+
+var SCHEMA = require('../data/listing-schema.js');
+
+// 个人房源咨询的受理方编码前缀：由城市管理员 / 主管理员在后台按城市受理。
+// 之所以用稳定枚举码而非某个管理员 uid：仓库内无 SQL/RPC 可查"某城市管理员 uid"，
+// 而后台线索列表本就按 RLS + city 收窄显示，故用 ADMIN::城市 即可让管理员看见、个人房东看不见。
+var ADMIN_CODE_PREFIX = 'ADMIN::';
+
+// 兼容旧数据：旧房源只有 source_type（landlord/owner/agent），无 publisher_type。
+function publisherKey(listing) {
+  if (!listing) return '';
+  if (listing.publisher_type) return listing.publisher_type;
+  var s = listing.source_type || '';
+  if (s === 'landlord') return 'landlord';
+  if (s === 'owner') return 'owner';
+  if (s === 'agent') return 'agent';
+  return '';
+}
+
+function publisherOf(listing) {
+  var key = publisherKey(listing);
+  return SCHEMA.getPublisherType(key);
+}
+
+function publisherName(listing) {
+  return publisherOf(listing).name || '个人';
+}
+
+function isOrg(listing) {
+  return SCHEMA.isOrgPublisher(publisherKey(listing));
+}
+
+// 联系对象：机构类（中介/二房东/托管/装修代卖/法拍/资产拍卖）→ 推送该链接的发布者本人；
+// 个人房东 → 城市管理员 / 主管理员（稳定受理码，后台按城市收窄显示）。
+function contactOwnerCode(listing) {
+  if (!listing) return '';
+  if (isOrg(listing)) return listing.owner_id || listing.owner_code || '';
+  return ADMIN_CODE_PREFIX + (listing.city || '全国');
+}
+
+function contactRoute(listing) {
+  return isOrg(listing) ? 'publisher' : 'admin';
+}
+
+function contactHint(listing) {
+  return isOrg(listing)
+    ? '由房源发布者本人（中介 / 二房东 / 托管公司等）受理你的咨询'
+    : '该房源为个人房东发布，咨询由城市管理员或主管理员受理并协助联系';
+}
+
+// 公开可见：必须"在架"且"真实性已核验"。缺 audit_status 的旧数据视为待核验，不公开，
+// 需管理员在后台补核验后再上架（保证"上架房源都真实"）。
+function isPubliclyVisible(listing) {
+  return !!listing && listing.status === 'published' && listing.audit_status === 'approved';
+}
+function isAdminAudience(code) {
+  return typeof code === 'string' && code.indexOf(ADMIN_CODE_PREFIX) === 0;
+}
+function adminCity(code) {
+  return isAdminAudience(code) ? code.slice(ADMIN_CODE_PREFIX.length) : '';
+}
+
+// 发布前真实性闸门：承诺 + 凭证类型 + （凭证编号 或 凭证图片）+ 价格有效期 必须齐全。
+// 2026-11-24 调整：凭证编号不再强制——管理员能看到的凭证图片同样是有效凭证，
+// 用户可直接上传图片凭证提交，不必手填核验码/委托编号。
+function truthCheck(payload) {
+  var missing = [];
+  if (!payload || !payload.truth_pledged) missing.push('真实性承诺');
+  if (!payload || !payload.evidence_type) missing.push('凭证类型');
+  var hasNo = !!(payload && String(payload.evidence_no || '').trim());
+  var hasImg = !!(payload && Array.isArray(payload.evidence_images) && payload.evidence_images.length);
+  if (!hasNo && !hasImg) missing.push('凭证编号或凭证图片');
+  if (!payload || !String(payload.price_valid_until || '').trim()) missing.push('价格有效期');
+  return { passed: missing.length === 0, missing: missing };
+}
+
+module.exports = {
+  ADMIN_CODE_PREFIX: ADMIN_CODE_PREFIX,
+  publisherKey: publisherKey,
+  publisherOf: publisherOf,
+  publisherName: publisherName,
+  isOrg: isOrg,
+  contactOwnerCode: contactOwnerCode,
+  contactRoute: contactRoute,
+  contactHint: contactHint,
+  isPubliclyVisible: isPubliclyVisible,
+  isAdminAudience: isAdminAudience,
+  adminCity: adminCity,
+  truthCheck: truthCheck,
+};
+
+  };
+
+  global.HD = {
     copy: __require("utils/local-copy.js"),
+    requirement: __require("utils/local-requirement.js"),
+    intent: __require("utils/intent-score.js"),
+    policy: __require("utils/listing-policy.js"),
+    schema: __require("data/listing-schema.js"),
+    cities: __require("data/cities.js"),
     templates: __require("data/copy-templates.js"),
     compliance: __require("utils/compliance.js")
   };
+  global.HDCopyCore = global.HD; // 兼容旧引用
 })(typeof window !== "undefined" ? window : globalThis);

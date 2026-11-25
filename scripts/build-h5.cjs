@@ -1,19 +1,37 @@
 #!/usr/bin/env node
 'use strict';
-// 把小程序里的零算力文案内核（纯 CommonJS 数据 + 纯函数）打成浏览器可直接 <script> 的单文件。
-// 单一数据源：H5 与小程序共用 data/*.js 和 utils/local-copy.js，改模板只改一处。
+// 把小程序里的纯逻辑内核（数据表 + 规则 + 文案引擎）打成浏览器可直接 <script> 的单文件。
+// 单一数据源：H5 与小程序共用 data/*.js、utils/local-copy.js、utils/listing-policy.js 等，
+// 改规则只改一处，两边同时生效。
 //
 //   node scripts/build-h5.cjs
-//   产物：h5/public/copy-core.js（勿手改，改源文件后重跑）
+//   产物：h5/public/hd-core.js（勿手改，改源文件后重跑）
 
 var fs = require('fs');
 var path = require('path');
 
 var root = path.resolve(__dirname, '..');
-var outFile = path.join(root, 'h5/public/copy-core.js');
+var outFile = path.join(root, 'h5/public/hd-core.js');
 
-var ENTRIES = ['utils/local-copy.js'];
-var GLOBAL_NAME = 'HDCopyCore';
+// 入口：文案引擎 / 需求解析 / 意向打分 / 房源策略 / 房源表结构
+var ENTRIES = [
+  'utils/local-copy.js',
+  'utils/local-requirement.js',
+  'utils/intent-score.js',
+  'utils/listing-policy.js',
+  'data/listing-schema.js'
+];
+
+var EXPORTS = [
+  ['copy', 'utils/local-copy.js'],
+  ['requirement', 'utils/local-requirement.js'],
+  ['intent', 'utils/intent-score.js'],
+  ['policy', 'utils/listing-policy.js'],
+  ['schema', 'data/listing-schema.js'],
+  ['cities', 'data/cities.js'],
+  ['templates', 'data/copy-templates.js'],
+  ['compliance', 'utils/compliance.js']
+];
 
 function resolveRel(base, spec) {
   var dir = base.split('/').slice(0, -1);
@@ -52,7 +70,7 @@ function collect(rel) {
 ENTRIES.forEach(collect);
 
 var parts = [];
-parts.push('/* 自动生成，勿手改。源：data/*.js + utils/local-copy.js + utils/compliance.js');
+parts.push('/* 自动生成，勿手改。源：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}.js');
 parts.push('   构建：node scripts/build-h5.cjs */');
 parts.push('(function (global) {');
 parts.push('  var __defs = {};');
@@ -86,11 +104,13 @@ order.forEach(function (f) {
 });
 
 parts.push('');
-parts.push('  global.' + GLOBAL_NAME + ' = {');
-parts.push('    copy: __require("utils/local-copy.js"),');
-parts.push('    templates: __require("data/copy-templates.js"),');
-parts.push('    compliance: __require("utils/compliance.js")');
+parts.push('  global.HD = {');
+EXPORTS.forEach(function (pair, i) {
+  var comma = i === EXPORTS.length - 1 ? '' : ',';
+  parts.push('    ' + pair[0] + ': __require("' + pair[1] + '")' + comma);
+});
 parts.push('  };');
+parts.push('  global.HDCopyCore = global.HD; // 兼容旧引用');
 parts.push('})(typeof window !== "undefined" ? window : globalThis);');
 parts.push('');
 
@@ -98,5 +118,22 @@ fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, parts.join('\n'), 'utf8');
 
 var kb = (fs.statSync(outFile).size / 1024).toFixed(1);
-console.log('已生成 h5/public/copy-core.js：' + kb + 'KB，' + order.length + ' 个模块');
+console.log('已生成 h5/public/hd-core.js：' + kb + 'KB，' + order.length + ' 个模块');
 console.log(order.map(function (f) { return ' · ' + f.rel; }).join('\n'));
+
+// 公开配置同样只存一份：从 public-config.js 生成浏览器可直接 <script> 的版本，
+// 避免 H5 里再抄一遍 endpoint / publishableKey 导致漂移。
+var pub = require(path.join(root, 'public-config.js'));
+var cfgFile = path.join(root, 'h5/public/hd-config.js');
+var cfgLines = [
+  '/* 自动生成，勿手改。源：public-config.js（构建：node scripts/build-h5.cjs） */',
+  'window.HD_CONFIG = ' + JSON.stringify({
+    endpoint: pub.endpoint,
+    publishableKey: pub.publishableKey,
+    adminPhone: pub.adminPhone,
+    reviewMode: !!pub.reviewMode
+  }, null, 2) + ';',
+  ''
+];
+fs.writeFileSync(cfgFile, cfgLines.join('\n'), 'utf8');
+console.log('已生成 h5/public/hd-config.js（来自 public-config.js）');

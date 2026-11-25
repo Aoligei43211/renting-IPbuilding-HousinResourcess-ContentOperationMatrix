@@ -2,6 +2,29 @@
 
 小程序提审被主体资质卡住时的替代入口：同一套文案内核，跑在浏览器里，一个链接就能用，**不需要备案、不需要审核、不需要装任何东西**。
 
+## 功能对照（小程序 14 页 → H5）
+
+| # | 小程序页面 | H5 状态 | 说明 |
+|---|---|---|---|
+| 1 | `pages/index` 一句话找房 | ✅ 已实现 | 关键词 + 城市/区域/户型/合租整租/预算，与小程序同口径过滤 |
+| 2 | `pages/map` 地图找房 | ⬜ 第三批 | 改腾讯地图 JS API（需 key + 域名白名单） |
+| 3 | `pages/listing` 房源详情 | ✅ 已实现 | 白名单列、合规提示、价格有效期、发布者身份 |
+| 4 | `pages/publish` 发布房源 | ⬜ 第二批 | 依赖登录 + 图片上传 |
+| 5 | `pages/manage` 发布管理 | ⬜ 第二批 | 上下架 / 改价 / 语音指令 |
+| 6 | `pages/audit` 房源核验 | ⬜ 第三批 | 管理员权限 |
+| 7 | `pages/admin` 管理后台 | ⬜ 第三批 | 角色与配置 |
+| 8 | `pages/team` 团队与权限 | ⬜ 第三批 | 邀请码、角色设置 |
+| 9 | `pages/growth` 邀请与积分 | ⬜ 第三批 | 分享码、贡献值 |
+| 10 | `pages/studio` 文案工作台 | ✅ 已实现 | 零算力 / 云端双模式，选题出稿 + 爆款翻拍 |
+| 11 | `pages/lead` 留资 | 🟡 界面已通，写入待登录 | `leads` 表开了 anon INSERT，但 RLS 仍要求登录身份 → 第二批接登录后开放 |
+| 12 | `pages/leads` 线索库 | ⬜ 第三批 | 需要登录 + 角色 |
+| 13 | `pages/video` 视频合成 | ⬜ 第三批 | 走已部署的视频服务（HTTP + sharecode） |
+| 14 | `pages/video/preview` 视频预览 | ⬜ 第三批 | 同上 |
+
+**批次划分的理由**：写操作（发布 / 改价 / 核验 / 留资）在云端由 RLS 判定身份，没有登录就必然被拒。所以第二批先做账号体系（WorkBuddy 云服务的邮箱 / 手机验证码登录），把"能写"打通；第三批再把管理端、地图、视频补齐。
+
+已知差异（H5 无法等价实现）：微信分享卡片自定义、小程序码、附近的小程序、`wx.login` 静默登录。替代方案是链接分享 + 邮箱/手机验证码登录。
+
 ## 两种使用方式（页面顶部切换）
 
 | 模式 | 怎么跑 | 成本 | 断网 |
@@ -39,9 +62,14 @@ LLM_API_KEY=sk-xxxx
 ```
 h5/
   public/
-    index.html     页面（单文件：结构 + 样式 + 交互）
+    index.html     找房（列表 + 筛选）
+    detail.html    房源详情 + 咨询登记
+    studio.html    文案工作台（零算力 / 云端双模式）
+    app.js         数据层：云数据库 REST + 留资 + 展示工具 + 底部导航
+    app.css        共用样式
+    hd-core.js     构建产物，勿手改：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}
+    hd-config.js   构建产物，勿手改：从 public-config.js 生成（endpoint / publishableKey / 客服电话）
     prompt.js      云端提示词与返回解析（前后端共用，唯一源头）
-    copy-core.js   构建产物，勿手改；改 data/ 或 utils/local-copy.js 后重跑 npm run build:h5
   server.js        零依赖 Node 服务：静态托管 + /api/llm 同源代理 + /api/health
   .env.example     云端增强的环境变量样例
 ```

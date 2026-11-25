@@ -4,602 +4,252 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#1769e0" />
-<title>河栋 · 短视频文案台</title>
-<style>
-  :root {
-    --blue: #1769e0;
-    --blue-soft: #eaf2ff;
-    --ink: #1f2329;
-    --ink-2: #4e5359;
-    --ink-3: #9aa0a8;
-    --line: #e5e8eb;
-    --bg: #f5f7fa;
-    --card: #ffffff;
-    --green: #0d9f6e;
-    --amber: #b76e00;
-    --radius: 14px;
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-    background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.6;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .wrap { max-width: 680px; margin: 0 auto; padding: 14px 14px 40px; }
-
-  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 14px; }
-  .brand { display: flex; flex-direction: column; gap: 2px; }
-  .brand b { font-size: 19px; letter-spacing: .3px; }
-  .brand span { font-size: 11px; color: var(--ink-3); letter-spacing: 1.4px; text-transform: uppercase; }
-  .badge { font-size: 11px; color: var(--ink-3); border: 1px solid var(--line); background: #fff; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-
-  .engine { display: flex; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 12px; }
-  .engine button {
-    flex: 1; border: 0; background: transparent; color: var(--ink-2); font-size: 14px;
-    padding: 9px 6px; border-radius: 9px; font-weight: 600; cursor: pointer; font-family: inherit;
-  }
-  .engine button.on { background: var(--blue); color: #fff; }
-  .engine-hint { font-size: 12px; color: var(--ink-3); margin: -4px 2px 14px; min-height: 18px; }
-  .engine-hint b { color: var(--green); font-weight: 600; }
-  .engine-hint.cloud b { color: var(--amber); }
-
-  .seg { display: flex; gap: 8px; margin-bottom: 12px; }
-  .seg button {
-    flex: 1; border: 1px solid var(--line); background: #fff; color: var(--ink-2);
-    padding: 11px 8px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
-  }
-  .seg button.on { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
-
-  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
-  .tabs button {
-    border: 0; background: transparent; padding: 8px 0 10px; font-size: 14px; color: var(--ink-3);
-    font-weight: 600; border-bottom: 2px solid transparent; cursor: pointer; font-family: inherit;
-  }
-  .tabs button.on { color: var(--ink); border-bottom-color: var(--blue); }
-
-  .card { background: var(--card); border-radius: var(--radius); padding: 14px; box-shadow: 0 1px 2px rgba(31, 35, 41, .05); }
-  .label { font-size: 12px; color: var(--ink-3); margin: 0 0 6px; font-weight: 600; letter-spacing: .3px; }
-  textarea, input[type="text"], input[type="password"] {
-    width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px;
-    font-size: 15px; font-family: inherit; color: var(--ink); background: #fafbfc; resize: vertical;
-  }
-  textarea:focus, input:focus { outline: none; border-color: var(--blue); background: #fff; }
-  textarea { min-height: 84px; line-height: 1.6; }
-
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip {
-    border: 1px solid var(--line); background: #fff; color: var(--ink-2); font-size: 13px;
-    padding: 7px 12px; border-radius: 999px; cursor: pointer; font-family: inherit;
-  }
-  .chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 600; }
-
-  .row { margin-top: 14px; }
-  .row:first-child { margin-top: 0; }
-
-  .primary {
-    width: 100%; border: 0; background: var(--blue); color: #fff; font-size: 16px; font-weight: 700;
-    padding: 14px; border-radius: 12px; margin-top: 16px; cursor: pointer; font-family: inherit;
-  }
-  .primary:disabled { opacity: .55; }
-  .primary.ghost { background: #fff; color: var(--blue); border: 1px solid var(--blue); }
-
-  .status { font-size: 13px; margin-top: 10px; min-height: 18px; }
-  .status.err { color: #d93026; }
-  .status.ok { color: var(--green); }
-
-  .results { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .out { background: #fff; border-radius: var(--radius); box-shadow: 0 1px 2px rgba(31, 35, 41, .05); overflow: hidden; }
-  .out-head { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid var(--line); }
-  .out-head .name { font-size: 13px; font-weight: 700; color: var(--ink); }
-  .out-head .meta { font-size: 11px; color: var(--ink-3); }
-  .out-head .meta.risk { color: #d93026; font-weight: 600; }
-  .out-body { padding: 12px 14px 4px; white-space: pre-wrap; word-break: break-word; font-size: 14.5px; color: var(--ink); }
-  .out-foot { display: flex; gap: 8px; padding: 10px 14px 14px; }
-  .out-foot button {
-    flex: 1; border: 1px solid var(--line); background: #fafbfc; color: var(--ink-2);
-    font-size: 13px; padding: 9px; border-radius: 9px; cursor: pointer; font-family: inherit;
-  }
-  .out-foot button.copied { border-color: var(--green); color: var(--green); background: #f0fbf7; }
-
-  .skeleton { background: #fff; border: 1px dashed var(--blue); border-radius: var(--radius); padding: 12px 14px; font-size: 13px; color: var(--ink-2); margin-top: 14px; }
-
-  .tip { font-size: 12px; color: var(--ink-3); margin-top: 18px; text-align: center; line-height: 1.7; }
-
-  .sheet-mask { position: fixed; inset: 0; background: rgba(16, 20, 25, .45); display: none; z-index: 20; }
-  .sheet-mask.show { display: block; }
-  .sheet {
-    position: fixed; left: 0; right: 0; bottom: -100%; background: #fff; z-index: 21;
-    border-radius: 18px 18px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
-    transition: bottom .22s ease; max-width: 680px; margin: 0 auto;
-  }
-  .sheet.show { bottom: 0; }
-  .sheet h3 { margin: 0 0 4px; font-size: 16px; }
-  .sheet p { margin: 0 0 14px; font-size: 12.5px; color: var(--ink-3); }
-  .sheet .row { margin-top: 12px; }
-  .sheet .actions { display: flex; gap: 10px; margin-top: 16px; }
-  .sheet .actions button { flex: 1; padding: 12px; border-radius: 11px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
-  .sheet .actions .cancel { background: #f2f4f7; border: 0; color: var(--ink-2); }
-  .sheet .actions .save { background: var(--blue); border: 0; color: #fff; }
-
-  @media (min-width: 720px) { .wrap { padding-top: 28px; } }
-</style>
+<title>找房 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
 </head>
 <body>
 <div class="wrap">
-  <header>
+  <header class="page">
     <div class="brand">
-      <b>短视频文案台</b>
-      <span>HEDONG · COPY STUDIO</span>
+      <b>河栋找房</b>
+      <span>HEDONG · FIND HOME</span>
     </div>
-    <div class="badge" id="badge">v1 · 本地内核</div>
+    <div class="badge" id="countBadge">加载中</div>
   </header>
 
-  <div class="engine" role="group" aria-label="生成引擎">
-    <button id="engLocal" class="on" data-engine="local">零算力模式</button>
-    <button id="engCloud" data-engine="cloud">云端增强</button>
-  </div>
-  <div class="engine-hint" id="engineHint">本地模板拼装 · 不联网 · 不消耗 token · 断网可用</div>
-
-  <div class="seg" role="group" aria-label="赛道">
-    <button class="on" data-vertical="rental">租房</button>
-    <button data-vertical="property">买房卖房</button>
-  </div>
-
-  <div class="tabs" role="tablist">
-    <button class="on" data-tab="topic">选题出稿</button>
-    <button data-tab="remix">爆款翻拍</button>
-  </div>
-
-  <div id="panelTopic">
-    <div class="card">
-      <div class="row">
-        <p class="label">选题 / 切入点</p>
-        <input id="topic" type="text" placeholder="例如：毕业季第一次租房怎么避坑" />
+  <div class="card">
+    <div class="row">
+      <div class="chips" id="verticalChips">
+        <button class="chip on" data-v="rental">租房</button>
+        <button class="chip" data-v="property">买房</button>
       </div>
-      <div class="row">
-        <p class="label">发布平台（可多选）</p>
-        <div class="chips" id="platformChips"></div>
-      </div>
-      <div class="row">
-        <p class="label">文案骨架</p>
-        <div class="chips" id="styleChips"></div>
-      </div>
-      <button class="primary" id="btnTopic">生成文案</button>
-      <div class="status" id="statusTopic"></div>
     </div>
-  </div>
-
-  <div id="panelRemix" style="display:none">
-    <div class="card">
-      <div class="row">
-        <p class="label">粘贴爆款文案（别人的视频字幕 / 口播稿）</p>
-        <textarea id="source" placeholder="把想翻拍的那条文案贴进来，本地自动认骨架：钩子类型、节奏、情绪触发点。"></textarea>
-      </div>
-      <div class="row">
-        <p class="label">换成你的选题（可留空）</p>
-        <input id="remixTopic" type="text" placeholder="例如：老破小能不能买" />
-      </div>
-      <button class="primary" id="btnRemix">蒸馏并翻拍</button>
-      <div class="status" id="statusRemix"></div>
+    <div class="row">
+      <input id="kw" type="search" placeholder="小区、区域、地铁、配套，空格分隔多个关键词" />
     </div>
+    <div class="row">
+      <div class="chips" id="cityChips"></div>
+    </div>
+    <div class="row" id="districtRow" style="display:none">
+      <p class="label">区域</p>
+      <div class="chips" id="districtChips"></div>
+    </div>
+    <div class="row">
+      <p class="label">户型</p>
+      <div class="chips" id="roomsChips"></div>
+    </div>
+    <div class="row" id="rentTypeRow">
+      <p class="label">合租 / 整租</p>
+      <div class="chips" id="rentTypeChips">
+        <button class="chip on" data-r="">不限</button>
+        <button class="chip" data-r="整租">整租</button>
+        <button class="chip" data-r="合租">合租</button>
+      </div>
+    </div>
+    <div class="row">
+      <p class="label">预算上限</p>
+      <div class="chips" id="priceChips"></div>
+    </div>
+    <button class="primary" id="btnSearch">开始找房</button>
+    <div class="status" id="status"></div>
   </div>
 
-  <div id="skeletonBox"></div>
-  <div class="results" id="results"></div>
-
-  <p class="tip" id="footerTip">
-    零算力模式全部在手机本地完成，不发一次网络请求。
-  </p>
+  <div id="listBox"></div>
+  <p class="footer-note">只展示「已核验上架」的房源；楼栋号与联系方式不对外公开。</p>
 </div>
 
-<div class="sheet-mask" id="mask"></div>
-<div class="sheet" id="sheet">
-  <h3>云端增强设置</h3>
-  <p>填一次就行，存在本机浏览器里。留空则只用零算力模式。</p>
-  <div class="row">
-    <p class="label">接口地址（OpenAI 兼容）</p>
-    <input id="cfgBase" type="text" placeholder="https://api.deepseek.com/v1" />
-  </div>
-  <div class="row">
-    <p class="label">模型名</p>
-    <input id="cfgModel" type="text" placeholder="deepseek-chat" />
-  </div>
-  <div class="row">
-    <p class="label">API Key</p>
-    <input id="cfgKey" type="password" placeholder="sk-..." />
-  </div>
-  <div class="actions">
-    <button class="cancel" id="cfgCancel">取消</button>
-    <button class="save" id="cfgSave">保存</button>
-  </div>
-</div>
-
-<script src="./copy-core.js"></script>
-<script src="./prompt.js"></script>
+<script src="./hd-config.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
 <script>
 (function () {
   'use strict';
-
-  var CORE = window.HDCopyCore;
-  var PLATFORMS = window.HDPrompt.PLATFORMS;
-  var CFG_KEY = 'hd_copy_cfg_v1';
+  var A = window.HDApi;
+  var CITIES = (HD.cities && HD.cities.CITIES) || [];
+  var ROOMS = HD.schema.LISTING_FIELDS.rooms;
 
   var state = {
-    engine: 'local',
     vertical: 'rental',
-    tab: 'topic',
-    platforms: ['xhs', 'douyin', 'sph', 'kuaishou'],
-    style: '',
-    cloudReady: false,
-    busy: false
+    city: '重庆',
+    district: '',
+    rooms: '',
+    rentType: '',
+    maxPrice: 0,
+    keyword: ''
   };
 
-  var $ = function (id) { return document.getElementById(id); };
+  var PRICE_TIERS = {
+    rental: [
+      { label: '不限', v: 0 }, { label: '1500 内', v: 1500 }, { label: '3000 内', v: 3000 },
+      { label: '5000 内', v: 5000 }, { label: '8000 内', v: 8000 }
+    ],
+    property: [
+      { label: '不限', v: 0 }, { label: '100 万内', v: 1000000 }, { label: '200 万内', v: 2000000 },
+      { label: '300 万内', v: 3000000 }, { label: '500 万内', v: 5000000 }
+    ]
+  };
 
-  // ---------- 内存里存配置，可选持久化 ----------
-  var cfg = { base: '', model: '', key: '' };
-  try {
-    var saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
-    cfg.base = saved.base || '';
-    cfg.model = saved.model || '';
-    cfg.key = saved.key || '';
-  } catch (e) {}
+  function $(id) { return document.getElementById(id); }
 
-  function shellOnline() {
-    return fetch('./api/health', { cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (j) { return !!(j && j.cloud); })
-      .catch(function () { return false; });
-  }
-
-  // ---------- 首次渲染选项 ----------
-  function renderChips() {
-    $('platformChips').innerHTML = PLATFORMS.map(function (p) {
-      var on = state.platforms.indexOf(p.key) >= 0;
-      return '<button class="chip' + (on ? ' on' : '') + '" data-p="' + p.key + '">' + p.name + '</button>';
-    }).join('');
-
-    var styles = [{ key: '', name: '自动轮换' }].concat(
-      (CORE.templates.SKELETONS || []).map(function (s) {
-        return { key: s.name, name: String(s.name).split('：')[0].split(':')[0] };
-      })
-    );
-    $('styleChips').innerHTML = styles.map(function (s) {
-      var on = state.style === s.key;
-      return '<button class="chip' + (on ? ' on' : '') + '" data-s="' + encodeURIComponent(s.key) + '">' + s.name + '</button>';
+  // 城市：只列有房源的常用城 + 全部 16 城
+  function renderCities() {
+    $('cityChips').innerHTML = CITIES.slice(0, 8).map(function (c) {
+      return '<button class="chip' + (c.name === state.city ? ' on' : '') + '" data-city="' + c.name + '">' + c.name + '</button>';
     }).join('');
   }
 
-  renderChips();
-
-  // ---------- 交互 ----------
-  document.querySelector('.engine').addEventListener('click', function (e) {
-    var btn = e.target.closest('button[data-engine]');
-    if (!btn) return;
-    var next = btn.getAttribute('data-engine');
-    if (next === 'cloud' && !state.cloudReady && !cfg.key) {
-      openSheet();
-      return;
-    }
-    setEngine(next);
-  });
-
-  function setEngine(v) {
-    state.engine = v;
-    $('engLocal').classList.toggle('on', v === 'local');
-    $('engCloud').classList.toggle('on', v === 'cloud');
-    var hint = $('engineHint');
-    if (v === 'local') {
-      hint.className = 'engine-hint';
-      hint.innerHTML = '本地模板拼装 · 不联网 · <b>不消耗 token</b> · 断网可用';
-      $('footerTip').textContent = '零算力模式全部在手机本地完成，不发一次网络请求。';
-    } else {
-      hint.className = 'engine-hint cloud';
-      hint.innerHTML = '云端大模型改写 · 每次生成会消耗额度，<b>按需切换</b>';
-      $('footerTip').textContent = '云端模式会调用模型接口；出稿后仍会做一遍本地合规扫描。';
-    }
+  function renderDistricts() {
+    var city = CITIES.filter(function (c) { return c.name === state.city; })[0];
+    var list = (city && city.districts) || [];
+    $('districtRow').style.display = list.length ? '' : 'none';
+    $('districtChips').innerHTML = ['<button class="chip' + (state.district === '' ? ' on' : '') + '" data-d="">不限</button>']
+      .concat(list.map(function (d) {
+        return '<button class="chip' + (d === state.district ? ' on' : '') + '" data-d="' + d + '">' + d + '</button>';
+      })).join('');
   }
 
-  document.querySelector('.seg').addEventListener('click', function (e) {
-    var btn = e.target.closest('button[data-vertical]');
-    if (!btn) return;
-    state.vertical = btn.getAttribute('data-vertical');
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (b) {
-      b.classList.toggle('on', b === btn);
+  function renderRooms() {
+    $('roomsChips').innerHTML = ['<button class="chip' + (state.rooms === '' ? ' on' : '') + '" data-m="">不限</button>']
+      .concat(ROOMS.map(function (r) {
+        return '<button class="chip' + (r === state.rooms ? ' on' : '') + '" data-m="' + r + '">' + r + '</button>';
+      })).join('');
+  }
+
+  function renderPrices() {
+    var tiers = PRICE_TIERS[state.vertical];
+    $('priceChips').innerHTML = tiers.map(function (t) {
+      return '<button class="chip' + (t.v === state.maxPrice ? ' on' : '') + '" data-p="' + t.v + '">' + t.label + '</button>';
+    }).join('');
+  }
+
+  function renderTabs() {
+    $('verticalChips').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-v]');
+      if (!b) return;
+      state.vertical = b.getAttribute('data-v');
+      state.maxPrice = 0;
+      Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+      $('rentTypeRow').style.display = state.vertical === 'rental' ? '' : 'none';
+      renderPrices();
+      search();
     });
-    $('topic').placeholder = state.vertical === 'property' ? '例如：首次买房怎么避开烂尾楼' : '例如：毕业季第一次租房怎么避坑';
-    $('remixTopic').placeholder = state.vertical === 'property' ? '例如：老破小能不能买' : '例如：押一付一要注意什么';
+  }
+
+  $('cityChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-city]');
+    if (!b) return;
+    state.city = b.getAttribute('data-city');
+    state.district = '';
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    renderDistricts();
+    search();
   });
 
-  document.querySelector('.tabs').addEventListener('click', function (e) {
-    var btn = e.target.closest('button[data-tab]');
-    if (!btn) return;
-    state.tab = btn.getAttribute('data-tab');
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (b) {
-      b.classList.toggle('on', b === btn);
-    });
-    $('panelTopic').style.display = state.tab === 'topic' ? '' : 'none';
-    $('panelRemix').style.display = state.tab === 'remix' ? '' : 'none';
+  $('districtChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-d]');
+    if (!b) return;
+    state.district = b.getAttribute('data-d');
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    search();
   });
 
-  $('platformChips').addEventListener('click', function (e) {
-    var btn = e.target.closest('button[data-p]');
-    if (!btn) return;
-    var k = btn.getAttribute('data-p');
-    var i = state.platforms.indexOf(k);
-    if (i >= 0) {
-      if (state.platforms.length === 1) return;
-      state.platforms.splice(i, 1);
-    } else {
-      state.platforms.push(k);
-    }
-    btn.classList.toggle('on');
+  $('roomsChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-m]');
+    if (!b) return;
+    state.rooms = b.getAttribute('data-m');
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    search();
   });
 
-  $('styleChips').addEventListener('click', function (e) {
-    var btn = e.target.closest('button[data-s]');
-    if (!btn) return;
-    state.style = decodeURIComponent(btn.getAttribute('data-s'));
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (b) {
-      b.classList.toggle('on', b === btn);
-    });
+  $('rentTypeChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-r]');
+    if (!b) return;
+    state.rentType = b.getAttribute('data-r');
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    search();
   });
 
-  // ---------- 出稿 ----------
-  $('btnTopic').addEventListener('click', function () {
-    var topic = $('topic').value.trim().slice(0, 60);
-    if (!topic) { setStatus('statusTopic', '先填一个选题', 'err'); return; }
-    run({ mode: 'topic', topic: topic });
+  $('priceChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-p]');
+    if (!b) return;
+    state.maxPrice = Number(b.getAttribute('data-p'));
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    search();
   });
 
-  $('btnRemix').addEventListener('click', function () {
-    var src = $('source').value.trim();
-    if (src.length < 12) { setStatus('statusRemix', '粘贴的文案太短，至少 12 个字', 'err'); return; }
-    run({ mode: 'remix', sourceText: src, topic: $('remixTopic').value.trim() });
+  var timer = null;
+  $('kw').addEventListener('input', function () {
+    clearTimeout(timer);
+    var v = this.value;
+    timer = setTimeout(function () { state.keyword = v; search(); }, 350);
   });
 
-  function setStatus(id, msg, kind) {
-    var el = $(id);
+  $('btnSearch').addEventListener('click', function () {
+    state.keyword = $('kw').value;
+    search();
+  });
+
+  function card(l) {
+    var sub = [l.city, l.district, l.community_name].filter(Boolean).join(' · ');
+    var tags = [];
+    if (l.rooms) tags.push(l.rooms);
+    if (l.area) tags.push(l.area + '㎡');
+    if (l.floor) tags.push(l.floor);
+    if (l.orientation) tags.push(l.orientation);
+    var vids = A.parseJsonArray(l.videos);
+    if (vids.length) tags.push('有视频');
+    return '<a class="item" href="./detail.html?id=' + l.id + '">' +
+      '<div class="thumb">房源</div>' +
+      '<div class="item-main">' +
+        '<div class="item-title">' + A.esc(l.title || '未命名房源') + '</div>' +
+        '<div class="item-sub">' + A.esc(sub) + '</div>' +
+        '<div class="item-tags">' + tags.map(function (t) {
+          return '<span class="tag' + (t === '有视频' ? ' video' : '') + '">' + A.esc(t) + '</span>';
+        }).join('') + '</div>' +
+        '<div class="item-price">' + A.fmtPrice(l) + '</div>' +
+      '</div></a>';
+  }
+
+  function setStatus(msg, kind) {
+    var el = $('status');
     el.textContent = msg || '';
     el.className = 'status' + (kind ? ' ' + kind : '');
   }
 
-  function setBusy(on) {
-    state.busy = on;
-    $('btnTopic').disabled = on;
-    $('btnRemix').disabled = on;
-    $('btnTopic').textContent = on ? '生成中…' : '生成文案';
-    $('btnRemix').textContent = on ? '生成中…' : '蒸馏并翻拍';
-  }
-
-  function run(job) {
-    if (state.busy) return;
-    setBusy(true);
-    setStatus(job.mode === 'topic' ? 'statusTopic' : 'statusRemix', '');
-
-    var t0 = Date.now();
-    setTimeout(function () {
-      try {
-        var out = state.engine === 'local' ? localRun(job) : null;
-        if (out) {
-          render(out.results, out.skeleton);
-          setStatus(job.mode === 'topic' ? 'statusTopic' : 'statusRemix',
-            '完成 · ' + out.results.length + ' 条 · ' + (Date.now() - t0) + 'ms · 0 token', 'ok');
-          setBusy(false);
-          return;
-        }
-        cloudRun(job);
-      } catch (err) {
-        setStatus(job.mode === 'topic' ? 'statusTopic' : 'statusRemix', (err && err.message) || '生成失败', 'err');
-        setBusy(false);
+  function search() {
+    $('listBox').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    $('countBadge').textContent = '检索中';
+    setStatus('');
+    A.listListings({
+      vertical: state.vertical,
+      city: state.city,
+      district: state.district,
+      rooms: state.rooms,
+      rentType: state.rentType,
+      maxPrice: state.maxPrice,
+      keyword: state.keyword
+    }).then(function (list) {
+      $('countBadge').textContent = list.length + ' 套';
+      if (!list.length) {
+        $('listBox').innerHTML = '<div class="empty">这个条件下暂时没有已核验的房源<br/>换个区域或放宽预算试试</div>';
+        return;
       }
-    }, 30);
-  }
-
-  function localRun(job) {
-    if (job.mode === 'topic') {
-      return {
-        results: CORE.copy.generateFromTopic({
-          vertical: state.vertical,
-          topic: job.topic,
-          platformKeys: state.platforms,
-          style: state.style
-        })
-      };
-    }
-    var d = CORE.copy.distillFromText({
-      vertical: state.vertical,
-      topic: job.topic,
-      sourceText: job.sourceText
-    });
-    return { results: d.results, skeleton: d.skeleton };
-  }
-
-  function cloudRun(job) {
-    var flags = [];
-    job.mode === 'topic' ? setStatus('statusTopic', '云端生成中…') : setStatus('statusRemix', '云端生成中…');
-
-    shellOnline().then(function (online) {
-      if (online) return postProxy(job);
-      if (cfg.key && cfg.base) return postDirect(job);
-      throw new Error('云端未配置：点右上角「云端增强」会弹出设置，填接口地址和 Key；或先用零算力模式');
-    }).then(function (results) {
-      render(results, '');
-      var id = job.mode === 'topic' ? 'statusTopic' : 'statusRemix';
-      setStatus(id, '完成 · ' + results.length + ' 条 · 云端模式', 'ok');
-      setBusy(false);
+      $('listBox').innerHTML = '<div class="list">' + list.map(card).join('') + '</div>';
     }).catch(function (err) {
-      var id = job.mode === 'topic' ? 'statusTopic' : 'statusRemix';
-      setStatus(id, (err && err.message) || '云端失败，可切回零算力模式', 'err');
-      setBusy(false);
+      $('countBadge').textContent = '出错';
+      $('listBox').innerHTML = '<div class="empty">' + A.esc(err.message || '加载失败') + '</div>';
+      setStatus('数据加载失败：' + (err.message || ''), 'err');
     });
   }
-
-  function postProxy(job) {
-    return fetch('./api/llm', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: job.mode,
-        vertical: state.vertical,
-        topic: job.topic || '',
-        sourceText: job.sourceText || '',
-        platforms: state.platforms,
-        style: state.style
-      })
-    }).then(readJson);
-  }
-
-  function postDirect(job) {
-    var base = cfg.base.replace(/\/+$/, '');
-    var sys = '你是房产/租房行业的短视频文案编辑。只输出 JSON，不要解释。';
-    var user = window.HDPrompt.build({
-      mode: job.mode,
-      vertical: state.vertical,
-      topic: job.topic || '',
-      sourceText: job.sourceText || '',
-      platforms: state.platforms,
-      style: state.style
-    });
-    return fetch(base + '/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
-      body: JSON.stringify({
-        model: cfg.model || 'deepseek-chat',
-        messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
-        temperature: 0.8
-      })
-    }).then(readJson).then(function (j) {
-      var txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-      if (!txt) throw new Error('模型没返回内容');
-      return window.HDPrompt.parse(txt);
-    });
-  }
-
-  function readJson(r) {
-    return r.text().then(function (t) {
-      var j;
-      try { j = JSON.parse(t); } catch (e) { throw new Error('接口返回不是 JSON（' + r.status + '）'); }
-      if (!r.ok) throw new Error((j && j.error) || ('请求失败 ' + r.status));
-      return j;
-    });
-  }
-
-  // ---------- 渲染 ----------
-  function render(results, skeleton) {
-    var box = $('skeletonBox');
-    box.innerHTML = skeleton ? '<div class="skeleton">' + esc(skeleton) + '</div>' : '';
-
-    $('results').innerHTML = results.map(function (r, i) {
-      var risk = [];
-      try {
-        var scan = CORE.compliance.scanText(r.text, { vertical: state.vertical });
-        if (scan && !scan.passed) {
-          (scan.hits || []).forEach(function (h) {
-            if (h.level === 'block') (h.matched || []).forEach(function (w) { if (risk.indexOf(w) < 0) risk.push(w); });
-          });
-        }
-      } catch (e) {}
-      var meta = countChars(r.text) + ' 字' + (risk.length ? ' · ⚠ ' + risk.slice(0, 2).join('、') : '');
-      return [
-        '<div class="out">',
-        '<div class="out-head"><span class="name">' + esc(r.platformName) + '</span>',
-        '<span class="meta' + (risk.length ? ' risk' : '') + '">' + esc(meta) + '</span></div>',
-        '<div class="out-body">' + esc(r.text) + '</div>',
-        '<div class="out-foot">',
-        '<button data-copy="' + i + '">复制文案</button>',
-        '</div></div>'
-      ].join('');
-    }).join('');
-
-    window.__lastResults = results;
-    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  $('results').addEventListener('click', function (e) {
-    var btn = e.target.closest('button[data-copy]');
-    if (!btn) return;
-    var idx = Number(btn.getAttribute('data-copy'));
-    var item = (window.__lastResults || [])[idx];
-    if (!item) return;
-    copyText(item.text).then(function () {
-      btn.textContent = '已复制';
-      btn.classList.add('copied');
-      setTimeout(function () { btn.textContent = '复制文案'; btn.classList.remove('copied'); }, 1600);
-    });
-  });
-
-  function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text).catch(function () { return fallbackCopy(text); });
-    }
-    return Promise.resolve(fallbackCopy(text));
-  }
-
-  function fallbackCopy(text) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch (e) {}
-    document.body.removeChild(ta);
-  }
-
-  function countChars(t) { return String(t || '').replace(/\s/g, '').length; }
-
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  // ---------- 设置面板 ----------
-  function openSheet() {
-    $('cfgBase').value = cfg.base;
-    $('cfgModel').value = cfg.model;
-    $('cfgKey').value = cfg.key;
-    $('mask').classList.add('show');
-    $('sheet').classList.add('show');
-  }
-  function closeSheet() {
-    $('mask').classList.remove('show');
-    $('sheet').classList.remove('show');
-  }
-  $('mask').addEventListener('click', closeSheet);
-  $('cfgCancel').addEventListener('click', closeSheet);
-  $('cfgSave').addEventListener('click', function () {
-    cfg.base = $('cfgBase').value.trim();
-    cfg.model = $('cfgModel').value.trim();
-    cfg.key = $('cfgKey').value.trim();
-    try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
-    closeSheet();
-    if (cfg.key && cfg.base) {
-      state.cloudReady = true;
-      setEngine('cloud');
-    }
-  });
-
-  // 长按标题也能调出设置（不显眼，避免误触）
-  document.querySelector('.brand b').addEventListener('longpress', openSheet);
 
   // ---------- 启动 ----------
-  // ?demo=1 自动跑一次示例：方便验收截图，也方便第一次打开就知道怎么用
-  try {
-    var qs = new URLSearchParams(location.search);
-    if (qs.get('demo') === '1') {
-      $('topic').value = state.vertical === 'property' ? '老破小到底能不能买' : '押一付一到底怎么算';
-      setTimeout(function () { $('btnTopic').click(); }, 120);
-    }
-  } catch (e) {}
-
-  shellOnline().then(function (online) {
-    state.cloudReady = online;
-    $('badge').textContent = online ? 'v1 · 本地内核 + 云端已接' : 'v1 · 本地内核';
-    if (online) $('footerTip').textContent = '默认零算力；切到云端增强才调用模型，按次计费。';
-  });
+  renderCities();
+  renderDistricts();
+  renderRooms();
+  renderPrices();
+  renderTabs();
+  A.tabs('find');
+  search();
 })();
 </script>
 </body>
