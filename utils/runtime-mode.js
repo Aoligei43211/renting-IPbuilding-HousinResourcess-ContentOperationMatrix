@@ -3,30 +3,40 @@
 // 背景：个人主体提审必须提交「降级版」（无云端 AI 入口、无视频蒸馏、措辞为条件筛选）。
 // public-config.js 的 reviewMode=true 是提审基线，保持不变——审核从后台打开提审包时
 // envVersion 也可能是 develop（微信官方文档：提交代码审核时默认使用开发版审核），
-// 因此不能只靠 envVersion 判断，必须再叠加一个「本地启动口令」双条件。
+// 因此不能只靠 envVersion 判断，必须再叠加「当前会话内由主管理员长按解锁」这一条件。
 //
-// 双条件同时满足才解锁完整工作台：
+// 解锁条件（两条同时满足）：
 //   1) envVersion === 'develop'（开发者工具 / 真机调试；体验版 trial、正式版 release 不满足）
-//   2) 满足以下任一本地口令信号：
-//      a) 启动参数 query.devunlock === UNLOCK_VALUE（自定义编译模式）
-//      b) 本地 storage 里已记住口令（长按解锁 / 曾经用 a 成功解锁过）
+//   2) 当前会话内已由主管理员长按标题解锁（见 pages/admin/admin.js 的 onDebugUnlock）
 //
-// 为什么要 storage 兜底：真机调试热启动时 getLaunchOptionsSync() 返回的仍是
-// 上次冷启动的参数，自定义编译模式的启动参数会「丢失」，导致 a 判定失败。
-// 因此额外读 getEnterOptionsSync()，并允许在本地 storage 记住解锁态。
+// 关键改动（2026-11-25）：解锁态**只保存在进程内存**，不写 storage。
+// 因为 storage 会在普通重新编译时被读回，导致「普通编译进后台也自动解锁」，
+// 与「只有长按才解锁」的预期不符，也容易被审核员在 develop 环境下看到完整版。
+// 现在每次小程序重新启动（重新编译 / 重新扫码 / 杀进程重进）都回到干净降级版，
+// 只有 develop + 主管理员本人长按才在当前会话内解锁。
 //
 // 用途：让管理员在个人主体、线上保持降级版的前提下，本地自用完整工作台
 // （云端增强、视频蒸馏、转成视频）。不涉及任何业务数据，只读环境标识。
 //
-// 解锁方法见 docs/DEVICE-TEST.md §2.2：开发者工具「添加编译模式」→ 启动参数填
-// devunlock=<口令>；或管理员后台长按标题直接解锁（仅 develop 生效）。
+// 进入方式见 docs/DEVICE-TEST.md §2.2：开发者工具「编译」进管理员后台 →
+// 主管理员本人长按标题直接解锁（无口令）。
 var publicConfig = require('../public-config.js');
 
 var UNLOCK_KEY = 'devunlock';
-// 本地自用口令。写在代码包里仅用于挡住普通访问，不是安全边界；
+// 本地自用口令（启动参数备用通道）。写在代码包里仅用于挡普通访问，不是安全边界；
 // 真正保证线上干净的是「线上 envVersion=release 永不满足 develop 条件」。
 var UNLOCK_VALUE = 'local-full-2026';
-var STORAGE_KEY = 'dev_full_unlock';
+var OLD_STORAGE_KEY = 'dev_full_unlock'; // 历史版本遗留键，启动时清理，不再使用
+
+// 会话内解锁态：仅存内存。小程序进程结束即失效，重新编译必回到降级版。
+var sessionUnlocked = false;
+
+// 清理旧版本写进 storage 的解锁态，防止残留键被误用或被审核环境读到。
+try {
+  if (typeof wx !== 'undefined' && typeof wx.removeStorageSync === 'function') {
+    wx.removeStorageSync(OLD_STORAGE_KEY);
+  }
+} catch (e) {}
 
 function envVersion() {
   try {
@@ -57,57 +67,44 @@ function launchQuery() {
   return merged;
 }
 
-function rememberedUnlock() {
-  try {
-    if (typeof wx === 'undefined' || typeof wx.getStorageSync !== 'function') return false;
-    return wx.getStorageSync(STORAGE_KEY) === UNLOCK_VALUE;
-  } catch (e) {
-    return false;
-  }
+// 会话内是否已解锁（主管理员长按后置位）
+function sessionHasUnlock() {
+  return sessionUnlocked === true;
 }
 
-// 本地持久化解锁态：仅开发版可写，线上/体验版调用一律无效。
+// 会话内解锁：仅开发版可置位，且只存内存，不写 storage。
 function unlockLocally() {
   if (envVersion() !== 'develop') return false;
-  try {
-    if (typeof wx === 'undefined' || typeof wx.setStorageSync !== 'function') return false;
-    wx.setStorageSync(STORAGE_KEY, UNLOCK_VALUE);
-    return true;
-  } catch (e) {
-    return false;
-  }
+  sessionUnlocked = true;
+  return true;
 }
 
 function clearUnlock() {
-  try {
-    if (typeof wx !== 'undefined' && typeof wx.removeStorageSync === 'function') {
-      wx.removeStorageSync(STORAGE_KEY);
-    }
-  } catch (e) {}
+  sessionUnlocked = false;
 }
 
-// 诊断信息：管理员后台长按入口可查看，便于定位「按步骤操作仍看不到」的原因。
+// 诊断信息（仅供排查；长按入口已不再弹诊断窗）
 function diagnose() {
   return {
     envVersion: envVersion(),
     launchQuery: launchQuery(),
     launchHasKey: launchQuery()[UNLOCK_KEY] === UNLOCK_VALUE,
-    remembered: rememberedUnlock(),
+    sessionUnlocked: sessionHasUnlock(),
     reviewMode: isReviewMode(),
   };
 }
 
-// 是否本地开发者工具 + 带解锁口令（启动参数或已记住）
+// 是否本地开发者工具 + 当前会话已解锁（启动参数备用通道 或 主管理员长按）
 function isDevUnlocked() {
   if (envVersion() !== 'develop') return false;
   if (launchQuery()[UNLOCK_KEY] === UNLOCK_VALUE) return true;
-  if (rememberedUnlock()) return true;
+  if (sessionHasUnlock()) return true;
   return false;
 }
 
 // 是否处于「提审降级版」：线上、体验版、审核、普通开发版一律 true。
-// 只有管理员本地带口令的开发版，或显式把 public-config.reviewMode 改成 false
-// （企业主体正式版），才返回 false 解锁完整能力。
+// 只有 develop + 会话内主管理员长按解锁，或显式把 public-config.reviewMode
+// 改成 false（企业主体正式版），才返回 false 解锁完整能力。
 function isReviewMode() {
   if (!publicConfig.reviewMode) return false;
   if (isDevUnlocked()) return false;
@@ -124,5 +121,4 @@ module.exports = {
   diagnose: diagnose,
   UNLOCK_KEY: UNLOCK_KEY,
   UNLOCK_VALUE: UNLOCK_VALUE,
-  STORAGE_KEY: STORAGE_KEY,
 };

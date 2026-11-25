@@ -276,7 +276,7 @@ hedong/
 | 视频抽帧 → 多模态解析（抽帧 + ASR + 字幕）    | `utils/distill.js` `distillFromFrames`                 | ✅  |
 | IP 方法论选题框架 · 四维批量生成            | `utils/distill.js` `generateFrameworkBatch`            | ✅  |
 | 零算力文案（本地模板拼装 + 合规自愈 + 换一批）      | `utils/local-copy.js` `data/copy-templates.js`          | ✅  |
-| 本地自用完整工作台（线上保持提审降级版；开发版下仅主管理员长按后台标题免口令解锁云端增强/视频蒸馏，审核员及他人长按无反应） | `utils/runtime-mode.js` · `pages/admin/admin.js` · `docs/DEVICE-TEST.md` §2.2 | ✅  |
+| 本地自用完整工作台（线上保持提审降级版；开发版下仅主管理员长按后台标题免口令解锁云端增强/视频蒸馏，解锁态仅存会话、重新编译即回降级版，审核员及他人长按无反应） | `utils/runtime-mode.js` · `pages/admin/admin.js` · `docs/DEVICE-TEST.md` §2.2 | ✅  |
 | 分享归因（转发卡片带 ref · 首次绑定不可改 · 末次来源追溯） | `utils/growth.js` `server/db/2026-11-24-share-referral-points.sql` | ✅  |
 | 邀请漏斗与积分账本（入口在「发布与管理房源」，主管理员加减；联系房源扣积分：机构扣转载者/发布者、个人房源扣发起用户，各 20 分） | `pages/growth/growth` · `pages/manage/manage` · `admin_adjust_points` · `spend_points_for_contact` | ✅ 已上线 |
 | 房源位置导航（详情页一键打开微信地图，只到小区级、不暴露门牌） | `pages/listing/listing` `openMap` | ✅  |

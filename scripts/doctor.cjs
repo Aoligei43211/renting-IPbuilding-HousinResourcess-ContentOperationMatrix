@@ -423,14 +423,26 @@ if (exists(SDK_VENDOR)) {
     && /!publicConfig\.reviewMode/.test(runtimeSrc)
     && /isDevUnlocked\(\)\s*\)\s*return false/.test(runtimeSrc)
     && /getEnterOptionsSync/.test(runtimeSrc)
-    && /unlockLocally/.test(runtimeSrc)
+    && /sessionHasUnlock\(\)/.test(runtimeSrc)
+    && /sessionUnlocked\s*=\s*true/.test(runtimeSrc)
     && /onDebugUnlock/.test(adminSrcB)
     && /bindlongpress="onDebugUnlock"/.test(read('pages/admin/admin.wxml'))
     && /runtime-mode\.js/.test(adminSrcB)
     && /runtime-mode\.js/.test(studioSrcB)) {
-    pass('本地开发版自动解锁完整工作台', '双条件：envVersion=develop 且带本地口令（启动参数或长按解锁）才解锁；补 getEnterOptionsSync + storage 兜底解决真机调试热启动丢参数；审核版虽 develop 但不带口令，线上 release 永不满足，线上保持干净降级版');
+    pass('本地开发版自动解锁完整工作台', '双条件：envVersion=develop 且当前会话内由主管理员长按解锁才解锁；getEnterOptionsSync 兜底热启动；解锁态只存内存；线上 release 永不满足，保持干净降级版');
   } else {
-    fail('本地解锁机制缺失或不安全', '需 utils/runtime-mode.js 双条件判定 + getEnterOptionsSync/unlockLocally 兜底 + 后台长按入口 + admin/studio 接入；不能只靠 envVersion（审核版同为 develop）');
+    fail('本地解锁机制缺失或不安全', '需 utils/runtime-mode.js 双条件判定 + getEnterOptionsSync/sessionUnlocked 会话态 + 后台长按入口 + admin/studio 接入；不能只靠 envVersion（审核版同为 develop）');
+  }
+
+  // 解锁态不得持久化：否则普通重新编译（develop）会自动读回解锁态，
+  // 「只有长按才解锁」失效，审核员在 develop 环境也可能看到完整工作台。
+  if (!/setStorageSync/.test(runtimeSrc)
+    && !/getStorageSync/.test(runtimeSrc)
+    && /sessionUnlocked\s*=\s*false/.test(runtimeSrc)
+    && /removeStorageSync\(OLD_STORAGE_KEY\)/.test(runtimeSrc)) {
+    pass('解锁态仅存会话不持久化', 'runtime-mode.js 不写/不读 storage 解锁键，解锁态只存内存变量，每次重新编译必回干净降级版；历史 dev_full_unlock 残留键启动时清理');
+  } else {
+    fail('解锁态被持久化，普通编译可能自动解锁', 'runtime-mode.js 禁止 setStorageSync/getStorageSync 解锁态，须用内存 sessionUnlocked 并清理旧 dev_full_unlock 键');
   }
 
   // 长按解锁只认主管理员本人、且无任何口令输入/提示弹窗：
