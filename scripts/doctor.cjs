@@ -53,6 +53,12 @@ var pkg = {};
 try { pkg = JSON.parse(read('package.json') || '{}'); } catch (e) { pkg = {}; }
 if (pkg.name === 'hedong-property-mp') pass('package.json 名称正规');
 else fail('package.json 名称异常', String(pkg.name));
+// 发布沙箱会先安装依赖，任何一个拉不到的包都会让整次发布失败（2026-11-25 踩过：
+// 代码早就不用 @tencent-ai/workbuddy-cloud-sdk，但 package.json 还留着 dev 预发布版本 → 发布报「依赖安装失败」）。
+// 云服务 SDK 已固化到 vendor/，小程序侧必须零第三方依赖。
+var depKeys = Object.keys(pkg.dependencies || {});
+if (!depKeys.length) pass('发布包零第三方依赖', 'package.json 无 dependencies：SDK 用 vendor/ 本地副本，发布沙箱无需联网装包');
+else fail('发布包有第三方依赖，发布可能失败', '发现 ' + depKeys.join(', ') + '；代码已用 vendor/ 本地副本，请移除 dependencies（如需服务端依赖，放到 server/ 下单独声明）');
 var wantScripts = ['test', 'test:douyin', 'test:social', 'test:video', 'check:docs', 'start:douyin', 'start:social', 'start:video'];
 var missScripts = wantScripts.filter(function (s) { return !(pkg.scripts || {})[s]; });
 if (!missScripts.length) pass('npm 脚本齐全（' + wantScripts.length + ' 个）');

@@ -23,7 +23,7 @@ cd hedong
 npm install                 # 只装开发工具（小程序运行时零第三方依赖）
 npm run hooks:install       # 恢复 pre-push 校验
 npm test                    # 应看到 52/30/71/26/9 全绿 + 文档 76 项
-node scripts/doctor.cjs     # 应看到 51 passed / 0 failed
+node scripts/doctor.cjs     # 应看到 52 passed / 0 failed
 ```
 
 然后用微信开发者工具「导入项目」选这个目录，AppID `wxb9f6d6bc2baccbb0`，编译即可。
@@ -65,7 +65,7 @@ node scripts/doctor.cjs     # 应看到 51 passed / 0 failed
 | 快照日期 | 2026-11-24 |
 | 快照提交 | 以 zip 内 `.git` 为准：解压后 `git log -1` 即当天主线 HEAD（本轮为「邀请积分入口并入发布管理页」之后的版本） |
 | 页面数 | 13 |
-| 自测 | 抖音 52 · 多平台 30 · 视频 71 · 运维 26 · 路由 9（共 188）· 文档 76 · SQL 10 · 预检 51 |
+| 自测 | 抖音 52 · 多平台 30 · 视频 71 · 运维 26 · 路由 9（共 188）· 文档 76 · SQL 10 · 预检 52 |
 | 云端脚本 | 9 个（均已执行，台账见 `server/db/README.md`） |
 
 ### 未完成（下次接着做）

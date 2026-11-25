@@ -183,6 +183,12 @@ WARN project.config.json appid 仍是游客号 :: 真机预览/插件/云服务/
 
 **一个附带影响**：绑定期间服务器域名由 WorkBuddy 侧配置，通常已包含 `mp-api.app.workbuddy.host`。如果你曾自己加过 `baokuan-copy-gen.app.workbuddy.host`（视频服务），重绑后可能被服务商配置覆盖，表现为「转成视频」失败；视频功能在开发版（工具里勾「不校验合法域名」）始终可用。
 
+**分享面板点「发布」报「小程序依赖安装失败，请检查网络和项目依赖配置后重试」**（2026-11-25 踩过并已修）：
+
+发布前沙箱会先 `npm install`。当时 `package.json` 还留着代码早已不用的 `@tencent-ai/workbuddy-cloud-sdk`（dev 预发布版本），沙箱拉不到它，整次发布就失败——注意这**和网络无关**，是你项目自己的依赖声明问题。
+
+处理：`package.json` 的 `dependencies` 必须为空。云服务 SDK 已固化在 `vendor/workbuddy-cloud-sdk.js`，小程序侧是零第三方依赖，`npm install` 无事可做就必然成功。`package-lock.json` 也要同步删掉对应条目、并让 `name`/`version` 与 `package.json` 一致（否则 `npm ci` 会报 lock 与 pkg 不同步）。doctor 已加「发布包零第三方依赖」断言防回归。
+
 ---
 
 ## 2. 怎么上真机（三种方式，按目的选）
