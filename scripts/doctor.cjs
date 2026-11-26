@@ -154,6 +154,44 @@ if (!genieFiles.length) {
   else fail('应用卡 localDir 被改到子目录', cardBad.join(', ') + ' 的 localDir 不是工程根目录，预览会报「未找到 app.json」；跑 npm run card:fix 修正');
 }
 
+// h5 是自包含发布包：任何相对 require 都必须能在 h5 内部解析到真实文件。
+// 2026-11-26 扫出一处层级错误：server/video/lowcost.js 写成 require('../tokenhub.js')
+// （实际应为同目录 ./tokenhub.js），provider=free 时走不到，一旦切 lowcost 就 MODULE_NOT_FOUND。
+// 生成物 hd-core.js 是浏览器包（自带 __require 模块表），其 require 字符串不是磁盘路径，跳过。
+function h5JsFiles(dir, out) {
+  out = out || [];
+  var entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return out; }
+  entries.forEach(function (ent) {
+    if (ent.name === 'node_modules') return;
+    var p = path.join(dir, ent.name);
+    if (ent.isDirectory()) h5JsFiles(p, out);
+    else if (/\.js$/.test(ent.name)) out.push(p);
+  });
+  return out;
+}
+function resolveRequire(fromFile, spec) {
+  var base = path.resolve(path.dirname(fromFile), spec);
+  var cands = [base, base + '.js', base + '.json', path.join(base, 'index.js'), path.join(base, 'index.json')];
+  return cands.some(function (c) { try { return fs.statSync(c).isFile(); } catch (e) { return false; } });
+}
+var h5Dir = path.join(root, 'h5');
+var h5Bad = [];
+h5JsFiles(h5Dir).forEach(function (file) {
+  if (/wbc-sdk\.js$|hd-core\.js$/.test(file)) return;
+  var src = '';
+  try { src = fs.readFileSync(file, 'utf8'); } catch (e) { return; }
+  src.split(/\r?\n/).forEach(function (line, i) {
+    var code = line.replace(/\/\/.*$/, '');           // 去掉行注释，避免把用法示例当代码
+    var re = /require\(\s*['"](\.[^'"]+)['"]\s*\)/g, m;
+    while ((m = re.exec(code))) {
+      if (!resolveRequire(file, m[1])) h5Bad.push(path.relative(h5Dir, file) + ':' + (i + 1) + ' → ' + m[1]);
+    }
+  });
+});
+if (!h5Bad.length) pass('h5 相对 require 全部可解析', '发布包自包含，不依赖 h5 之外的目录');
+else fail('h5 内有无处可寻的 require', h5Bad.slice(0, 5).join('; ') + (h5Bad.length > 5 ? ' 等 ' + h5Bad.length + ' 处' : ''));
+
 function packSize(dir, rel) {
   var total = 0, entries;
   try { entries = fs.readdirSync(dir); } catch (e) { return 0; }

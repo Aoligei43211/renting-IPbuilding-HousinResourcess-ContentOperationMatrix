@@ -43,7 +43,7 @@ async function renderTalking(cfg, input) {
   if (!ready(cfg)) return dryResult(cfg, seconds);
 
   // 有凭证且显式关闭 dryRun 时才真正发请求
-  var tokenhub = require('../tokenhub.js');
+  var tokenhub = require('./tokenhub.js');
   var payload = {
     Model: cfg.lowcostModel || 'image-avatar',
     AvatarKey: cfg.lowcostAvatarKey || '',       // 公模/已克隆形象 ID

@@ -93,6 +93,21 @@ h5/
 - **登录方式由微信决定**：平台走的是开放平台 `snsapi_login`（扫码登录）。微信里打开会尝试快速授权，桌面浏览器弹二维码；同一套流程，前端不做客户端判断。
 - **自检**：打开 `/authcheck.html` 看 `result=ok` 并拿到 `authorize` 地址，说明开关已开；报「未打开微信登录」则要去管理界面打开该应用的微信登录开关。
 
+## 路径自包含（2026-11-26 全量扫过）
+
+`h5/` 是**独立发布包**：拷到别处、换个机器都能直接 `node server.js` 跑起来。据此定了三条规矩，`doctor` 有断言守着（`PASS h5 相对 require 全部可解析`）：
+
+| 规矩 | 原因 |
+|---|---|
+| 不用绝对路径 | 全目录 0 处盘符路径（`C://...`）。入口一律 `__dirname` 起算：`PUBLIC_DIR`、`.env`、`video-service/` 都是相对自身 |
+| `require` 不许跳出 `h5` | 跳出就说明发布包缺文件。唯一例外是构建产物 `hd-core.js`——它的 `require('data/...')` 是自带 `__require` 模块表里的 id，不是磁盘路径，扫描时排除 |
+| 端口只听 `process.env.PORT` | 沙箱注入端口，写死会起不来；本地默认 8080，`PORT` 优先 |
+
+两个**看起来像**写死、其实不是的地方，别误改：
+
+- `server.js` 里 `LLM_BASE_URL` 默认 `https://api.deepseek.com/v1`——只是默认值，`h5/.env` 或环境变量可覆盖；不填 key 时 `/api/llm` 返回 501，页面自动只用零算力模式。
+- `h5/package.json` 的 `"build": "node ../scripts/build-h5.cjs"`——**只给本地开发用**，指向工程根目录。发布沙箱只跑 `npm start`，不会碰它；但如果把 `h5/` 单独拷出去，这条脚本会失效，改模板请在工程根目录跑 `npm run build:h5`。
+
 ## 发布网页会改掉小程序预览的目录（每次发布后必看）
 
 `h5/` 与小程复用同一个应用卡 `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`。发布本目录时，平台会把卡片里的 `localDir` 改写成 `h5/`，于是小程序预览立刻报 **「未找到 app.json」**——`h5/` 是网页工程，没有 `app.json`，不是代码坏了。
