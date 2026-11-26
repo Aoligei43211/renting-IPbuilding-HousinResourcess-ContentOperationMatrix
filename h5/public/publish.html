@@ -377,11 +377,11 @@
     $('gate').innerHTML = '<div class="card gate">' +
       '<div style="font-size:34px">🔐</div>' +
       '<b>登录后才能发布房源</b>' +
-      '<p>房源要绑定到你的账号，核验和线索也都按账号归属。<br>微信内点一下即可授权，登录后自动回到这一页。</p>' +
-      '<button class="primary" type="button" id="btnLogin">微信登录</button>' +
+      '<p>房源要绑定到你的账号，核验和线索也都按账号归属。<br>用手机号 + 验证码登录，一次登录长期有效，登录后自动回到这一页。</p>' +
+      '<button class="primary" type="button" id="btnLogin">手机号登录</button>' +
       '</div>';
     $('btnLogin').onclick = async function () {
-      var r = await HDAuth.signInWithWechat();
+      var r = await HDAuth.openLoginSheet();
       if (r && r.error) setStatus(r.error, 'err');
     };
   }

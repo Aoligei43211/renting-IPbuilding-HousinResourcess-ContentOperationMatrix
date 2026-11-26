@@ -23,7 +23,7 @@
 
 14 项全部有对应页面，其中「视频合成 / 视频预览」合并为一页，所以是 13 个 HTML。
 
-**仍然不等价的四项（平台边界，不是没做）**：微信分享卡片自定义、小程序码、附近的小程序、`wx.login` 静默登录。替代方案是链接分享 + 微信网页授权登录。
+**仍然不等价的四项（平台边界，不是没做）**：微信分享卡片自定义、小程序码、附近的小程序、`wx.login` 静默登录。替代方案是链接分享 + 手机号验证码登录（微信扫码只作电脑端备选）。
 
 ### 写操作的身份来源
 
@@ -90,9 +90,9 @@ h5/
     hd-core.js     构建产物，勿手改：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}
     hd-config.js   构建产物，勿手改：从 public-config.js 生成（endpoint / publishableKey / oauthRelayBaseUrl / 客服电话）
     prompt.js      云端提示词与返回解析（前后端共用，唯一源头）
-    auth.js        微信登录：SDK 发起 + Relay 回调 + 登录态控件
+    auth.js        登录：手机号验证码（主）+ 微信扫码（电脑）+ 主管理员认领 + 登录态控件
     wbc-sdk.js     云服务 SDK 的 IIFE 产物（本地托管，不依赖境外 CDN）
-    authcheck.html 运维自检页：报告当前域名能否发起微信登录（不真的跳转）
+    authcheck.html 运维自检页：环境判定、手机号通道、扫码 scope、主管理员状态（不发短信、不跳转）
   server.js        零依赖 Node 服务：静态托管 + /api/llm + 视频接口（同端口）
   video-service/   构建产物，勿手改：scripts/build-h5.cjs 从 deploy-video 同步
   .env.example     云端增强的环境变量样例
@@ -104,14 +104,34 @@ h5/
 - **互不打包**：`h5/` 已写进 `project.config.json` 的 `packOptions.ignore`，不会进小程序上传包（doctor 有断言守着）。
 - **能力差异**：H5 拿不到小程序码、微信分享卡片、附近的小程序；链接在群里可能被折叠。日常自己用、手动发给客户看房足够。
 
-## 登录（微信网页授权）
+## 登录（手机号验证码为主，微信扫码为辅）
 
-- **不用自己申请公众号**：授权凭证由平台代持，中继地址来自云服务 `publicConfig.oauthRelayBaseUrl`（`public-config.js` 里只存这一个值，构建时注入 `hd-config.js`）。
-- **只能在已发布域名验证**：`redirectTo` 固定为站点根，Relay 会拒绝 `localhost`、局域网 IP 和预览地址。本地点了必然报错，这不是 bug。
+**为什么手机端不能扫码**：平台中继（`genie-baas/oauth/authorize?provider=wechat`）无论什么 UA 都 302 到
+`open.weixin.qq.com/connect/qrconnect`，scope 固定 `snsapi_login` —— 那是「电脑上拿手机扫屏幕」。
+手机自带微信时没法扫自己屏幕；想走公众号 `snsapi_base` 一键授权，需要自己的认证服务号，平台不提供。
+所以手机端**唯一可行**的免扫码方式是手机号 + 短信验证码（云服务原生 `sendOtp` / `verifyOtp`）。
+
+| 入口 | 手机微信内 | 电脑浏览器 |
+|---|---|---|
+| 手机号 + 验证码 | ✅ 主路径 | ✅ 可选 |
+| 微信扫码 | ❌ 自动隐藏（会提示扫不了自己屏幕） | ✅ 可选 |
+
+- **不用自己申请公众号**：扫码链路的授权凭证由平台代持，中继地址来自云服务 `publicConfig.oauthRelayBaseUrl`（`public-config.js` 只存这一个值，构建时注入 `hd-config.js`）。
+- **扫码只能在已发布域名验证**：`redirectTo` 固定为站点根，Relay 会拒绝 `localhost`、局域网 IP 和预览地址。本地点了必然报错，这不是 bug。
 - **回调只落站点根**：`/auth/callback` 这种子路径会 404（静态托管没有 history fallback），`code` 就丢了，所以别改成子路径，也别新建 callback.html。
 - **成功后必须清地址栏**：`?code=&state=&provider=` 是一次性的，留在地址栏再刷新就会重放已用过的 code，表现为「明明登录成功，刷新就失败」。`auth.js` 已处理。
-- **登录方式由微信决定**：平台走的是开放平台 `snsapi_login`（扫码登录）。微信里打开会尝试快速授权，桌面浏览器弹二维码；同一套流程，前端不做客户端判断。
-- **自检**：打开 `/authcheck.html` 看 `result=ok` 并拿到 `authorize` 地址，说明开关已开；报「未打开微信登录」则要去管理界面打开该应用的微信登录开关。
+- **登录面板统一**：所有页面只调 `HDAuth.openLoginSheet()`，不要直接调 `signInWithWechat()`（doctor 有断言守着），否则手机端会卡在二维码页。
+- **手机号注册要密码**：云端拒绝纯用户名注册，`auth.js` 用本机固定随机密码（`hd_phone_pw`）补齐，同一设备复用；换设备登录走的是登录不是注册，不需要密码。
+- **自检**：打开 `/authcheck.html`，能看到 `env=wechat-in-app|normal-browser`、`phone_login=endpoint-ok`、`wechat_scope=snsapi_login（仅电脑扫码）`、`owner_state={...}` 就说明三条链路都通。
+
+## 主管理员身份怎么落到手机号账号
+
+小程序主管理员的 uid 是 `wx:<openid>`，手机号登录拿到的是另一个 uid —— 两套账号，权限不通用。
+`我的` 页会读 `owner_inherit_state()`：还能绑定/继承时出现「继承为主管理员」按钮，点一次即完成。
+
+- 服务端三重校验（`server/db/2026-11-26-owner-phone-login.sql`）：必须已登录、手机号必须是**当前账号自己的**（取 `auth.jwt()->>'phone'` 或 `auth.users.phone_number`，不信客户端）、手机号必须在 `owner_phone_allow` 白名单。
+- **只迁移一次**：`owner_migrations` 有且只有一行；旧 `wx:` owner 降为 `admin` 保留历史，之后再换人只能走 `transfer_owner()`（需现任 owner 授权）。
+- 想换白名单手机号：改 `owner_phone_allow` 一行即可，别把白名单写进前端。
 
 ## 路径自包含（2026-11-26 全量扫过）
 

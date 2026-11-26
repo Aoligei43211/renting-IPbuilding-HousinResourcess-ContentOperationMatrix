@@ -109,8 +109,8 @@
     if (!st.signedIn) {
       $('gate').innerHTML = '<div class="card gate"><div style="font-size:34px">⚙️</div>' +
         '<b>需要管理员身份</b><p>登录完成会自动回到这一页。</p>' +
-        '<button class="primary" type="button" id="btnLogin">微信登录</button></div>';
-      $('btnLogin').onclick = function () { HDAuth.signInWithWechat(); };
+        '<button class="primary" type="button" id="btnLogin">手机号登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.openLoginSheet(); };
       return;
     }
     profile = await A.me();

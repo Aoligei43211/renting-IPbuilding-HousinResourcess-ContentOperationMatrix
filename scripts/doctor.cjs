@@ -124,6 +124,8 @@ if (/isVideoPath/.test(h5ServerSrc) && /video-service/.test(h5ServerSrc) && h5Vi
 }
 
 // 登录只有一个合法流程：SDK 发起 + Relay 回调。手写 fetch 或漏掉 relay 地址都会在线上才炸。
+// 手机端不能走扫码：relay 只给 qrconnect（scope=snsapi_login），手机扫不了自己的屏幕，
+// 所以手机号 + 验证码必须是主路径，扫码只在电脑上作为备选。
 var h5AuthSrc = read('h5/public/auth.js') || '';
 var h5IndexSrc = read('h5/public/index.html') || '';
 var h5CfgSrc = read('h5/public/hd-config.js') || '';
@@ -133,8 +135,34 @@ if (h5IndexSrc.indexOf('auth.js') < 0) loginGaps.push('首页未引入登录模�
 if (!/handleWechatWebCallback/.test(h5AuthSrc)) loginGaps.push('缺微信回调处理');
 if (!/redirectTo:\s*location\.origin/.test(h5AuthSrc)) loginGaps.push('redirectTo 必须是站点根');
 if (h5CfgSrc.indexOf('oauthRelayBaseUrl') < 0) loginGaps.push('hd-config 缺 oauthRelayBaseUrl');
-if (!loginGaps.length) pass('H5 微信登录链路完整', 'SDK 初始化 + Relay 回调 + 根路径回跳 + 地址栏清理');
-else fail('H5 微信登录链路缺件', loginGaps.join('；') + '（登录只能在已发布域名验证）');
+if (!/sendOtp/.test(h5AuthSrc) || !/verifyOtp/.test(h5AuthSrc)) loginGaps.push('缺手机号验证码登录（sendOtp/verifyOtp）');
+if (!/inWeChat\s*\(/.test(h5AuthSrc) || !/MicroMessenger/.test(h5AuthSrc)) loginGaps.push('缺微信内环境判断（手机内要拦掉扫码）');
+if (!/openLoginSheet/.test(h5AuthSrc)) loginGaps.push('缺统一登录面板 openLoginSheet');
+if (!loginGaps.length) pass('H5 登录链路完整', '手机号验证码为主路径 + 电脑端扫码备选 + Relay 回调 + 根路径回跳');
+else fail('H5 登录链路缺件', loginGaps.join('；') + '（登录只能在已发布域名验证）');
+
+// 手机端扫码不可用是平台边界：页面里任何直接调用 signInWithWechat 的入口都会把用户卡在二维码页
+var scanLeft = [];
+var h5PublicDir = path.join(root, 'h5', 'public');
+fs.readdirSync(h5PublicDir).filter(function (f) { return /\.html$/.test(f); }).forEach(function (f) {
+  var src = '';
+  try { src = fs.readFileSync(path.join(h5PublicDir, f), 'utf8'); } catch (e) { return; }
+  if (/HDAuth\.signInWithWechat\(\)/.test(src)) scanLeft.push(f);
+});
+if (!scanLeft.length) pass('H5 没有页面直连扫码登录', '全部走 openLoginSheet，微信内默认手机号');
+else fail('H5 仍有页面直连扫码', scanLeft.join(', ') + ' 里直接调 signInWithWechat()，手机微信内会卡在二维码');
+
+// 主管理员：手机号账号要能一次性接管小程序 openid 账号的身份（数据库侧已建 RPC）
+var ownerSql = read('server/db/2026-11-26-owner-phone-login.sql') || '';
+var ownerGaps = [];
+if (!/claim_owner_by_verified_phone/.test(ownerSql)) ownerGaps.push('SQL 缺 claim_owner_by_verified_phone');
+if (!/owner_phone_allow/.test(ownerSql)) ownerGaps.push('SQL 缺手机号白名单表');
+if (!/owner_migrations/.test(ownerSql)) ownerGaps.push('SQL 缺迁移台账（必须只允许一次）');
+if (!/auth\.jwt\(\)/.test(ownerSql) || !/auth\.users/.test(ownerSql)) ownerGaps.push('SQL 没从 token/auth.users 取手机号（不能信客户端）');
+if (!/claimOwner/.test(h5AuthSrc)) ownerGaps.push('auth.js 缺 claimOwner');
+if (!/inherit/i.test(read('h5/public/me.html') || '')) ownerGaps.push('我的页缺继承入口');
+if (!ownerGaps.length) pass('主管理员手机号认领', '白名单 + 服务端核验手机号 + 一次性迁移，小程序旧 owner 降为 admin');
+else fail('主管理员手机号认领缺件', ownerGaps.join('；'));
 
 // H5 要能替代小程序的 14 项功能：页面缺一个就是功能缺口，用户点进空白最难解释
 var H5_PAGES = {

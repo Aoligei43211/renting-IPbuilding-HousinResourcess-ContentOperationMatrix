@@ -19,6 +19,8 @@
   <div id="main" hidden>
     <div class="card" id="whoCard"></div>
 
+    <div class="card" id="ownerCard" style="margin-top:12px" hidden></div>
+
     <div class="stat" id="stats" style="margin-top:12px"></div>
 
     <div class="card" style="margin-top:12px"><div class="hub" id="hub"></div></div>
@@ -40,6 +42,7 @@
   var A = window.HDApi;
   var $ = function (id) { return document.getElementById(id); };
   var cache = { profile: null, listings: [], leads: [], points: null };
+  var ownerState = null;
 
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
   A.tabs('me');
@@ -85,13 +88,67 @@
         '<span class="t"><b>' + it.t + '</b><span>' + it.s + '</span></span>' +
         '<span class="go">›</span></a>';
     }).join('');
+
+    renderOwner();
+  }
+
+  // 当前账号的手机号：优先云端返回，取不到就用本机上次登录的号
+  function phoneOf() {
+    var u = A.currentUser() || {};
+    var d = String(u.phone || '').replace(/\D/g, '');
+    if (!/^1[3-9]\d{9}$/.test(d)) {
+      try { d = String(localStorage.getItem('hd_phone') || '').replace(/\D/g, ''); } catch (e) { d = ''; }
+    }
+    return /^1[3-9]\d{9}$/.test(d) ? d : '';
+  }
+
+  function renderOwner() {
+    var el = $('ownerCard');
+    if (!cache.profile) { el.hidden = true; return; }
+    if (cache.profile.isOwner) {
+      el.hidden = false;
+      el.innerHTML = '<div class="hint" style="margin:0">👑 <b>主管理员</b> · 该账号拥有全部权限（核验、后台、团队、文案工作台）</div>';
+      return;
+    }
+    var st = ownerState || {};
+    if (st.can_inherit || st.can_bind) {
+      el.hidden = false;
+      el.innerHTML = '<b>主管理员身份还没绑到这个账号</b>' +
+        '<p class="hint" style="margin:6px 0 10px">小程序那边的主管理员是微信 openid 账号，和手机号账号不是同一个 uid。' +
+        '点一下把身份迁到当前账号 —— 迁移只做一次，旧账号会降为城市管理员。</p>' +
+        '<button class="primary" type="button" id="btnClaim">继承为主管理员</button>' +
+        '<p class="hint" id="claimMsg" style="margin:8px 0 0"></p>';
+      $('btnClaim').onclick = claim;
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = '<div class="hint" style="margin:0">主管理员已在其他账号' +
+      (st.migrated ? '（已迁移过一次）' : '') + '，如需更换请在「团队与权限」里转让。</div>';
+  }
+
+  async function claim() {
+    var phone = phoneOf();
+    if (!phone) { alert('请先用手机号 + 验证码登录，再回来绑定'); return; }
+    var btn = $('btnClaim');
+    btn.disabled = true;
+    btn.textContent = '绑定中…';
+    var r = await HDAuth.claimOwner(phone);
+    if (r && r.error) {
+      btn.disabled = false;
+      btn.textContent = '重试';
+      $('claimMsg').textContent = r.error;
+      return;
+    }
+    $('claimMsg').textContent = '已绑定，正在刷新…';
+    setTimeout(function () { location.reload(); }, 600);
   }
 
   async function load() {
     try {
       cache.profile = await A.me();
-      var pack = await Promise.all([A.myListings(), A.myLeads(cache.profile), A.myPoints()]);
+      var pack = await Promise.all([A.myListings(), A.myLeads(cache.profile), A.myPoints(), HDAuth.ownerState()]);
       cache.listings = pack[0]; cache.leads = pack[1]; cache.points = pack[2];
+      ownerState = pack[3];
     } catch (e) {
       console.warn(e);
     }
@@ -104,11 +161,11 @@
     $('gate').innerHTML = '<div class="card gate">' +
       '<div style="font-size:34px">👤</div>' +
       '<b>登录后查看你的房源与咨询</b>' +
-      '<p>微信内一键授权；登录后会回到这一页。</p>' +
-      '<button class="primary" type="button" id="btnLogin">微信登录</button>' +
+      '<p>手机号 + 验证码登录；登录后会回到这一页。</p>' +
+      '<button class="primary" type="button" id="btnLogin">手机号登录</button>' +
       '</div>';
     $('btnLogin').onclick = async function () {
-      var r = await HDAuth.signInWithWechat();
+      var r = await HDAuth.openLoginSheet();
       if (r && r.error) alert(r.error);
     };
   }

@@ -181,8 +181,8 @@
     // 写操作必须带身份：先确认登录，未登录就地拉起授权（登录完会回到本页）
     var gate = await HDAuth.ensureSignedIn();
     if (!gate.ok) {
-      setLeadStatus('正在跳转微信登录，授权完成后会自动回到这套房…', 'ok');
-      var r = await HDAuth.signInWithWechat();
+      setLeadStatus('正在打开登录框，登录后自动回到这套房…', 'ok');
+      var r = await HDAuth.openLoginSheet();
       if (r && r.error) setLeadStatus('登录失败：' + r.error, 'err');
       return;
     }

@@ -12,15 +12,22 @@
 </style>
 </head>
 <body>
-<h1>微信登录自检</h1>
+<h1>登录链路自检</h1>
 <pre id="out">检测中…</pre>
-<div class="hint">只在已发布域名有效：本地 localhost / 局域网 IP 会被 Relay 拒绝，这是平台边界。<br>本页不会真的跳转授权，只报告「能不能发起」以及拿到的授权地址。</div>
+<div class="hint">
+手机端走手机号 + 验证码（不扫码）：本页只探测端点可用性，不会真的发短信。<br>
+relay 的地址里出现 scope=snsapi_login 就说明它只给「电脑扫码」，手机内用不了 —— 这是平台边界，不是配置问题。<br>
+本地 localhost / 局域网 IP 会被 Relay 拒绝，只在已发布域名有效。
+</div>
 <script src="./hd-config.js"></script>
 <script src="./wbc-sdk.js"></script>
 <script>
 (async function () {
   var out = document.getElementById('out');
   var lines = ['origin=' + location.origin];
+  var ua = navigator.userAgent || '';
+  lines.push('env=' + (/MicroMessenger/i.test(ua) ? 'wechat-in-app' : 'normal-browser'));
+
   try {
     if (!window.WorkBuddyCloud || !window.HD_CONFIG) {
       out.textContent = lines.concat(['sdk=missing']).join('\n');
@@ -28,22 +35,46 @@
     }
     var cfg = window.HD_CONFIG;
     lines.push('relay=' + (cfg.oauthRelayBaseUrl ? 'ok' : 'missing'));
+
     var cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
       endpoint: cfg.endpoint,
       oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
       publishableKey: cfg.publishableKey
     });
     lines.push('client=ok');
+
     var s = await cloud.auth.getSession();
     lines.push('session=' + (s && s.data ? 'signed-in' : 'none'));
+
+    // 手机号登录：只探测 sendOtp 的入参校验，不发真实短信（空号会被后端格式校验拦下）
+    try {
+      var probe = await cloud.auth.sendOtp({ phone: '' });
+      lines.push('phone_login=' + (probe && probe.error ? 'endpoint-ok(rejected-empty)' : 'unexpected'));
+    } catch (e) {
+      lines.push('phone_login=throw(' + (e && e.message) + ')');
+    }
+
+    // 微信 relay：拿授权地址判断 scope（只诊断，不跳转）
     var r = await cloud.auth.signInWithOAuth({ provider: 'wechat', redirectTo: location.origin });
     if (r && r.error) {
-      lines.push('result=error');
-      lines.push('error=' + (r.error.message || r.error.code || JSON.stringify(r.error)));
+      lines.push('wechat_relay=error ' + (r.error.message || r.error.code || ''));
     } else {
-      lines.push('result=ok');
-      lines.push('url=' + ((r.data && r.data.url) || '(empty)'));
+      var u = (r.data && r.data.url) || '';
+      lines.push('wechat_relay=' + (u ? 'ok' : 'empty'));
+      lines.push('wechat_scope=' + (/snsapi_login/.test(u) ? 'snsapi_login（仅电脑扫码）'
+        : (/snsapi_base|snsapi_userinfo/.test(u) ? '公众号网页授权' : 'unknown')));
+      lines.push('url=' + (u || '(empty)'));
     }
+
+    // 主管理员可绑定状态
+    var base = String(cfg.endpoint || '').replace(/\/+$/, '') + '/.cloud/database/rest/rpc/owner_inherit_state';
+    var hr = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-wb-webapp-access-key': cfg.publishableKey },
+      body: '{}',
+      cache: 'no-store'
+    });
+    lines.push('owner_state=' + (hr.ok ? JSON.stringify(await hr.json()) : 'http-' + hr.status));
   } catch (e) {
     lines.push('throw=' + (e && e.message));
   }
