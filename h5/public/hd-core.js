@@ -2873,13 +2873,13 @@ module.exports = {
 
 const fw = require('./ip-framework.js');
 
-// 方向 → 推荐的结构模型（fun 归到晒过程，warmth 归到讲故事）
+// 方向 → 推荐的结构模型（与 pages/studio 现有映射一致：fun/warmth 都走讲故事）
 const DIR_MODEL = {
   story: 'story',
   process: 'process',
   product: 'product',
   knowledge: 'knowledge',
-  fun: 'process',
+  fun: 'story',
   warmth: 'story',
 };
 
