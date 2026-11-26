@@ -18,6 +18,10 @@
     <div class="badge" id="countBadge">加载中</div>
   </header>
 
+  <div style="display:flex;gap:8px;margin:-4px 0 10px">
+    <a class="chip" href="./map.html" style="text-decoration:none">🗺️ 地图找房</a>
+  </div>
+
   <div class="card">
     <div class="row">
       <div class="chips" id="verticalChips">
@@ -83,6 +87,15 @@
     maxPrice: 0,
     keyword: ''
   };
+
+  // 从地图 / 分享链接带条件进来：?city=重庆&district=两江新区&vertical=property&invite=ABC123
+  (function applyQuery() {
+    var city = A.qs('city'), d = A.qs('district'), v = A.qs('vertical'), invite = A.qs('invite');
+    if (city) state.city = city;
+    if (d) state.district = d;
+    if (v === 'property' || v === 'rental') state.vertical = v;
+    if (invite) { try { sessionStorage.setItem('hd_invite', invite); } catch (e) { /* 隐私模式忽略 */ } }
+  })();
 
   var PRICE_TIERS = {
     rental: [
@@ -204,8 +217,9 @@
     if (l.orientation) tags.push(l.orientation);
     var vids = A.parseJsonArray(l.videos);
     if (vids.length) tags.push('有视频');
+    var cover = A.parseJsonArray(l.images)[0] || '';
     return '<a class="item" href="./detail.html?id=' + l.id + '">' +
-      '<div class="thumb">房源</div>' +
+      '<div class="thumb" data-cover="' + A.esc(cover) + '">无图</div>' +
       '<div class="item-main">' +
         '<div class="item-title">' + A.esc(l.title || '未命名房源') + '</div>' +
         '<div class="item-sub">' + A.esc(sub) + '</div>' +
@@ -220,6 +234,20 @@
     var el = $('status');
     el.textContent = msg || '';
     el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  // 首图：私有存储要换签名链接，拿不到就保持占位，绝不阻塞列表
+  function hydrateThumbs(list) {
+    var holders = Array.prototype.slice.call(document.querySelectorAll('[data-cover]'));
+    if (!holders.length) return;
+    var paths = holders.map(function (h) { return h.getAttribute('data-cover'); }).filter(Boolean);
+    if (!paths.length) return;
+    A.signedUrls(paths).then(function (map) {
+      holders.forEach(function (h) {
+        var u = map[h.getAttribute('data-cover')];
+        if (u) h.innerHTML = '<img src="' + A.esc(u) + '" alt="" loading="lazy" />';
+      });
+    });
   }
 
   function search() {
@@ -241,6 +269,7 @@
         return;
       }
       $('listBox').innerHTML = '<div class="list">' + list.map(card).join('') + '</div>';
+      hydrateThumbs(list);
     }).catch(function (err) {
       $('countBadge').textContent = '出错';
       $('listBox').innerHTML = '<div class="empty">' + A.esc(err.message || '加载失败') + '</div>';

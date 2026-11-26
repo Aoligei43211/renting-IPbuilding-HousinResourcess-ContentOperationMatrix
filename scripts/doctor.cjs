@@ -136,6 +136,43 @@ if (h5CfgSrc.indexOf('oauthRelayBaseUrl') < 0) loginGaps.push('hd-config 缺 oau
 if (!loginGaps.length) pass('H5 微信登录链路完整', 'SDK 初始化 + Relay 回调 + 根路径回跳 + 地址栏清理');
 else fail('H5 微信登录链路缺件', loginGaps.join('；') + '（登录只能在已发布域名验证）');
 
+// H5 要能替代小程序的 14 项功能：页面缺一个就是功能缺口，用户点进空白最难解释
+var H5_PAGES = {
+  'index.html': '一句话找房', 'map.html': '地图找房', 'detail.html': '房源详情',
+  'publish.html': '发布房源', 'manage.html': '发布管理', 'audit.html': '房源核验',
+  'admin.html': '管理后台', 'team.html': '团队与权限', 'growth.html': '邀请与积分',
+  'studio.html': '文案工作台', 'leads.html': '线索库', 'video.html': '视频合成与预览',
+  'me.html': '我的'
+};
+var h5Public = path.join(root, 'h5', 'public');
+var h5MissingPages = Object.keys(H5_PAGES).filter(function (f) { return !fs.existsSync(path.join(h5Public, f)); });
+if (!h5MissingPages.length) pass('H5 功能页齐全（13 页覆盖 14 项）', Object.keys(H5_PAGES).length + ' 个页面，视频合成与预览合并为一页');
+else fail('H5 缺功能页', h5MissingPages.map(function (f) { return f + '(' + H5_PAGES[f] + ')'; }).join(', '));
+
+// 写操作必须带登录身份：不带就是「登录了也写不进去」，线上才会发现
+var h5AppSrc = read('h5/public/app.js') || '';
+var h5AuthSrc2 = read('h5/public/auth.js') || '';
+var h5DetailSrc = read('h5/public/detail.html') || '';
+var writeGaps = [];
+if (!/Authorization/.test(h5AppSrc) || !/Bearer/.test(h5AppSrc)) writeGaps.push('app.js 请求层没带 Authorization');
+if (!/ensureSignedIn/.test(h5AuthSrc2)) writeGaps.push('auth.js 缺 ensureSignedIn');
+if (!/ensureSignedIn/.test(h5DetailSrc)) writeGaps.push('详情页留资提交前没有登录闸门');
+if (writeGaps.length) fail('H5 写操作缺登录身份', writeGaps.join('；'));
+else pass('H5 写操作都带登录身份', 'publishableKey + Bearer 双头，401 自动刷新重试一次');
+
+// 内部链接指向不存在的页面 = 点开就 404，静态托管没有兜底
+var deadLinks = [];
+fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forEach(function (f) {
+  var src = '';
+  try { src = fs.readFileSync(path.join(h5Public, f), 'utf8'); } catch (e) { return; }
+  var re = /href="\.\/([A-Za-z0-9._-]+\.html)/g, m;
+  while ((m = re.exec(src))) {
+    if (!fs.existsSync(path.join(h5Public, m[1]))) deadLinks.push(f + ' → ' + m[1]);
+  }
+});
+if (!deadLinks.length) pass('H5 内部链接无死链');
+else fail('H5 内部链接有死链', deadLinks.slice(0, 6).join('; '));
+
 // 应用卡 localDir 必须是工程根目录：发布网页（h5）会把卡片 localDir 改写成发布目录，
 // 小程序预览随后报「未找到 app.json」（2026-11-25 指到 deploy-video、11-26 指到 h5，两次都踩过）。
 var genieFiles = [];

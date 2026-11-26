@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>收到的咨询 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>收到的咨询</b><span>LEADS</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div class="chips" id="filters"></div>
+  <div class="list" id="list"></div>
+  <div class="status" id="status"></div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var STATUS = (window.HD && HD.schema && HD.schema.LEAD_STATUS) || [
+    { key: 'new', name: '待联系', next: 'contacted' },
+    { key: 'contacted', name: '已联系', next: 'toured' },
+    { key: 'toured', name: '已带看', next: 'deal' },
+    { key: 'deal', name: '已成交', next: null },
+    { key: 'lost', name: '已流失', next: null }
+  ];
+  var LEVEL = { high: { n: '高意向', c: 'ok' }, medium: { n: '中意向', c: 'warn' }, low: { n: '低意向', c: '' } };
+  var all = [];
+  var filter = 'all';
+  var profile = null;
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('me');
+
+  function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
+
+  function nameOf(k) {
+    var s = STATUS.filter(function (x) { return x.key === k; })[0];
+    return s ? s.name : (k || '');
+  }
+  function nextOf(k) {
+    var s = STATUS.filter(function (x) { return x.key === k; })[0];
+    return s ? s.next : null;
+  }
+
+  function render() {
+    var rows = all.filter(function (l) { return filter === 'all' || l.status === filter; });
+    $('filters').innerHTML = [{ k: 'all', n: '全部' }].concat(STATUS.map(function (s) { return { k: s.key, n: s.name }; }))
+      .map(function (f) {
+        var c = all.filter(function (l) { return f.k === 'all' || l.status === f.k; }).length;
+        return '<button class="chip' + (filter === f.k ? ' on' : '') + '" data-f="' + f.k + '">' + f.n + ' ' + c + '</button>';
+      }).join('');
+
+    if (!rows.length) {
+      $('list').innerHTML = '<div class="empty">还没有人咨询。<br>把房源分享出去，客户提交后会出现在这里。</div>';
+      return;
+    }
+
+    $('list').innerHTML = rows.map(function (l) {
+      var lv = LEVEL[l.intent_level] || LEVEL.low;
+      var nx = nextOf(l.status);
+      var acts = [];
+      if (nx) acts.push('<button class="btn" data-act="next" data-id="' + l.id + '" data-to="' + nx + '">标记' + nameOf(nx) + '</button>');
+      acts.push('<a class="btn" href="tel:' + A.esc(l.phone) + '">拨号</a>');
+      if (l.status !== 'lost' && l.status !== 'deal') {
+        acts.push('<button class="btn danger" data-act="lost" data-id="' + l.id + '">标流失</button>');
+      }
+      var signals = '';
+      try { signals = JSON.parse(l.intent_signals || '[]').join('、'); } catch (e) { signals = ''; }
+      return '<div class="item" style="flex-direction:column;align-items:stretch;gap:6px">' +
+        '<div style="display:flex;align-items:center;gap:8px">' +
+          '<b style="font-size:15px">' + A.esc(l.name) + '</b>' +
+          '<span class="pill ' + lv.c + '">' + lv.n + ' ' + (l.intent_score || 0) + '</span>' +
+          '<span class="pill">' + nameOf(l.status) + '</span>' +
+          '<span class="pill">' + A.esc(l.phone) + '</span>' +
+        '</div>' +
+        '<div class="item-sub">' + A.esc([l.city, l.demand_type, l.budget, l.area, l.move_in].filter(Boolean).join(' · ') || '未填写需求') + '</div>' +
+        (l.note ? '<div class="hint" style="margin:0">' + A.esc(l.note) + '</div>' : '') +
+        (signals ? '<div class="hint" style="margin:0">关键信号：' + A.esc(signals) + '</div>' : '') +
+        '<div class="item-sub">' + A.esc((l.created_at || '').replace('T', ' ').slice(0, 16)) +
+          (l.listing_id ? ' · 房源 #' + A.esc(l.listing_id) : '') + '</div>' +
+        '<div class="btn-row" style="margin-top:2px">' + acts.join('') + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  async function load() {
+    try {
+      profile = await A.me();
+      all = await A.myLeads(profile);
+      // 高意向优先，其次按时间
+      var order = { high: 0, medium: 1, low: 2 };
+      all.sort(function (a, b) {
+        var d = (order[a.intent_level] === undefined ? 2 : order[a.intent_level]) - (order[b.intent_level] === undefined ? 2 : order[b.intent_level]);
+        return d !== 0 ? d : String(b.created_at).localeCompare(String(a.created_at));
+      });
+      render();
+    } catch (e) {
+      setStatus('加载失败：' + (e.message || ''), 'err');
+    }
+  }
+
+  $('filters').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-f]');
+    if (!b) return;
+    filter = b.getAttribute('data-f');
+    render();
+  });
+
+  $('list').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var id = b.getAttribute('data-id');
+    var act = b.getAttribute('data-act');
+    b.disabled = true;
+    try {
+      if (act === 'next') {
+        await A.updateLead(id, { status: b.getAttribute('data-to'), first_contact_at: new Date().toISOString() });
+      } else if (act === 'lost') {
+        await A.updateLead(id, { status: 'lost' });
+      }
+      setStatus('已更新', 'ok');
+      await load();
+    } catch (err) {
+      b.disabled = false;
+      setStatus('操作失败：' + (err.message || ''), 'err');
+    }
+  });
+
+  HDAuth.ready.then(function (st) {
+    if (!st.signedIn) {
+      $('list').innerHTML = '<div class="card gate"><div style="font-size:34px">📮</div>' +
+        '<b>登录后查看收到的咨询</b><p>登录完成会自动回到这一页。</p>' +
+        '<button class="primary" type="button" id="btnLogin">微信登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.signInWithWechat(); };
+      return;
+    }
+    load();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>发布房源 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>发布房源</b><span>PUBLISH</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div id="gate"></div>
+
+  <div id="form" hidden>
+    <div class="card">
+      <div class="label">房源类型</div>
+      <div class="chips" id="verticalChips"></div>
+
+      <div class="row">
+        <div class="label">发布身份</div>
+        <div class="chips" id="publisherChips"></div>
+        <p class="hint" id="publisherHint"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="grid2">
+          <label class="field"><span>城市</span><select id="fCity"></select></label>
+          <label class="field"><span>区域</span><select id="fDistrict"></select></label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="grid2">
+          <label class="field"><span>小区名</span><input id="fCommunity" type="text" placeholder="如 金科·天湖美镇" /></label>
+          <label class="field"><span>楼栋/门牌（仅核验用）</span><input id="fBuilding" type="text" placeholder="不对外展示" /></label>
+        </div>
+      </div>
+      <div class="row">
+        <label class="field"><span>标题</span><input id="fTitle" type="text" maxlength="40" placeholder="如 两室一厅 南北通透 近地铁" /></label>
+      </div>
+      <div class="row">
+        <div class="grid2">
+          <label class="field"><span id="priceLabel">月租金</span><input id="fPrice" type="text" inputmode="decimal" placeholder="数字" /></label>
+          <label class="field"><span>面积（㎡）</span><input id="fArea" type="text" inputmode="decimal" placeholder="数字" /></label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="grid2">
+          <label class="field"><span>面积口径</span><select id="fAreaType"></select></label>
+          <label class="field"><span>户型</span><select id="fRooms"></select></label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="grid2">
+          <label class="field"><span>楼层</span><input id="fFloor" type="text" placeholder="如 12/28层" /></label>
+          <label class="field"><span>朝向</span><select id="fOrientation"></select></label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="grid2">
+          <label class="field"><span>装修</span><select id="fDecoration"></select></label>
+          <label class="field" id="termWrap"><span>租期</span><select id="fTerm"></select></label>
+        </div>
+      </div>
+      <div class="row" id="moveInWrap">
+        <label class="field"><span>入住时间</span><select id="fMoveIn"></select></label>
+      </div>
+      <div class="row">
+        <div class="label">配套（可多选）</div>
+        <div class="chips" id="facilityChips"></div>
+      </div>
+      <div class="row">
+        <label class="field"><span>描述</span><textarea id="fDesc" maxlength="600" placeholder="写清采光、楼层、周边，别写学区和投资回报"></textarea></label>
+        <p class="hint">红线：不得出现「学区/保证入学」「升值/投资回报」「最/第一」等绝对化用语，提交前会自动扫一遍。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label">真实性凭证</div>
+      <div class="grid2">
+        <label class="field"><span>凭证类型</span><select id="fEvidenceType"></select></label>
+        <label class="field"><span>编号（仅核验用）</span><input id="fEvidenceNo" type="text" maxlength="80" placeholder="核验码/合同编号" /></label>
+      </div>
+      <div class="row">
+        <label class="field"><span>价格有效期</span><select id="fPriceValid"></select></label>
+      </div>
+      <div class="row">
+        <div class="label">房源图片（最多 6 张）</div>
+        <div class="thumbs" id="thumbs"></div>
+        <input id="fImages" type="file" accept="image/*" multiple hidden />
+        <div class="btn-row"><button class="btn" type="button" id="btnAddImg">添加图片</button></div>
+        <p class="hint">图片存在私有存储里，只有本应用能读；展示时自动换成 1 小时有效的临时链接。</p>
+      </div>
+      <div class="row">
+        <label class="field check"><input id="fPledge" type="checkbox" /><span>我确认房源真实、有权发布，并接受平台核验</span></label>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="primary" id="btnSubmit" type="button">提交，进入核验</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi, S = (window.HD && HD.schema) || {}, F = S.LISTING_FIELDS || {};
+  var $ = function (id) { return document.getElementById(id); };
+
+  var state = {
+    vertical: 'rental',
+    publisherKey: 'landlord',
+    facilities: [],
+    images: []          // [{path, url}]
+  };
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('publish');
+
+  function setStatus(msg, kind) {
+    var el = $('status');
+    el.textContent = msg || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function fillSelect(el, items, valueKey, labelKey) {
+    el.innerHTML = items.map(function (it) {
+      var v = valueKey ? it[valueKey] : it;
+      var t = labelKey ? it[labelKey] : it;
+      return '<option value="' + A.esc(v) + '">' + A.esc(t) + '</option>';
+    }).join('');
+  }
+
+  function buildStaticFields() {
+    var cities = (HD.cities && HD.cities.CITIES) || [];
+    fillSelect($('fCity'), cities, 'name', 'name');
+    syncDistricts();
+
+    fillSelect($('fAreaType'), F.areaType || ['建筑面积']);
+    fillSelect($('fRooms'), F.rooms || []);
+    fillSelect($('fOrientation'), F.orientation || []);
+    fillSelect($('fDecoration'), F.decoration || []);
+    fillSelect($('fTerm'), F.termOptions || []);
+    fillSelect($('fMoveIn'), F.moveInOptions || []);
+    fillSelect($('fPriceValid'), F.priceValidOptions || []);
+    fillSelect($('fEvidenceType'), S.EVIDENCE_TYPES || []);
+
+    $('facilityChips').innerHTML = (F.facilityOptions || []).map(function (f) {
+      return '<button class="chip" type="button" data-fac="' + A.esc(f) + '">' + A.esc(f) + '</button>';
+    }).join('');
+    $('facilityChips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-fac]');
+      if (!b) return;
+      var f = b.getAttribute('data-fac');
+      var i = state.facilities.indexOf(f);
+      if (i >= 0) state.facilities.splice(i, 1); else state.facilities.push(f);
+      b.classList.toggle('on');
+    });
+  }
+
+  function syncDistricts() {
+    var cities = (HD.cities && HD.cities.CITIES) || [];
+    var name = $('fCity').value;
+    var c = cities.filter(function (x) { return x.name === name; })[0];
+    var ds = (c && c.districts) || [];
+    fillSelect($('fDistrict'), ds.length ? ds : ['其他']);
+  }
+
+  function buildVerticalChips() {
+    var list = S.VERTICALS || { rental: { key: 'rental', label: '租房' }, property: { key: 'property', label: '买房' } };
+    $('verticalChips').innerHTML = ['rental', 'property'].map(function (k) {
+      var v = list[k] || { label: k };
+      return '<button class="chip' + (state.vertical === k ? ' on' : '') + '" type="button" data-v="' + k + '">' + A.esc(v.label) + '</button>';
+    }).join('');
+  }
+
+  function buildPublisherChips() {
+    var all = S.PUBLISHER_TYPES || [];
+    var list = all.filter(function (p) { return p.vertical === state.vertical || p.vertical === 'both'; });
+    if (!list.length) list = all;
+    if (!list.some(function (p) { return p.key === state.publisherKey; })) state.publisherKey = (list[0] && list[0].key) || '';
+    $('publisherChips').innerHTML = list.map(function (p) {
+      return '<button class="chip' + (state.publisherKey === p.key ? ' on' : '') + '" type="button" data-p="' + A.esc(p.key) + '">' + A.esc(p.name) + '</button>';
+    }).join('');
+    var cur = list.filter(function (p) { return p.key === state.publisherKey; })[0];
+    $('publisherHint').textContent = cur
+      ? (cur.kind === 'org'
+        ? '机构房源：咨询会直接转给你，发布需要营业执照/委托凭证。'
+        : '个人房源：咨询统一进城市管理员队列，由管理员协助联系，电话不会公开。')
+      : '';
+    var rental = state.vertical === 'rental';
+    $('termWrap').hidden = !rental;
+    $('moveInWrap').hidden = !rental;
+    $('priceLabel').textContent = rental ? '月租金（元/月）' : '总价（万元）';
+  }
+
+  // ---- 图片 ----
+  function renderThumbs() {
+    $('thumbs').innerHTML = state.images.map(function (im, i) {
+      return '<div class="thumb"><img src="' + A.esc(im.url) + '" alt="" />' +
+        '<span class="x" data-del="' + i + '">×</span></div>';
+    }).join('');
+  }
+
+  $('thumbs').addEventListener('click', function (e) {
+    var d = e.target.getAttribute && e.target.getAttribute('data-del');
+    if (d === null || d === undefined) return;
+    state.images.splice(Number(d), 1);
+    renderThumbs();
+  });
+
+  $('btnAddImg').onclick = function () { $('fImages').click(); };
+
+  $('fImages').onchange = async function () {
+    var files = Array.prototype.slice.call(this.files || []);
+    this.value = '';
+    if (!files.length) return;
+    var user = A.currentUser();
+    if (!user) return setStatus('请先登录后再上传图片', 'err');
+    var room = 6 - state.images.length;
+    if (room <= 0) return setStatus('最多 6 张图片', 'err');
+    files = files.slice(0, room);
+    setStatus('正在上传 ' + files.length + ' 张图片…');
+    try {
+      for (var i = 0; i < files.length; i++) {
+        var path = await A.uploadImage(files[i], user.id, state.images.length + i);
+        var map = await A.signedUrls([path]);
+        state.images.push({ path: path, url: map[path] || '' });
+        renderThumbs();
+      }
+      setStatus('图片已上传', 'ok');
+    } catch (e) {
+      setStatus('上传失败：' + (e && e.message || '请重试'), 'err');
+    }
+  };
+
+  // ---- 提交 ----
+  function collect() {
+    var cur = (S.PUBLISHER_TYPES || []).filter(function (p) { return p.key === state.publisherKey; })[0] || {};
+    var rental = state.vertical === 'rental';
+    var price = $('fPrice').value.trim();
+    var area = $('fArea').value.trim();
+    var title = $('fTitle').value.trim();
+    var city = $('fCity').value;
+    if (!city) throw new Error('请选择城市');
+    if (!title) throw new Error('请填写标题');
+    if (!price || !/^\d+(\.\d+)?$/.test(price)) throw new Error('价格请填数字');
+    if (!area || !/^\d+(\.\d+)?$/.test(area)) throw new Error('面积请填数字');
+    if (!$('fPledge').checked) throw new Error('请先勾选真实性承诺');
+
+    var payload = {
+      vertical: state.vertical,
+      publisher_type: state.publisherKey,
+      publisher_kind: cur.kind || 'person',
+      source_type: cur.sourceType || '',
+      city: city,
+      district: $('fDistrict').value,
+      community_name: $('fCommunity').value.trim(),
+      building: $('fBuilding').value.trim(),
+      title: title,
+      price: Number(price),
+      price_unit: rental ? '元/月' : '万元',
+      area: Number(area),
+      area_type: $('fAreaType').value,
+      rooms: $('fRooms').value,
+      floor: $('fFloor').value.trim(),
+      orientation: $('fOrientation').value,
+      decoration: $('fDecoration').value,
+      // 「1年」要变成 12，数据库列是 integer；直接塞下标会写成 0/1/2
+      term_months: rental && S.normalizeTermMonths ? S.normalizeTermMonths($('fTerm').value) : null,
+      move_in: rental ? $('fMoveIn').value : '',
+      facilities: state.facilities.join('、'),
+      description: $('fDesc').value.trim(),
+      evidence_type: $('fEvidenceType').value,
+      evidence_no: $('fEvidenceNo').value.trim(),
+      price_valid: $('fPriceValid').value,
+      images: state.images.map(function (i) { return i.path; })
+    };
+    if (payload.evidence_type === 'verify_code') payload.verify_code = payload.evidence_no;
+    return payload;
+  }
+
+  $('btnSubmit').onclick = async function () {
+    var btn = this;
+    setStatus('');
+    var p;
+    try { p = collect(); } catch (e) { return setStatus(e.message, 'err'); }
+
+    // 合规：硬红线直接拦，缺项给出具体法条
+    var check = (window.HD && HD.compliance) ? HD.compliance.scanListing({
+      title: p.title,
+      description: p.description,
+      areaType: p.area_type,
+      priceValid: p.price_valid,
+      verifyCode: p.evidence_no || p.verify_code || ''
+    }) : { passed: true, textScan: { passed: true } };
+
+    if (check.textScan && check.textScan.passed === false) {
+      var b = (check.textScan.blocked || [])[0];
+      return setStatus('文案含违规内容：' + (b ? b.reason || b.group : '请修改后重试'), 'err');
+    }
+    if (check.missing && check.missing.length) {
+      return setStatus('还差：' + check.missing.map(function (m) { return m.label; }).join('、'), 'err');
+    }
+
+    btn.disabled = true;
+    setStatus('提交中…');
+    try {
+      var row = {
+        vertical: p.vertical,
+        publisher_type: p.publisher_type,
+        publisher_kind: p.publisher_kind,
+        source_type: p.source_type,
+        city: p.city,
+        district: p.district,
+        community_name: p.community_name,
+        building: p.building,
+        title: p.title,
+        price: p.price,
+        price_unit: p.price_unit,
+        area: p.area,
+        area_type: p.area_type,
+        rooms: p.rooms,
+        floor: p.floor,
+        orientation: p.orientation,
+        decoration: p.decoration,
+        term_months: p.term_months,
+        move_in: p.move_in,
+        facilities: p.facilities,
+        description: p.description,
+        evidence_type: p.evidence_type,
+        evidence_no: p.evidence_no,
+        verify_code: p.verify_code || '',
+        price_valid_until: p.price_valid,
+        images: JSON.stringify(p.images || []),
+        videos: '[]',
+        truth_pledged: true,
+        show_phone: false,
+        disclosure: HD.compliance.buildDisclosure({
+          city: p.city, district: p.district, vertical: p.vertical, source_type: p.source_type
+        }),
+        compliance_passed: true,
+        compliance_note: HD.compliance.toAudit(check.textScan),
+        status: 'offline',
+        audit_status: 'pending',
+        audit_note: ''
+      };
+      await A.createListing(row);
+      setStatus('已提交，等待核验。通过后自动上架。', 'ok');
+      setTimeout(function () { location.href = './manage.html'; }, 1200);
+    } catch (e) {
+      btn.disabled = false;
+      setStatus('发布失败：' + (e && e.message || '请稍后重试'), 'err');
+    }
+  };
+
+  // ---- 入口 ----
+  function renderGate(signedIn) {
+    $('form').hidden = !signedIn;
+    if (signedIn) {
+      $('gate').innerHTML = '';
+      return;
+    }
+    $('gate').innerHTML = '<div class="card gate">' +
+      '<div style="font-size:34px">🔐</div>' +
+      '<b>登录后才能发布房源</b>' +
+      '<p>房源要绑定到你的账号，核验和线索也都按账号归属。<br>微信内点一下即可授权，登录后自动回到这一页。</p>' +
+      '<button class="primary" type="button" id="btnLogin">微信登录</button>' +
+      '</div>';
+    $('btnLogin').onclick = async function () {
+      var r = await HDAuth.signInWithWechat();
+      if (r && r.error) setStatus(r.error, 'err');
+    };
+  }
+
+  buildStaticFields();
+  buildVerticalChips();
+  buildPublisherChips();
+
+  $('verticalChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]');
+    if (!b) return;
+    state.vertical = b.getAttribute('data-v');
+    buildVerticalChips();
+    buildPublisherChips();
+  });
+  $('publisherChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-p]');
+    if (!b) return;
+    state.publisherKey = b.getAttribute('data-p');
+    buildPublisherChips();
+  });
+  $('fCity').addEventListener('change', syncDistricts);
+
+  HDAuth.ready.then(function (st) { renderGate(!!st.signedIn); });
+  HDAuth.onChange(function (st) {
+    if (st.signedIn !== undefined) renderGate(!!st.signedIn);
+  });
+})();
+</script>
+</body>
+</html>

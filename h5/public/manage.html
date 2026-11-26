@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>我的房源 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>我的房源</b><span>MANAGE</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div class="chips" id="filters"></div>
+  <div class="list" id="list"></div>
+  <div class="status" id="status"></div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var all = [];
+  var filter = 'all';
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('me');
+
+  function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
+
+  function stateOf(l) {
+    if (l.audit_status === 'pending') return { key: 'pending', name: '待核验', cls: 'warn' };
+    if (l.audit_status === 'rejected') return { key: 'rejected', name: '已驳回', cls: 'bad' };
+    if (l.status === 'published') return { key: 'on', name: '在架', cls: 'ok' };
+    return { key: 'off', name: '已下架', cls: '' };
+  }
+
+  function money(l) {
+    var p = Number(l.price);
+    if (!isFinite(p)) return '面议';
+    return p + (l.price_unit || (l.vertical === 'property' ? '万元' : '元/月'));
+  }
+
+  function render() {
+    var rows = all.filter(function (l) {
+      if (filter === 'all') return true;
+      return stateOf(l).key === filter;
+    });
+    $('filters').innerHTML = [
+      { k: 'all', n: '全部' }, { k: 'pending', n: '待核验' }, { k: 'on', n: '在架' },
+      { k: 'off', n: '已下架' }, { k: 'rejected', n: '已驳回' }
+    ].map(function (f) {
+      var c = all.filter(function (l) { return f.k === 'all' || stateOf(l).key === f.k; }).length;
+      return '<button class="chip' + (filter === f.k ? ' on' : '') + '" data-f="' + f.k + '">' +
+        f.n + ' ' + c + '</button>';
+    }).join('');
+
+    if (!rows.length) {
+      $('list').innerHTML = '<div class="empty">这里还没有房源。<br><a href="./publish.html" style="color:var(--blue)">去发布一套</a></div>';
+      return;
+    }
+    $('list').innerHTML = rows.map(function (l) {
+      var st = stateOf(l);
+      var acts = [];
+      if (st.key === 'rejected') acts.push('<button class="btn" data-act="resubmit" data-id="' + l.id + '">重新提交核验</button>');
+      if (st.key === 'on') acts.push('<button class="btn" data-act="off" data-id="' + l.id + '">下架</button>');
+      if (st.key === 'off') acts.push('<button class="btn" data-act="on" data-id="' + l.id + '">上架</button>');
+      acts.push('<button class="btn" data-act="price" data-id="' + l.id + '">改价</button>');
+      acts.push('<button class="btn danger" data-act="del" data-id="' + l.id + '">删除</button>');
+      return '<div class="item" style="flex-direction:column;align-items:stretch;gap:8px">' +
+        '<div style="display:flex;gap:10px">' +
+          '<div class="item-main">' +
+            '<div class="item-title">' + A.esc(l.title) + '</div>' +
+            '<div class="item-sub">' + A.esc([l.city, l.district, l.community_name].filter(Boolean).join(' · ')) + '</div>' +
+            '<div class="item-sub">' + A.esc([l.rooms, l.area ? l.area + '㎡' : '', l.floor].filter(Boolean).join(' · ')) + '</div>' +
+          '</div>' +
+          '<div style="text-align:right"><div class="item-price">' + A.esc(money(l)) + '</div>' +
+            '<span class="pill ' + st.cls + '">' + st.name + '</span></div>' +
+        '</div>' +
+        (st.key === 'rejected' && l.audit_note ? '<div class="hint">驳回原因：' + A.esc(l.audit_note) + '</div>' : '') +
+        '<div class="btn-row" style="margin-top:2px">' + acts.join('') + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  async function load() {
+    try {
+      all = await A.myListings();
+      render();
+    } catch (e) {
+      setStatus('加载失败：' + (e.message || ''), 'err');
+    }
+  }
+
+  $('filters').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-f]');
+    if (!b) return;
+    filter = b.getAttribute('data-f');
+    render();
+  });
+
+  $('list').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var id = b.getAttribute('data-id');
+    var act = b.getAttribute('data-act');
+    var row = all.filter(function (l) { return String(l.id) === String(id); })[0];
+    if (!row) return;
+
+    try {
+      if (act === 'on') {
+        b.disabled = true;
+        await A.updateListing(id, { status: 'published' });
+        setStatus('已上架', 'ok');
+      } else if (act === 'off') {
+        b.disabled = true;
+        await A.updateListing(id, { status: 'offline' });
+        setStatus('已下架', 'ok');
+      } else if (act === 'resubmit') {
+        b.disabled = true;
+        await A.updateListing(id, { audit_status: 'pending', audit_note: '' });
+        setStatus('已重新提交，等待核验', 'ok');
+      } else if (act === 'price') {
+        var v = prompt('新的价格（' + (row.price_unit || '') + '）', row.price);
+        if (v === null) return;
+        if (!/^\d+(\.\d+)?$/.test(String(v).trim())) return setStatus('价格请填数字', 'err');
+        b.disabled = true;
+        await A.updateListing(id, { price: Number(String(v).trim()) });
+        setStatus('价格已更新。改价属于内容变更，已核验的房源会自动回到待核验，重新核验后才会再次公开。', 'ok');
+      } else if (act === 'del') {
+        if (!confirm('删除后不可恢复，确定删除这套房源？')) return;
+        b.disabled = true;
+        await A.deleteListing(id);
+        setStatus('已删除', 'ok');
+      }
+      await load();
+    } catch (err) {
+      b.disabled = false;
+      setStatus('操作失败：' + (err.message || ''), 'err');
+    }
+  });
+
+  HDAuth.ready.then(function (st) {
+    if (!st.signedIn) {
+      $('list').innerHTML = '<div class="card gate"><div style="font-size:34px">🔐</div>' +
+        '<b>登录后管理你的房源</b><p>登录完成会自动回到这一页。</p>' +
+        '<button class="primary" type="button" id="btnLogin">微信登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.signInWithWechat(); };
+      return;
+    }
+    load();
+  });
+})();
+</script>
+</body>
+</html>

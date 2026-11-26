@@ -4,26 +4,36 @@
 
 ## 功能对照（小程序 14 页 → H5）
 
-| # | 小程序页面 | H5 状态 | 说明 |
-|---|---|---|---|
-| 1 | `pages/index` 一句话找房 | ✅ 已实现 | 关键词 + 城市/区域/户型/合租整租/预算，与小程序同口径过滤 |
-| 2 | `pages/map` 地图找房 | ⬜ 第三批 | 改腾讯地图 JS API（需 key + 域名白名单） |
-| 3 | `pages/listing` 房源详情 | ✅ 已实现 | 白名单列、合规提示、价格有效期、发布者身份 |
-| 4 | `pages/publish` 发布房源 | ⬜ 第二批 | 依赖登录 + 图片上传 |
-| 5 | `pages/manage` 发布管理 | ⬜ 第二批 | 上下架 / 改价 / 语音指令 |
-| 6 | `pages/audit` 房源核验 | ⬜ 第三批 | 管理员权限 |
-| 7 | `pages/admin` 管理后台 | ⬜ 第三批 | 角色与配置 |
-| 8 | `pages/team` 团队与权限 | ⬜ 第三批 | 邀请码、角色设置 |
-| 9 | `pages/growth` 邀请与积分 | ⬜ 第三批 | 分享码、贡献值 |
-| 10 | `pages/studio` 文案工作台 | ✅ 已实现 | 零算力 / 云端双模式，选题出稿 + 爆款翻拍 |
-| 11 | `pages/lead` 留资 | 🟡 界面已通，写入待登录 | `leads` 表开了 anon INSERT，但 RLS 仍要求登录身份 → 第二批接登录后开放 |
-| 12 | `pages/leads` 线索库 | ⬜ 第三批 | 需要登录 + 角色 |
-| 13 | `pages/video` 视频合成 | ⬜ 第三批 | 走已部署的视频服务（HTTP + sharecode） |
-| 14 | `pages/video/preview` 视频预览 | ⬜ 第三批 | 同上 |
+| # | 小程序页面 | H5 页面 | 状态 | 说明 |
+|---|---|---|---|---|
+| 1 | `pages/index` 一句话找房 | `index.html` | ✅ | 关键词 + 城市/区域/户型/合租整租/预算，与小程序同口径 |
+| 2 | `pages/map` 地图找房 | `map.html` | ✅ | 无地图 key 时按区域汇总（房源数/价格带/小区高德直达） |
+| 3 | `pages/listing` 房源详情 | `detail.html` | ✅ | 白名单列、图片签名展示、合规提示、发布者身份 |
+| 4 | `pages/publish` 发布房源 | `publish.html` | ✅ | 租/售、四类身份、图片上传、合规扫描、进待核验 |
+| 5 | `pages/manage` 发布管理 | `manage.html` | ✅ | 上下架、改价、删除、核验状态与驳回原因 |
+| 6 | `pages/audit` 房源核验 | `audit.html` | ✅ | 管理员专用：待核验列表、通过即上架、驳回留原因 |
+| 7 | `pages/admin` 管理后台 | `admin.html` | ✅ | 概览计数、系统状态自检、管理入口 |
+| 8 | `pages/team` 团队与权限 | `team.html` | ✅ | 生成/停用邀请码、成员与角色列表 |
+| 9 | `pages/growth` 邀请与积分 | `growth.html` | ✅ | 分享码、积分余额、流水、邀请人数 |
+| 10 | `pages/studio` 文案工作台 | `studio.html` | ✅ | 零算力 / 云端双模式，选题出稿 + 爆款翻拍 |
+| 11 | `pages/lead` 留资 | `detail.html` 咨询弹层 | ✅ | 登录后写入 `leads`，带意向评分与合规同意版本 |
+| 12 | `pages/leads` 线索库 | `leads.html` | ✅ | 按意向等级排序、状态推进、一键拨号 |
+| 13 | `pages/video` 视频合成 | `video.html` | ✅ | 报价 → 生成 → 产物下载（分镜/封面/字幕/JSON） |
+| 14 | `pages/video/preview` 视频预览 | `video.html` 结果区 | ✅ | 封面内联预览 + `/out/<id>/reel.html` 预览页 |
 
-**批次划分的理由**：写操作（发布 / 改价 / 核验 / 留资）在云端由 RLS 判定身份，没有登录就必然被拒。所以第二批先做账号体系（WorkBuddy 云服务的邮箱 / 手机验证码登录），把"能写"打通；第三批再把管理端、地图、视频补齐。
+14 项全部有对应页面，其中「视频合成 / 视频预览」合并为一页，所以是 13 个 HTML。
 
-已知差异（H5 无法等价实现）：微信分享卡片自定义、小程序码、附近的小程序、`wx.login` 静默登录。替代方案是链接分享 + 邮箱/手机验证码登录。
+**仍然不等价的四项（平台边界，不是没做）**：微信分享卡片自定义、小程序码、附近的小程序、`wx.login` 静默登录。替代方案是链接分享 + 微信网页授权登录。
+
+### 写操作的身份来源
+
+所有写操作（发布 / 改价 / 上下架 / 核验 / 留资 / 邀请码 / 线索跟进）都走同一条链路：
+
+1. `auth.js` 拿到会话，`app.js` 每次请求附加 `Authorization: Bearer <accessToken>`；
+2. 令牌过期返回 401 时，清缓存重试一次；
+3. 数据库侧仍由 RLS 判定：`owner_id = auth.uid()` 只能写自己的行，核验只有管理员能改。
+
+**登录只能在已发布域名验证**：`localhost`、局域网 IP、预览地址会被 Relay 拒绝，本地看到的是「登录失败」而不是代码错。
 
 ## 两种使用方式（页面顶部切换）
 
@@ -62,10 +72,20 @@ LLM_API_KEY=sk-xxxx
 ```
 h5/
   public/
-    index.html     找房（列表 + 筛选）
-    detail.html    房源详情 + 咨询登记
+    index.html     找房（列表 + 筛选，支持 ?city=&district=&vertical=）
+    map.html       地图找房（按区域汇总，小区高德直达）
+    detail.html    房源详情 + 图片签名展示 + 咨询登记
+    publish.html   发布房源（四类身份、图片上传、合规扫描）
+    manage.html    发布管理（上下架 / 改价 / 删除）
+    audit.html     房源核验（管理员）
+    admin.html     管理后台（概览 + 系统状态）
+    team.html      团队与邀请码
+    growth.html    邀请与积分
+    leads.html     线索库（意向排序 + 状态推进）
+    video.html     视频合成 + 产物预览
+    me.html        我的（入口汇总）
     studio.html    文案工作台（零算力 / 云端双模式）
-    app.js         数据层：云数据库 REST + 留资 + 展示工具 + 底部导航
+    app.js         数据层：云数据库 REST（带 Bearer 身份）+ 增删改 + 存储签名 + 视频接口 + 底部导航
     app.css        共用样式
     hd-core.js     构建产物，勿手改：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}
     hd-config.js   构建产物，勿手改：从 public-config.js 生成（endpoint / publishableKey / oauthRelayBaseUrl / 客服电话）

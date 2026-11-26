@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>我的 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>我的</b><span>ACCOUNT</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div id="gate"></div>
+
+  <div id="main" hidden>
+    <div class="card" id="whoCard"></div>
+
+    <div class="stat" id="stats" style="margin-top:12px"></div>
+
+    <div class="card" style="margin-top:12px"><div class="hub" id="hub"></div></div>
+
+    <p class="hint" style="text-align:center;margin-top:18px">
+      河栋找房 · H5 版 · 数据与小程序同一套云库
+    </p>
+  </div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var cache = { profile: null, listings: [], leads: [], points: null };
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('me');
+
+  var ROLE_NAME = { owner: '主管理员', admin: '城市管理员', agent: '经纪人', consumer: '普通用户' };
+
+  function render() {
+    var p = cache.profile;
+    var u = A.currentUser() || {};
+    $('whoCard').innerHTML =
+      '<div style="display:flex;align-items:center;gap:12px">' +
+        '<div style="width:44px;height:44px;border-radius:14px;background:var(--blue-soft);display:flex;align-items:center;justify-content:center;font-size:20px">👤</div>' +
+        '<div style="flex:1;min-width:0">' +
+          '<b style="font-size:16px">' + A.esc(p && (p.display_name || p.uid) || u.name || '已登录') + '</b>' +
+          '<div class="hint" style="margin:2px 0 0">' +
+            A.esc(ROLE_NAME[(p && p.role) || 'consumer'] || (p && p.role) || '普通用户') +
+            (p && p.city_keys && p.city_keys.length ? ' · ' + A.esc(p.city_keys.join('/')) : '') +
+          '</div>' +
+        '</div>' +
+        '<span class="pill ' + (p && p.isAdmin ? 'ok' : '') + '">' + (p && p.isAdmin ? '有管理权限' : '个人账号') + '</span>' +
+      '</div>';
+
+    var pendingLead = (cache.leads || []).filter(function (l) { return l.status === 'new'; }).length;
+    $('stats').innerHTML =
+      '<div><b>' + (cache.listings || []).length + '</b><span>我的房源</span></div>' +
+      '<div><b>' + pendingLead + '</b><span>待跟进咨询</span></div>' +
+      '<div><b>' + ((cache.points && cache.points.balance) || 0) + '</b><span>积分</span></div>';
+
+    var items = [
+      { ico: '🏠', href: './manage.html', t: '我的房源', s: '上下架、改价、看核验状态' },
+      { ico: '📮', href: './leads.html', t: '收到的咨询', s: '按意向等级排序，标记跟进' },
+      { ico: '🎬', href: './video.html', t: '视频合成', s: '报价 → 生成 → 预览下载' },
+      { ico: '🎁', href: './growth.html', t: '邀请与积分', s: '我的分享码、积分流水' },
+      { ico: '🧑‍🤝‍🧑', href: './team.html', t: '团队与邀请码', s: '生成邀请码、看成员' },
+      { ico: '🗺️', href: './map.html', t: '地图找房', s: '按区域看在架房源' }
+    ];
+    if (p && p.isAdmin) {
+      items.splice(0, 0, { ico: '✅', href: './audit.html', t: '房源核验', s: '待核验房源，通过即上架' });
+      items.splice(1, 0, { ico: '⚙️', href: './admin.html', t: '管理后台', s: '角色、配额、系统状态' });
+    }
+    $('hub').innerHTML = items.map(function (it) {
+      return '<a href="' + it.href + '"><span class="ico">' + it.ico + '</span>' +
+        '<span class="t"><b>' + it.t + '</b><span>' + it.s + '</span></span>' +
+        '<span class="go">›</span></a>';
+    }).join('');
+  }
+
+  async function load() {
+    try {
+      cache.profile = await A.me();
+      var pack = await Promise.all([A.myListings(), A.myLeads(cache.profile), A.myPoints()]);
+      cache.listings = pack[0]; cache.leads = pack[1]; cache.points = pack[2];
+    } catch (e) {
+      console.warn(e);
+    }
+    render();
+  }
+
+  function renderGate(signedIn) {
+    $('main').hidden = !signedIn;
+    if (signedIn) { $('gate').innerHTML = ''; load(); return; }
+    $('gate').innerHTML = '<div class="card gate">' +
+      '<div style="font-size:34px">👤</div>' +
+      '<b>登录后查看你的房源与咨询</b>' +
+      '<p>微信内一键授权；登录后会回到这一页。</p>' +
+      '<button class="primary" type="button" id="btnLogin">微信登录</button>' +
+      '</div>';
+    $('btnLogin').onclick = async function () {
+      var r = await HDAuth.signInWithWechat();
+      if (r && r.error) alert(r.error);
+    };
+  }
+
+  HDAuth.ready.then(function (st) { renderGate(!!st.signedIn); });
+  HDAuth.onChange(function (st) { renderGate(!!st.signedIn); });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && A.currentUser()) load();
+  });
+})();
+</script>
+</body>
+</html>

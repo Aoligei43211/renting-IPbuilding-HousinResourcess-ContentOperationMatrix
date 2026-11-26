@@ -125,6 +125,9 @@ console.log(order.map(function (f) { return ' · ' + f.rel; }).join('\n'));
 // 避免 H5 里再抄一遍 endpoint / publishableKey 导致漂移。
 var pub = require(path.join(root, 'public-config.js'));
 var cfgFile = path.join(root, 'h5/public/hd-config.js');
+// 视频令牌与小程序的 video-service.config.js 同源，避免两处各写一份
+var videoCfg = {};
+try { videoCfg = require(path.join(root, 'video-service.config.js')) || {}; } catch (e) { videoCfg = {}; }
 var cfgLines = [
   '/* 自动生成，勿手改。源：public-config.js（构建：node scripts/build-h5.cjs） */',
   'window.HD_CONFIG = ' + JSON.stringify({
@@ -132,7 +135,11 @@ var cfgLines = [
     publishableKey: pub.publishableKey,
     oauthRelayBaseUrl: pub.oauthRelayBaseUrl,
     adminPhone: pub.adminPhone,
-    reviewMode: !!pub.reviewMode
+    reviewMode: !!pub.reviewMode,
+    video: {
+      apiToken: videoCfg.apiToken || '',
+      shareCode: videoCfg.shareCode || ''
+    }
   }, null, 2) + ';',
   ''
 ];

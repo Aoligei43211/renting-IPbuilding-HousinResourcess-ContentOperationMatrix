@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>管理后台 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>管理后台</b><span>ADMIN</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div id="gate"></div>
+
+  <div id="main" hidden>
+    <div class="stat" id="stats"></div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="label">系统状态</div>
+      <div id="health"></div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="label">管理入口</div>
+      <div class="hub" id="hub"></div>
+    </div>
+  </div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var ROLE = { owner: '主管理员', admin: '城市管理员', agent: '经纪人', consumer: '普通用户' };
+  var profile = null;
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('me');
+
+  async function count(table, filter) {
+    try { return await A.count(table, filter); } catch (e) { return 0; }
+  }
+
+  async function health() {
+    var items = [];
+    // 本服务
+    try {
+      var r = await fetch('./api/health?t=' + Date.now()).then(function (x) { return x.json(); });
+      items.push({ n: '页面服务', ok: !!(r && (r.ok === undefined || r.ok)), s: 'ok' });
+    } catch (e) { items.push({ n: '页面服务', ok: false }); }
+    // 视频服务（同进程挂载）
+    try {
+      var v = await A.videoTypes();
+      items.push({ n: '视频服务', ok: !!(v && v.types), s: (v && v.provider) || '' });
+    } catch (e) { items.push({ n: '视频服务', ok: false }); }
+    // 云数据库
+    try {
+      await A.listListings({});
+      items.push({ n: '云数据库', ok: true, s: '只读连通' });
+    } catch (e) { items.push({ n: '云数据库', ok: false }); }
+
+    $('health').innerHTML = items.map(function (it) {
+      return '<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">' +
+        '<span>' + it.n + '</span>' +
+        '<span class="pill ' + (it.ok ? 'ok' : 'bad') + '">' + (it.ok ? ('正常' + (it.s && it.s !== 'ok' ? ' · ' + it.s : '')) : '异常') + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  async function load() {
+    var pack = await Promise.all([
+      count('listings'),
+      count('listings', 'audit_status=eq.pending'),
+      count('listings', 'status=eq.published'),
+      count('leads')
+    ]);
+    $('stats').innerHTML =
+      '<div><b>' + pack[0] + '</b><span>全部房源</span></div>' +
+      '<div><b>' + pack[1] + '</b><span>待核验</span></div>' +
+      '<div><b>' + pack[2] + '</b><span>在架</span></div>' +
+      '<div><b>' + pack[3] + '</b><span>线索</span></div>';
+
+    var items = [
+      { ico: '✅', href: './audit.html', t: '房源核验', s: '待核验 ' + pack[1] + ' 套' },
+      { ico: '🧑‍🤝‍🧑', href: './team.html', t: '团队与邀请码', s: '生成邀请码、看成员' },
+      { ico: '📮', href: './leads.html', t: '全部线索', s: '按意向等级排序' },
+      { ico: '🎁', href: './growth.html', t: '我的积分', s: '余额与流水' }
+    ];
+    $('hub').innerHTML = items.map(function (it) {
+      return '<a href="' + it.href + '"><span class="ico">' + it.ico + '</span>' +
+        '<span class="t"><b>' + it.t + '</b><span>' + it.s + '</span></span><span class="go">›</span></a>';
+    }).join('');
+
+    health();
+  }
+
+  HDAuth.ready.then(async function (st) {
+    $('main').hidden = !st.signedIn;
+    if (!st.signedIn) {
+      $('gate').innerHTML = '<div class="card gate"><div style="font-size:34px">⚙️</div>' +
+        '<b>需要管理员身份</b><p>登录完成会自动回到这一页。</p>' +
+        '<button class="primary" type="button" id="btnLogin">微信登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.signInWithWechat(); };
+      return;
+    }
+    profile = await A.me();
+    if (!profile.isAdmin) {
+      $('main').hidden = true;
+      $('gate').innerHTML = '<div class="card gate"><b>没有后台权限</b>' +
+        '<p>当前角色：' + A.esc(ROLE[profile.role] || profile.role || '普通用户') + '</p></div>';
+      return;
+    }
+    $('gate').innerHTML = '';
+    load();
+  });
+})();
+</script>
+</body>
+</html>

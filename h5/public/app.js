@@ -25,30 +25,72 @@
     'created_at', 'updated_at'
   ].join(',');
 
-  function headers(extra) {
+  // 与 SDK 完全一致的鉴权：publishableKey 走 x-wb-webapp-access-key，
+  // 登录后的身份走 Authorization: Bearer <accessToken>（无本会话时留空，退回匿名读）。
+  var tokenCache = { value: '', at: 0 };
+  var TOKEN_TTL = 60000;
+
+  function authToken(force) {
+    if (!global.HDAuth) return Promise.resolve('');
+    var st = global.HDAuth.getState();
+    if (!st || !st.signedIn) { tokenCache = { value: '', at: 0 }; return Promise.resolve(''); }
+    if (!force && tokenCache.value && Date.now() - tokenCache.at < TOKEN_TTL) {
+      return Promise.resolve(tokenCache.value);
+    }
+    return Promise.resolve(global.HDAuth.getToken()).then(function (t) {
+      tokenCache = { value: t || '', at: Date.now() };
+      return tokenCache.value;
+    }).catch(function () { return ''; });
+  }
+
+  function headers(extra, token) {
     var h = { 'x-wb-webapp-access-key': C.publishableKey, 'Accept': 'application/json' };
+    if (token) h['Authorization'] = 'Bearer ' + token;
     if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
     return h;
   }
 
-  function request(pathname, opts) {
+  async function request(pathname, opts) {
     var o = opts || {};
-    return fetch(DB + pathname, {
+    var token = o.anon ? '' : await authToken();
+    var r = await fetch(DB + pathname, {
       method: o.method || 'GET',
-      headers: headers(o.headers),
+      headers: headers(o.headers, token),
       body: o.body ? JSON.stringify(o.body) : undefined,
       cache: 'no-store'
-    }).then(function (r) {
-      return r.text().then(function (t) {
-        var j = null;
-        try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
-        if (!r.ok) {
-          var msg = (j && (j.message || j.error_description || j.error)) || ('请求失败 ' + r.status);
-          throw new Error(msg);
-        }
-        return j;
-      });
     });
+    var text = await r.text();
+    var json = null;
+    try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+
+    // 令牌过期：清缓存后重试一次（只重试一次，避免死循环）
+    if (r.status === 401 && token && !o._retried) {
+      tokenCache = { value: '', at: 0 };
+      var again = {};
+      Object.keys(o).forEach(function (k) { again[k] = o[k]; });
+      again._retried = true;
+      return request(pathname, again);
+    }
+    if (!r.ok) {
+      var msg = (json && (json.message || json.error_description || json.error)) || ('请求失败 ' + r.status);
+      var err = new Error(friendly(msg, r.status));
+      err.status = r.status;
+      err.code = json && (json.code || json.hint);
+      throw err;
+    }
+    return json;
+  }
+
+  // 把数据库原始报错翻成人话，避免把 RLS 术语直接甩给用户
+  function friendly(msg, status) {
+    var s = String(msg || '');
+    if (/row-level security|42501|permission denied/i.test(s)) {
+      return status === 403 || status === 401
+        ? '没有权限执行这次操作：请先登录，或确认账号角色是否够用'
+        : '数据库拒绝写入：请先登录后重试';
+    }
+    if (/duplicate key|unique constraint/i.test(s)) return '已经存在同样的记录，不用重复提交';
+    return s;
   }
 
   function q(params) {
@@ -137,7 +179,7 @@
     var demandText = [p.demandType, p.budget, p.area, p.moveIn, note].filter(Boolean).join(' ');
     var scored = 'undefined' !== typeof HD && HD.intent
       ? HD.intent.scoreText(demandText, { vertical: p.vertical || 'rental', source: p.source || '' })
-      : { score: 0, level: 'C', hits: [], risks: [] };
+      : { score: 0, level: 'low', hits: [], risks: [] };
 
     var row = {
       owner_code: ownerCode,
@@ -168,6 +210,232 @@
       headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
       body: row
     });
+  }
+
+  // ---------- 通用增删改（写操作一律带登录身份） ----------
+  function insert(table, row) {
+    return request(table, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+      body: row
+    });
+  }
+
+  function patch(table, filter, body) {
+    return request(table + '?' + filter, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+      body: body
+    });
+  }
+
+  function del(table, filter) {
+    return request(table + '?' + filter, { method: 'DELETE' });
+  }
+
+  function currentUser() {
+    var st = global.HDAuth && global.HDAuth.getState();
+    return st && st.signedIn ? st.user : null;
+  }
+
+  // 自己的档案（角色决定能看到什么）。没有行就按 consumer 处理，不报错。
+  async function me(force) {
+    var u = currentUser();
+    if (!u || !u.id) return null;
+    var rows = await request('profiles?' + q({ select: '*', uid: 'eq.' + u.id, limit: '1' }));
+    var p = (rows && rows[0]) || { uid: u.id, role: 'consumer', display_name: u.name || '', city_keys: [] };
+    p.uid = p.uid || u.id;
+    p.display_name = p.display_name || u.name || '';
+    p.isAdmin = p.role === 'admin' || p.role === 'owner';
+    p.isOwner = p.role === 'owner';
+    return p;
+  }
+
+  // 我的房源：含未上架/待核验，发布管理要用全量
+  function myListings() {
+    var u = currentUser();
+    if (!u) return Promise.resolve([]);
+    return request('listings?' + q({ select: '*', owner_id: 'eq.' + u.id, order: 'updated_at.desc', limit: '100' }))
+      .then(function (r) { return r || []; });
+  }
+
+  // 我收到的咨询：个人房东的线索挂在 adm:城市 上，管理员要一起看
+  function myLeads(profile) {
+    var u = currentUser();
+    if (!u) return Promise.resolve([]);
+    var filter = 'owner_code.eq.' + u.id;
+    if (profile && profile.isAdmin) filter += ',owner_code.like.adm:*';
+    return request('leads?' + q({
+      select: '*',
+      or: '(' + filter + ')',
+      'deleted_at': 'is.null',
+      order: 'created_at.desc',
+      limit: '100'
+    })).then(function (r) { return r || []; });
+  }
+
+  function updateLead(id, body) {
+    return patch('leads', 'id=eq.' + encodeURIComponent(id), body);
+  }
+
+  function createListing(row) {
+    return insert('listings', row);
+  }
+
+  function updateListing(id, body) {
+    return patch('listings', 'id=eq.' + encodeURIComponent(id), body);
+  }
+
+  function deleteListing(id) {
+    return del('listings', 'id=eq.' + encodeURIComponent(id));
+  }
+
+  // 核验：只有管理员能改，服务端 RLS 会再挡一次
+  function pendingListings() {
+    return request('listings?' + q({ select: '*', audit_status: 'eq.pending', order: 'created_at.asc', limit: '60' }))
+      .then(function (r) { return r || []; });
+  }
+
+  function auditListing(id, pass, note) {
+    var u = currentUser() || {};
+    var body = {
+      audit_status: pass ? 'approved' : 'rejected',
+      audit_note: note || '',
+      audited_by: u.id || '',
+      audited_at: new Date().toISOString()
+    };
+    if (pass) body.status = 'published';
+    return updateListing(id, body);
+  }
+
+  // 积分与流水
+  function myPoints() {
+    var u = currentUser();
+    if (!u) return Promise.resolve(null);
+    return request('points_accounts?' + q({ select: '*', uid: 'eq.' + u.id, limit: '1' }))
+      .then(function (r) { return (r && r[0]) || { uid: u.id, balance: 0 }; });
+  }
+
+  function myLedger() {
+    var u = currentUser();
+    if (!u) return Promise.resolve([]);
+    return request('points_ledger?' + q({ select: '*', uid: 'eq.' + u.id, order: 'created_at.desc', limit: '50' }))
+      .then(function (r) { return r || []; });
+  }
+
+  // 邀请码与成员
+  function myInviteCodes() {
+    var u = currentUser();
+    if (!u) return Promise.resolve([]);
+    return request('invite_codes?' + q({ select: '*', created_by: 'eq.' + u.id, order: 'created_at.desc', limit: '50' }))
+      .then(function (r) { return r || []; });
+  }
+
+  function createInviteCode(opt) {
+    var o = opt || {};
+    var u = currentUser() || {};
+    var days = Number(o.days || 7);
+    return insert('invite_codes', {
+      code: makeCode(),
+      role: o.role || 'consumer',
+      city_keys: o.cityKeys || [],
+      created_by: u.id || '',
+      max_uses: Number(o.maxUses || 5),
+      expires_at: new Date(Date.now() + days * 86400000).toISOString(),
+      status: 'active',
+      note: o.note || ''
+    });
+  }
+
+  function disableInviteCode(code) {
+    return patch('invite_codes', 'code=eq.' + encodeURIComponent(code), { status: 'disabled' });
+  }
+
+  function teamMembers(profile) {
+    if (!profile) return Promise.resolve([]);
+    var filter = profile.isAdmin
+      ? q({ select: 'uid,display_name,role,city_keys,status,share_code,invited_by,created_at', order: 'created_at.desc', limit: '100' })
+      : q({ select: 'uid,display_name,role,city_keys,status,created_at', invited_by: 'eq.' + profile.uid, order: 'created_at.desc', limit: '100' });
+    return request('profiles?' + filter).then(function (r) { return r || []; });
+  }
+
+  function makeCode() {
+    var ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    var out = '';
+    for (var i = 0; i < 6; i++) out += ABC[Math.floor(Math.random() * ABC.length)];
+    return out;
+  }
+
+  // ---------- 视频服务（同源，走 h5/server.js 挂载的那套接口） ----------
+  var VIDEO_TOKEN = (C.video && C.video.apiToken) || '';
+  var SHARE = '';
+  try { SHARE = new URLSearchParams(location.search).get('sharecode') || ''; } catch (e) { SHARE = ''; }
+  if (!SHARE) SHARE = (C.video && C.video.shareCode) || '';
+
+  function videoCall(pathname, opts) {
+    var o = opts || {};
+    var url = pathname + (SHARE ? (pathname.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(SHARE) : '');
+    var h = { 'Accept': 'application/json' };
+    if (VIDEO_TOKEN) h['x-video-token'] = VIDEO_TOKEN;
+    if (o.body) h['Content-Type'] = 'application/json';
+    return fetch(url, {
+      method: o.method || 'GET',
+      headers: h,
+      body: o.body ? JSON.stringify(o.body) : undefined,
+      cache: 'no-store'
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null;
+        try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+        if (!r.ok) throw new Error((j && (j.message || j.error)) || ('视频服务返回 ' + r.status));
+        return j;
+      });
+    });
+  }
+
+  function videoTypes() { return videoCall('/types'); }
+  function videoQuote(payload) { return videoCall('/quote', { method: 'POST', body: payload }); }
+  function videoCreate(payload) { return videoCall('/job', { method: 'POST', body: payload }); }
+  function videoJob(id) { return videoCall('/job/' + encodeURIComponent(id)); }
+
+  // ---------- 图片：上传与签名链接 ----------
+  // 存储桶是私有的，路径不能直接当 URL 用；展示前必须换签名链接（默认 1 小时）。
+  async function signedUrls(paths, ttl) {
+    var c = global.HDAuth && global.HDAuth.getCloud ? global.HDAuth.getCloud() : null;
+    var list = (paths || []).filter(Boolean);
+    if (!c || !list.length) return {};
+    try {
+      var r = await c.storage.createSignedUrls(list, ttl || 3600);
+      var arr = (r && (r.data || r)) || [];
+      var map = {};
+      (Array.isArray(arr) ? arr : []).forEach(function (x) {
+        var p = x && (x.path || x.signedPath);
+        var u = x && (x.signedUrl || x.signedURL || x.url);
+        if (p && u) map[p] = u;
+      });
+      return map;
+    } catch (e) {
+      return {};
+    }
+  }
+
+  async function uploadImage(file, uid, idx) {
+    var c = global.HDAuth && global.HDAuth.getCloud ? global.HDAuth.getCloud() : null;
+    if (!c) throw new Error('云端 SDK 未就绪，无法上传图片');
+    var name = String(file && file.name || '');
+    var ext = (name.split('.').pop() || 'jpg').toLowerCase();
+    if (ext === 'jpeg') ext = 'jpg';
+    if (['jpg', 'png', 'webp', 'gif'].indexOf(ext) < 0) ext = 'jpg';
+    var path = c.storage.sharedPath(uid, 'listings/image/' + Date.now() + '_' + (idx || 0) + '.' + ext);
+    var r = await c.storage.upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
+    if (r && r.error) throw new Error(r.error.message || '图片上传失败');
+    return path;
+  }
+
+  // 行数统计（上限 1000，够看概览；需要精确计数应走数据库聚合）
+  async function count(table, filter) {
+    var rows = await request(table + '?select=id&limit=1000' + (filter ? '&' + filter : ''));
+    return Array.isArray(rows) ? rows.length : 0;
   }
 
   // ---------- 展示工具 ----------
@@ -212,7 +480,9 @@
   function tabs(active) {
     var items = [
       { key: 'find', href: './index.html', ico: '🏠', name: '找房' },
-      { key: 'studio', href: './studio.html', ico: '✍️', name: '文案' }
+      { key: 'studio', href: './studio.html', ico: '✍️', name: '文案' },
+      { key: 'publish', href: './publish.html', ico: '➕', name: '发布' },
+      { key: 'me', href: './me.html', ico: '👤', name: '我的' }
     ];
     var html = items.map(function (it) {
       return '<a href="' + it.href + '" class="' + (it.key === active ? 'on' : '') + '">' +
@@ -230,6 +500,32 @@
     getListing: getListing,
     listCommunities: listCommunities,
     submitLead: submitLead,
+    insert: insert,
+    patch: patch,
+    del: del,
+    currentUser: currentUser,
+    me: me,
+    myListings: myListings,
+    myLeads: myLeads,
+    updateLead: updateLead,
+    createListing: createListing,
+    updateListing: updateListing,
+    deleteListing: deleteListing,
+    pendingListings: pendingListings,
+    auditListing: auditListing,
+    myPoints: myPoints,
+    myLedger: myLedger,
+    myInviteCodes: myInviteCodes,
+    createInviteCode: createInviteCode,
+    disableInviteCode: disableInviteCode,
+    teamMembers: teamMembers,
+    videoTypes: videoTypes,
+    videoQuote: videoQuote,
+    videoCreate: videoCreate,
+    videoJob: videoJob,
+    signedUrls: signedUrls,
+    uploadImage: uploadImage,
+    count: count,
     esc: esc,
     parseJsonArray: parseJsonArray,
     fmtPrice: fmtPrice,

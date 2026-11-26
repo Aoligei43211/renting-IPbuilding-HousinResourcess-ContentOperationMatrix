@@ -4,5 +4,9 @@ window.HD_CONFIG = {
   "publishableKey": "wbpk_9gvSFicXUHFoHLcXrdbcBY_IOvQNqg3I6Gf0bsOymNn40BjJ4MwqA2Z",
   "oauthRelayBaseUrl": "https://www.workbuddy.cn/v2/as/genie-baas/oauth",
   "adminPhone": "13320299296",
-  "reviewMode": true
+  "reviewMode": true,
+  "video": {
+    "apiToken": "jYZiFGD9q2xLGzq-WfbFLHo3xc3dL6kC",
+    "shareCode": "6JZSMX4VQU"
+  }
 };

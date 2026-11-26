@@ -76,12 +76,24 @@
     return '<div><b>' + A.esc(value) + '</b><span>' + A.esc(label) + '</span></div>';
   }
 
+  // facilities 是「地铁、商超」这种顿号串；也要兼容早期写成 JSON 数组的数据
+  function splitList(v) {
+    if (!v) return [];
+    if (Array.isArray(v)) return v;
+    try {
+      var a = JSON.parse(v);
+      if (Array.isArray(a)) return a;
+    } catch (e) { /* 不是 JSON，按分隔符切 */ }
+    return String(v).split(/[、,，\s]+/).filter(Boolean);
+  }
+
   function render(l) {
     var sub = [l.city, l.district, l.community_name].filter(Boolean).join(' · ');
     $('sub').textContent = sub || 'HEDONG';
     document.title = (l.title || '房源详情') + ' · 河栋';
 
-    var facilities = A.parseJsonArray(l.facilities);
+    var facilities = splitList(l.facilities);
+    var imgs = A.parseJsonArray(l.images);
     var tiles = [
       kv('户型', l.rooms), kv('面积', l.area ? l.area + '㎡' : ''), kv('楼层', l.floor),
       kv('朝向', l.orientation), kv('装修', l.decoration), kv('入住', l.move_in)
@@ -101,6 +113,11 @@
       tiles ? '<div class="kv">' + tiles + '</div>' : '',
       audit,
       '</div>',
+
+      imgs.length ? '<div class="card"><p class="label">房源图片（' + imgs.length + ' 张）</p>' +
+        '<div class="gallery" data-imgs="' + A.esc(imgs.join('|')) + '">' +
+        imgs.map(function () { return '<div class="thumb" style="width:200px;height:200px;border-radius:12px"></div>'; }).join('') +
+        '</div></div>' : '',
 
       '<div class="card">',
       '<p class="label">房源说明</p>',
@@ -129,6 +146,20 @@
       : '';
 
     $('btnContact').addEventListener('click', openSheet);
+    hydrateImages(imgs);
+  }
+
+  // 私有存储：路径换 1 小时签名链接，失败就留占位，不影响看房信息
+  function hydrateImages(paths) {
+    if (!paths || !paths.length) return;
+    var holder = document.querySelector('[data-imgs]');
+    if (!holder) return;
+    A.signedUrls(paths).then(function (map) {
+      Array.prototype.forEach.call(holder.children, function (el, i) {
+        var u = map[paths[i]];
+        if (u) el.innerHTML = '<img src="' + A.esc(u) + '" alt="" />';
+      });
+    });
   }
 
   function openSheet() {
@@ -142,10 +173,20 @@
   $('mask').addEventListener('click', closeSheet);
   $('leadCancel').addEventListener('click', closeSheet);
 
-  $('leadSubmit').addEventListener('click', function () {
+  $('leadSubmit').addEventListener('click', async function () {
     if (!listing) return;
     var btn = this;
     setLeadStatus('');
+
+    // 写操作必须带身份：先确认登录，未登录就地拉起授权（登录完会回到本页）
+    var gate = await HDAuth.ensureSignedIn();
+    if (!gate.ok) {
+      setLeadStatus('正在跳转微信登录，授权完成后会自动回到这套房…', 'ok');
+      var r = await HDAuth.signInWithWechat();
+      if (r && r.error) setLeadStatus('登录失败：' + r.error, 'err');
+      return;
+    }
+
     btn.disabled = true;
     try {
       A.submitLead({
@@ -166,11 +207,8 @@
         setTimeout(closeSheet, 1200);
       }).catch(function (err) {
         btn.disabled = false;
-        var msg = (err && err.message) || '请稍后重试';
-        if (/42501|row-level security|permission denied/i.test(msg)) {
-          msg = '留资需要先登录（登录在下一批接入）。急事请直接打电话：' + (A.config.adminPhone || '');
-        }
-        setLeadStatus('提交失败：' + msg, 'err');
+        setLeadStatus('提交失败：' + ((err && err.message) || '请稍后重试') +
+          '（急事可直接打电话：' + (A.config.adminPhone || '') + '）', 'err');
       });
     } catch (e) {
       btn.disabled = false;

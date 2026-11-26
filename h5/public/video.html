@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>视频合成 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>视频合成</b><span>STUDIO</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div class="card">
+    <div class="label">生成方式</div>
+    <div class="chips" id="typeChips"></div>
+    <p class="hint" id="typeHint"></p>
+
+    <div class="row">
+      <div class="chips" id="verticalChips">
+        <button class="chip on" data-v="rental" type="button">租房</button>
+        <button class="chip" data-v="property" type="button">买房</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <label class="field"><span>文案</span>
+        <textarea id="fText" maxlength="1200" placeholder="粘贴一条文案；也可以先去文案台出一版"></textarea>
+      </label>
+      <div class="btn-row">
+        <a class="btn" href="./studio.html">去文案台出稿</a>
+        <button class="btn" type="button" id="btnQuote">先算价格</button>
+      </div>
+      <p class="hint">报价与实付同一套算法：先按分镜算真实时长，再乘档位单价。含违禁表述的文案不报价。</p>
+    </div>
+
+    <div class="btn-row">
+      <button class="primary" id="btnRun" type="button">开始生成</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div id="quoteBox"></div>
+  <div id="resultBox"></div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var TYPES = [
+    { key: 'script', name: '分镜脚本 + 字幕时间轴', hint: '纯规则生成，0 元，几秒出结果。适合先看结构。' },
+    { key: 'cover', name: '短视频封面', hint: '生成一张 SVG 封面，可直接下载换图。' },
+    { key: 'talking', name: '单人口播数字人', hint: '需要人像素材；未配置凭证时只做干跑（不扣费）。' },
+    { key: 'drama', name: '多角色剧情数字人', hint: '成本最高，默认有单条预算闸门。' }
+  ];
+  var state = { type: 'script', vertical: 'rental' };
+  var lastJob = null;
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('studio');
+
+  function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
+
+  function renderTypes() {
+    $('typeChips').innerHTML = TYPES.map(function (t) {
+      return '<button class="chip' + (state.type === t.key ? ' on' : '') + '" type="button" data-t="' + t.key + '">' + t.name + '</button>';
+    }).join('');
+    var cur = TYPES.filter(function (t) { return t.key === state.type; })[0];
+    $('typeHint').textContent = cur ? cur.hint : '';
+  }
+
+  function yuan(n) {
+    var v = Number(n || 0);
+    return v === 0 ? '0 元' : v.toFixed(2) + ' 元';
+  }
+
+  $('typeChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-t]');
+    if (!b) return;
+    state.type = b.getAttribute('data-t');
+    renderTypes();
+  });
+  $('verticalChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]');
+    if (!b) return;
+    state.vertical = b.getAttribute('data-v');
+    Array.prototype.forEach.call($('verticalChips').children, function (c) {
+      c.classList.toggle('on', c === b);
+    });
+  });
+
+  function body() {
+    var text = $('fText').value.trim();
+    if (!text) throw new Error('请先粘贴或写一段文案');
+    return { type: state.type, text: text, vertical: state.vertical };
+  }
+
+  $('btnQuote').onclick = async function () {
+    setStatus('');
+    var b;
+    try { b = body(); } catch (e) { return setStatus(e.message, 'err'); }
+    this.disabled = true;
+    setStatus('正在算价…');
+    try {
+      var r = await A.videoQuote(b);
+      var q = r.quote || {};
+      $('quoteBox').innerHTML = '<div class="card"><div class="label">这条要花多少钱</div>' +
+        '<div class="stat">' +
+          '<div><b>' + yuan(q.total) + '</b><span>预计花费</span></div>' +
+          '<div><b>' + (q.seconds ? q.seconds.toFixed(1) + 's' : '—') + '</b><span>分镜时长</span></div>' +
+          '<div><b>' + (q.provider || 'free') + '</b><span>档位</span></div>' +
+        '</div>' +
+        '<p class="hint">' + A.esc((r.explain && (r.explain.note || r.explain.summary)) || '报价与实付同口径') + '</p></div>';
+      setStatus('报价完成', 'ok');
+    } catch (e) {
+      setStatus('报价失败：' + (e.message || ''), 'err');
+    }
+    this.disabled = false;
+  };
+
+  function shotsTable(result) {
+    // 分镜可能在 result.storyboard 里（script 档），也可能直接在顶层（其它档）
+    var board = (result && result.storyboard) || result || {};
+    var shots = board.shots || (result && result.shots) || [];
+    var total = board.totalDurationSec || 0;
+    if (!shots.length) return '';
+    return '<div class="card"><div class="label">分镜（' + shots.length + ' 段' +
+      (total ? ' · 共 ' + Number(total).toFixed(1) + 's' : '') + '）</div>' +
+      shots.map(function (s, i) {
+        var text = s.text || s.voiceover || s.narration || '';
+        var sec = s.durationSec || s.seconds || 0;
+        return '<div style="padding:8px 0;border-bottom:1px solid var(--line)">' +
+          '<div class="item-sub">第 ' + (i + 1) + ' 段 · ' + Number(sec).toFixed(1) + 's</div>' +
+          '<div>' + A.esc(text) + '</div>' +
+          '<div class="hint">' + A.esc(s.subtitle || s.caption || '') + '</div>' +
+        '</div>';
+      }).join('') + '</div>';
+  }
+
+  function renderResult(job) {
+    var r = job.result || {};
+    var id = job.id;
+    var q = '?sharecode=' + encodeURIComponent((window.HD_CONFIG.video && HD_CONFIG.video.shareCode) || '');
+    var links = [];
+    if (job.artifacts) {
+      if (job.artifacts.cover) links.push('<a class="btn" target="_blank" href="/out/' + id + '/cover.svg' + q + '">下载封面 SVG</a>');
+      if (job.artifacts.reel) links.push('<a class="btn" target="_blank" href="/out/' + id + '/reel.html' + q + '">打开预览页</a>');
+      if (job.artifacts.srt) links.push('<a class="btn" target="_blank" href="/out/' + id + '/subtitle.srt' + q + '">下载字幕</a>');
+      if (job.artifacts.json) links.push('<a class="btn" target="_blank" href="/out/' + id + '/result.json' + q + '">完整 JSON</a>');
+    }
+
+    var coverHtml = '';
+    if (r.svg) {
+      coverHtml = '<div class="card"><div class="label">封面预览</div>' +
+        '<div style="background:#0f1115;border-radius:10px;overflow:hidden;line-height:0">' + r.svg + '</div></div>';
+    }
+
+    $('resultBox').innerHTML =
+      '<div class="card"><div class="label">生成结果</div>' +
+        '<div class="stat">' +
+          '<div><b>' + A.esc(job.status === 'done' || job.status === 'completed' || job.status === 'success' ? '完成' : (job.status || '—')) + '</b><span>状态</span></div>' +
+          '<div><b>' + A.esc(String(id).slice(0, 8)) + '</b><span>任务号</span></div>' +
+          '<div><b>' + A.esc((r.provider || (job.quote && job.quote.provider) || 'free')) + '</b><span>档位</span></div>' +
+        '</div>' +
+        (job.error ? '<div class="status err">' + A.esc(job.error) + '</div>' : '') +
+        (links.length ? '<div class="btn-row" style="flex-wrap:wrap">' + links.join('') + '</div>' : '') +
+      '</div>' +
+      coverHtml +
+      shotsTable(r);
+  }
+
+  $('btnRun').onclick = async function () {
+    setStatus('');
+    var b;
+    try { b = body(); } catch (e) { return setStatus(e.message, 'err'); }
+    this.disabled = true;
+    setStatus('生成中…（免费档通常几秒）');
+    try {
+      var job = await A.videoCreate(b);
+      lastJob = job;
+      renderResult(job);
+      setStatus(job.error ? '生成失败：' + job.error : '生成完成', job.error ? 'err' : 'ok');
+    } catch (e) {
+      setStatus('生成失败：' + (e.message || ''), 'err');
+    }
+    this.disabled = false;
+  };
+
+  renderTypes();
+
+  // 文案台可以把选中的稿子带过来：studio 里写 sessionStorage('hd_video_text')
+  try {
+    var carry = sessionStorage.getItem('hd_video_text');
+    if (carry) { $('fText').value = carry; sessionStorage.removeItem('hd_video_text'); }
+  } catch (e) { /* 忽略 */ }
+})();
+</script>
+</body>
+</html>

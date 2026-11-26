@@ -13,6 +13,7 @@
 
   var cfg = window.HD_CONFIG || {};
   var CLOUD_KEYS = ['code', 'state', 'provider'];
+  var RETURN_KEY = 'hd_return';
 
   var state = {
     ready: false,
@@ -124,6 +125,16 @@
       state.error = state.error || (e && e.message) || '读取登录状态失败';
     }
 
+    // 登录完成后回到原页面：回调只能落站点根，不记来处的话，
+    // 在详情页点「登录」会被送回列表，用户还得自己找回来。
+    var back = '';
+    try { back = sessionStorage.getItem(RETURN_KEY) || ''; } catch (e) { back = ''; }
+    if (state.signedIn && back) {
+      try { sessionStorage.removeItem(RETURN_KEY); } catch (e) {}
+      var target = back.split('?')[0];
+      if (!isRootPath(target)) { location.replace(back); return; }
+    }
+
     state.ready = true;
     emit();
     resolveReady(state);
@@ -136,6 +147,14 @@
     state.busy = true;
     state.error = '';
     emit();
+    // 记住来处：回调只能落站点根，登录成功后 restore() 会把人送回来
+    try {
+      if (!isRootPath(location.pathname)) {
+        sessionStorage.setItem(RETURN_KEY, location.pathname + location.search);
+      } else {
+        sessionStorage.removeItem(RETURN_KEY);
+      }
+    } catch (e) { /* 隐私模式下写不了，退化为回首页 */ }
     try {
       var res = await cloud.auth.signInWithOAuth({
         provider: 'wechat',
@@ -182,6 +201,16 @@
     }
   }
 
+  // 写操作前的统一闸门：已登录直接放行；未登录返回 ok=false，由调用方提示或主动拉起登录。
+  async function ensureSignedIn() {
+    if (!state.ready) { try { await readyPromise; } catch (e) { /* 忽略 */ } }
+    if (state.signedIn) return { ok: true, user: state.user };
+    return { ok: false, error: state.error || '需要登录后才能操作' };
+  }
+
+  // 存储上传要用 SDK 自己的实例（它负责签名与令牌），页面不要另建客户端
+  function getCloud() { return cloud; }
+
   window.HDAuth = {
     ready: readyPromise,
     getState: function () { return state; },
@@ -196,6 +225,8 @@
     signInWithWechat: signInWithWechat,
     signOut: signOut,
     getToken: getToken,
+    ensureSignedIn: ensureSignedIn,
+    getCloud: getCloud,
     mountAuthUI: mountAuthUI
   };
 

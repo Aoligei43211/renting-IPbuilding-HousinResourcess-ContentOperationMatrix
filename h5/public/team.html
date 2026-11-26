@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>团队与邀请码 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>团队与邀请码</b><span>TEAM</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div id="gate"></div>
+
+  <div id="main" hidden>
+    <div class="card" id="createCard"></div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="label">已生成的邀请码</div>
+      <div id="codes"></div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="label">成员</div>
+      <div id="members"></div>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var ROLE = { owner: '主管理员', admin: '城市管理员', agent: '经纪人', consumer: '普通用户' };
+  var profile = null;
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('me');
+
+  function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
+
+  function renderCreate() {
+    if (!profile || !profile.isAdmin) {
+      $('createCard').innerHTML = '<div class="label">生成邀请码</div>' +
+        '<p class="hint">只有管理员能生成邀请码。你现在是「' + A.esc(ROLE[profile && profile.role] || '普通用户') + '」，' +
+        '可以让主管理员给你生成一个「经纪人」码。</p>';
+      return;
+    }
+    $('createCard').innerHTML =
+      '<div class="label">生成邀请码</div>' +
+      '<div class="grid2">' +
+        '<label class="field"><span>角色</span><select id="cRole">' +
+          '<option value="agent">经纪人</option>' +
+          '<option value="consumer">普通用户</option>' +
+          '<option value="admin">城市管理员</option>' +
+        '</select></label>' +
+        '<label class="field"><span>可用次数</span><input id="cUses" type="text" inputmode="numeric" value="5" /></label>' +
+      '</div>' +
+      '<div class="grid2" style="margin-top:10px">' +
+        '<label class="field"><span>有效天数</span><input id="cDays" type="text" inputmode="numeric" value="7" /></label>' +
+        '<label class="field"><span>备注</span><input id="cNote" type="text" placeholder="如 十一月招人" /></label>' +
+      '</div>' +
+      '<div class="btn-row"><button class="primary" type="button" id="btnCreate">生成</button></div>';
+    $('btnCreate').onclick = async function () {
+      this.disabled = true;
+      try {
+        var code = await A.createInviteCode({
+          role: $('cRole').value,
+          maxUses: Number($('cUses').value) || 1,
+          days: Number($('cDays').value) || 7,
+          note: $('cNote').value.trim()
+        });
+        setStatus('已生成：' + ((code && code[0] && code[0].code) || ''), 'ok');
+        await load();
+      } catch (e) {
+        setStatus('生成失败：' + (e.message || ''), 'err');
+      }
+      this.disabled = false;
+    };
+  }
+
+  async function load() {
+    try {
+      profile = await A.me();
+      renderCreate();
+      var pack = await Promise.all([A.myInviteCodes(), A.teamMembers(profile)]);
+      var codes = pack[0] || [], members = pack[1] || [];
+
+      $('codes').innerHTML = codes.length ? codes.map(function (c) {
+        var usable = c.status === 'active' && (!c.expires_at || new Date(c.expires_at) > new Date());
+        return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">' +
+          '<b style="letter-spacing:1.5px;font-size:16px">' + A.esc(c.code) + '</b>' +
+          '<span class="pill">' + A.esc(ROLE[c.role] || c.role) + '</span>' +
+          '<span class="pill">' + (c.used_count || 0) + '/' + (c.max_uses || 1) + '</span>' +
+          '<span class="pill ' + (usable ? 'ok' : '') + '">' + (usable ? '可用' : '失效') + '</span>' +
+          '<span style="flex:1"></span>' +
+          (c.status === 'active' ? '<button class="btn" style="flex:none" data-off="' + A.esc(c.code) + '">停用</button>' : '') +
+        '</div>';
+      }).join('') : '<div class="empty" style="padding:16px 0">还没有邀请码</div>';
+
+      $('members').innerHTML = members.length ? members.map(function (m) {
+        return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">' +
+          '<div style="flex:1;min-width:0"><div>' + A.esc(m.display_name || m.uid) + '</div>' +
+          '<div class="hint" style="margin:0">' + A.esc(ROLE[m.role] || m.role) +
+            (m.city_keys && m.city_keys.length ? ' · ' + A.esc(m.city_keys.join('/')) : '') + '</div></div>' +
+          '<span class="pill ' + (m.status === 'active' ? 'ok' : '') + '">' + (m.status === 'active' ? '正常' : (m.status || '')) + '</span>' +
+        '</div>';
+      }).join('') : '<div class="empty" style="padding:16px 0">还没有成员</div>';
+    } catch (e) {
+      setStatus('加载失败：' + (e.message || ''), 'err');
+    }
+  }
+
+  $('codes').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-off]');
+    if (!b) return;
+    if (!confirm('停用后这个码就不能再用了，确定？')) return;
+    b.disabled = true;
+    try {
+      await A.disableInviteCode(b.getAttribute('data-off'));
+      setStatus('已停用', 'ok');
+      await load();
+    } catch (err) {
+      b.disabled = false;
+      setStatus('停用失败：' + (err.message || ''), 'err');
+    }
+  });
+
+  HDAuth.ready.then(function (st) {
+    $('main').hidden = !st.signedIn;
+    if (!st.signedIn) {
+      $('gate').innerHTML = '<div class="card gate"><div style="font-size:34px">🧑‍🤝‍🧑</div>' +
+        '<b>登录后管理团队</b><p>登录完成会自动回到这一页。</p>' +
+        '<button class="primary" type="button" id="btnLogin">微信登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.signInWithWechat(); };
+      return;
+    }
+    $('gate').innerHTML = '';
+    load();
+  });
+})();
+</script>
+</body>
+</html>

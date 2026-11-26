@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>邀请与积分 · 河栋</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>邀请与积分</b><span>GROWTH</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div id="gate"></div>
+
+  <div id="main" hidden>
+    <div class="card" id="codeCard"></div>
+
+    <div class="stat" id="stats" style="margin-top:12px"></div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="label">积分流水</div>
+      <div id="ledger"></div>
+    </div>
+
+    <p class="hint" style="margin-top:14px">
+      分佣结算需要企业资质，当前只记贡献值（邀请人数与积分流水），不涉及现金。
+    </p>
+  </div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var profile = null;
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('me');
+
+  function render() {
+    var code = (profile && profile.share_code) || '';
+    var link = location.origin + '/?invite=' + encodeURIComponent(code || '');
+    $('codeCard').innerHTML =
+      '<div class="label">我的分享码</div>' +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+        '<b style="font-size:24px;letter-spacing:2px">' + A.esc(code || '——') + '</b>' +
+        '<button class="btn" style="flex:none" type="button" id="btnCopy">复制链接</button>' +
+      '</div>' +
+      '<p class="hint" style="word-break:break-all">' + A.esc(link) + '</p>' +
+      '<p class="hint">对方用这个链接打开后，注册即记到你的名下；首次绑定不可改。</p>';
+
+    $('btnCopy').onclick = function () {
+      var t = link;
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { alert('已复制'); }, function () { prompt('手动复制', t); });
+      else prompt('手动复制', t);
+    };
+  }
+
+  async function load() {
+    try {
+      profile = await A.me();
+      render();
+      var pack = await Promise.all([A.myPoints(), A.myLedger(), A.teamMembers(profile)]);
+      var acc = pack[0] || { balance: 0 };
+      var ledger = pack[1] || [];
+      var members = pack[2] || [];
+      $('stats').innerHTML =
+        '<div><b>' + (acc.balance || 0) + '</b><span>当前积分</span></div>' +
+        '<div><b>' + members.length + '</b><span>我邀请的人</span></div>' +
+        '<div><b>' + ledger.length + '</b><span>流水笔数</span></div>';
+
+      $('ledger').innerHTML = ledger.length ? ledger.map(function (r) {
+        var d = Number(r.delta || 0);
+        return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)">' +
+          '<div style="min-width:0"><div>' + A.esc(r.note || r.reason || '积分变动') + '</div>' +
+          '<div class="hint" style="margin:0">' + A.esc((r.created_at || '').replace('T', ' ').slice(0, 16)) + '</div></div>' +
+          '<div style="font-weight:700;color:' + (d >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (d >= 0 ? '+' : '') + d + '</div>' +
+        '</div>';
+      }).join('') : '<div class="empty" style="padding:18px 0">还没有积分变动</div>';
+    } catch (e) {
+      $('ledger').innerHTML = '<div class="status err">加载失败：' + A.esc(e.message || '') + '</div>';
+    }
+  }
+
+  HDAuth.ready.then(function (st) {
+    $('main').hidden = !st.signedIn;
+    if (!st.signedIn) {
+      $('gate').innerHTML = '<div class="card gate"><div style="font-size:34px">🎁</div>' +
+        '<b>登录后查看邀请码与积分</b><p>登录完成会自动回到这一页。</p>' +
+        '<button class="primary" type="button" id="btnLogin">微信登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.signInWithWechat(); };
+      return;
+    }
+    $('gate').innerHTML = '';
+    load();
+  });
+})();
+</script>
+</body>
+</html>

@@ -510,6 +510,7 @@
         '<div class="out-body">' + esc(r.text) + '</div>',
         '<div class="out-foot">',
         '<button data-copy="' + i + '">复制文案</button>',
+        '<button data-video="' + i + '">做成视频</button>',
         '</div></div>'
       ].join('');
     }).join('');
@@ -519,6 +520,16 @@
   }
 
   $('results').addEventListener('click', function (e) {
+    var vbtn = e.target.closest('button[data-video]');
+    if (vbtn) {
+      var vi = Number(vbtn.getAttribute('data-video'));
+      var vr = results[vi];
+      if (vr) {
+        try { sessionStorage.setItem('hd_video_text', vr.text); } catch (err) {}
+        location.href = './video.html';
+      }
+      return;
+    }
     var btn = e.target.closest('button[data-copy]');
     if (!btn) return;
     var idx = Number(btn.getAttribute('data-copy'));
@@ -606,6 +617,8 @@
 <nav class="hd-tabbar">
   <a href="./index.html"><span class="ico">&#127968;</span><span>找房</span></a>
   <a href="./studio.html" class="on"><span class="ico">&#9997;&#65039;</span><span>文案</span></a>
+  <a href="./publish.html"><span class="ico">&#10133;</span><span>发布</span></a>
+  <a href="./me.html"><span class="ico">&#128100;</span><span>我的</span></a>
 </nav>
 <style>
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important; }
