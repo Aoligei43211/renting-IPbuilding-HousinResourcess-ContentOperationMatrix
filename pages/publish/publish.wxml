@@ -7,6 +7,10 @@
     <text class="pub-sub">图片 / 视频 / 文字 / 语音都挂到小区上；发布前自动过合规自检</text>
   </view>
 
+  <view wx:if="{{publishBlocked}}" class="notice danger">
+    <text class="notice-text">发布权限未开通。本平台发布为邀请制：通过好友分享进入的账号自动开通，其他账号需要主管理员开通。请把「登录手机号」发给主管理员 18983760028，开通后重新进入本页即可。</text>
+  </view>
+
   <view class="card">
     <text class="section-title">① 赛道与房源来源</text>
     <view class="seg">
@@ -158,4 +162,8 @@
 
   <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="submit">提交给管理员审核</button>
   <button class="mini-button inline-btn" bindtap="goMap">去地图看已发布的房源</button>
+
+  <view class="legal-note">
+    <text>本平台仅做房源信息展示，不提供居间、代理等房地产经纪服务，不代收租金或押金，不收取佣金。发布为邀请制，房源经管理员核验后才上架。</text>
+  </view>
 </view>

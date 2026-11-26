@@ -75,4 +75,5 @@
   </view>
 
   <view class="footer-note"><text>位置仅用于本地地图视野，不上传、不保存</text></view>
+  <view class="legal-note"><text>本平台仅做房源信息展示，不提供居间、代理等房地产经纪服务，不代收租金或押金，不收取佣金。</text></view>
 </view>

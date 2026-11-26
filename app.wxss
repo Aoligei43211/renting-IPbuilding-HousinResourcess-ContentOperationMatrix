@@ -143,3 +143,14 @@ button {
 .badge.gray { background: #8a9099; }
 .row { display: flex; align-items: center; justify-content: space-between; }
 .footer-note { margin-top: 48rpx; color: #9aa0a8; font-size: 22rpx; text-align: center; }
+
+/* 主体声明：只做信息展示、不提供经纪服务。放在会有法律含义的页面底部 */
+.legal-note {
+  margin-top: 36rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 14rpx;
+  background: #f6f7f9;
+  color: #8b9099;
+  font-size: 22rpx;
+  line-height: 1.7;
+}

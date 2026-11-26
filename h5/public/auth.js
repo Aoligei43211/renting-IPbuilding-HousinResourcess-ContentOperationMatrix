@@ -185,6 +185,27 @@
     state.ready = true;
     emit();
     resolveReady(state);
+    claimPendingInvite();
+  }
+
+  // ---------- 邀请归因 ----------
+  // 之前 H5 只把 ?invite= 存进 sessionStorage，从没写进 referral_bindings，
+  // 结果通过分享链接来的人在服务端是「无邀请人」，发布准入会被挡在门外。
+  // 这里补上：登录后把待绑定邀请码提交一次，成功即清掉本地缓存。
+  async function claimPendingInvite() {
+    if (!state.signedIn) return null;
+    var code = '';
+    try { code = sessionStorage.getItem('hd_invite') || ''; } catch (e) { return null; }
+    if (!code) return null;
+    try {
+      var r = await rpc('track_referral', { p_code: code, p_kind: 'login', p_path: location.pathname });
+      if (r && r.ok) {
+        try { sessionStorage.removeItem('hd_invite'); } catch (e) {}
+      }
+      return r;
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------- 微信扫码（只在电脑上可用） ----------
@@ -383,6 +404,7 @@
     signInWithPhone: signInWithPhone,
     ownerState: ownerState,
     claimOwner: claimOwner,
+    claimPendingInvite: claimPendingInvite,
     signOut: signOut,
     getToken: getToken,
     ensureSignedIn: ensureSignedIn,
@@ -551,6 +573,8 @@
           }
         }
       } catch (e) { /* 认领失败不影响登录本身 */ }
+
+      claimPendingInvite();
 
       if (typeof o.onDone === 'function') {
         try { o.onDone(state); } catch (e) {}

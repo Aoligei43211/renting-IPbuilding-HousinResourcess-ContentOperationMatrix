@@ -42,7 +42,7 @@
   'use strict';
   var A = window.HDApi;
   var $ = function (id) { return document.getElementById(id); };
-  var ROLE = { owner: '主管理员', admin: '城市管理员', agent: '经纪人', consumer: '普通用户' };
+  var ROLE = { owner: '主管理员', city_admin: '城市管理员', admin: '城市管理员', landlord: '房东 / 经纪人', agent: '经纪人', consumer: '普通用户' };
   var profile = null;
 
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
@@ -51,19 +51,17 @@
   function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
 
   function renderCreate() {
-    if (!profile || !profile.isAdmin) {
+    if (!profile || profile.role !== 'owner') {
       $('createCard').innerHTML = '<div class="label">生成邀请码</div>' +
-        '<p class="hint">只有管理员能生成邀请码。你现在是「' + A.esc(ROLE[profile && profile.role] || '普通用户') + '」，' +
-        '可以让主管理员给你生成一个「经纪人」码。</p>';
+        '<p class="hint">只有主管理员能生成邀请码，且只能发「城市管理员」码。你现在是「' + A.esc(ROLE[profile && profile.role] || '普通用户') + '」。</p>' +
+        '<p class="hint">房东、中介、普通用户不需要邀请码：登录后从分享链接进来即完成绑定，可直接发布。</p>';
       return;
     }
     $('createCard').innerHTML =
       '<div class="label">生成邀请码</div>' +
       '<div class="grid2">' +
         '<label class="field"><span>角色</span><select id="cRole">' +
-          '<option value="agent">经纪人</option>' +
-          '<option value="consumer">普通用户</option>' +
-          '<option value="admin">城市管理员</option>' +
+          '<option value="city_admin">城市管理员</option>' +
         '</select></label>' +
         '<label class="field"><span>可用次数</span><input id="cUses" type="text" inputmode="numeric" value="5" /></label>' +
       '</div>' +

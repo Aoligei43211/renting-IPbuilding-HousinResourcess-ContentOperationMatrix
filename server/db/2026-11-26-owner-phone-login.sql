@@ -157,7 +157,7 @@ BEGIN
     END IF;
 
     UPDATE public.profiles
-       SET role = 'admin', updated_at = now()
+       SET role = 'city_admin', updated_at = now()
      WHERE uid = v_owner_uid;
 
     INSERT INTO public.owner_migrations (from_uid, to_uid, phone, from_display_name)

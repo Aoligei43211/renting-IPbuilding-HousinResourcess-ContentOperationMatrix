@@ -188,6 +188,45 @@ if (!/ensureSignedIn/.test(h5DetailSrc)) writeGaps.push('详情页留资提交�
 if (writeGaps.length) fail('H5 写操作缺登录身份', writeGaps.join('；'));
 else pass('H5 写操作都带登录身份', 'publishableKey + Bearer 双头，401 自动刷新重试一次');
 
+// 发布准入：陌生人注册就能发房源，性质就从「信息展示」变成「经营性房源发布平台」。
+// 判定必须在服务端（RLS），前端只负责说清「为什么发不了、找谁开通」。
+var gateSql = read('server/db/2026-11-26-publish-gate.sql') || '';
+var gateGaps = [];
+if (!/can_publish/.test(gateSql)) gateGaps.push('SQL 缺 can_publish()');
+if (!/WITH CHECK[\s\S]{0,160}can_publish\(\)/.test(gateSql)) gateGaps.push('listings_owner_insert 没叠加 can_publish()');
+if (!/IN \('owner', 'city_admin'\)/.test(gateSql)) gateGaps.push('管理员口径与 utils/roles.js 不一致（应为 owner/city_admin）');
+if (!/can_publish/.test(read('utils/roles.js') || '')) gateGaps.push('小程序缺 canPublish 调用');
+if (!/publishBlocked/.test(read('pages/publish/publish.wxml') || '')) gateGaps.push('小程序发布页缺无权提示');
+if (!/canPublish/.test(read('h5/public/publish.html') || '')) gateGaps.push('H5 发布页缺无权提示');
+if (!/track_referral/.test(h5AuthSrc2)) gateGaps.push('H5 没把 ?invite= 写进 referral_bindings（分享来的人会被挡在门外）');
+if (!gateGaps.length) pass('发布准入为邀请制', '服务端 can_publish() + 两端无权提示 + H5 补上邀请归因');
+else fail('发布准入缺件', gateGaps.join('；'));
+
+// 积分口径：只能主管理员发放，不可购买/转让/提现。文案与实现不一致时，
+// 用户会以为「分享能赚积分」，那正好落进「以利诱诱导分享」的封禁条款。
+var growthWxml = read('pages/growth/growth.wxml') || '';
+var h5GrowthSrc = read('h5/public/growth.html') || '';
+var pointGaps = [];
+if (!/只由主管理员发放/.test(growthWxml)) pointGaps.push('小程序积分页没写「只由主管理员发放」');
+if (!/不可购买/.test(growthWxml) || !/不可提现/.test(growthWxml)) pointGaps.push('小程序积分页缺「不可购买/不可提现」');
+if (!/不可购买/.test(h5GrowthSrc) || !/不可提现/.test(h5GrowthSrc)) pointGaps.push('H5 积分页缺「不可购买/不可提现」');
+if (/消耗规则待定/.test(growthWxml)) pointGaps.push('积分页仍写「消耗规则待定」，实际已上线 20 分/次');
+if (/分享[^。]{0,20}(得|送|奖励)[^。]{0,6}积分|积分[^。]{0,10}分享[^。]{0,6}(获得|奖励)/.test(growthWxml + h5GrowthSrc)) {
+  pointGaps.push('仍有「分享得积分」类表述');
+}
+if (!pointGaps.length) pass('积分只由主管理员发放', '不可购买 / 转让 / 提现；消耗 20 分/次联系，两端文案一致');
+else fail('积分口径缺件', pointGaps.join('；'));
+
+// 主体声明：房源页不写清「只做信息展示、不提供居间代理」，被投诉时没有任何依据可讲。
+var legalGaps = [];
+[['h5/public/publish.html', 'H5 发布页'], ['h5/public/index.html', 'H5 首页'],
+ ['pages/publish/publish.wxml', '小程序发布页'], ['pages/index/index.wxml', '小程序首页']].forEach(function (it) {
+  var src = read(it[0]) || '';
+  if (src.indexOf('不提供居间') < 0) legalGaps.push(it[1] + '缺主体声明');
+});
+if (!legalGaps.length) pass('房源入口有主体声明', '只做信息展示、不提供经纪服务、不收佣金，四个入口齐备');
+else fail('主体声明缺件', legalGaps.join('；'));
+
 // 内部链接指向不存在的页面 = 点开就 404，静态托管没有兜底
 var deadLinks = [];
 fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forEach(function (f) {

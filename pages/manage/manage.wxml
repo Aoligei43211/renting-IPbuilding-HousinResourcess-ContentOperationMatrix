@@ -94,7 +94,8 @@
       <text class="section-title">我的邀请与积分</text>
       <text class="growth-points">积分 {{points}}</text>
     </view>
-    <text class="hint">把小程序分享给好友，好友首次进入就绑定你为邀请人；之后他发布房源、咨询留资都算你的贡献。积分由主管理员统一加减。</text>
+    <text class="hint">把小程序分享给好友，好友首次进入就绑定你为邀请人；之后他发布房源、咨询留资都算你的贡献。分享只记贡献、不产生积分。</text>
+    <text class="hint">积分只由主管理员发放（联系 18983760028），不可购买、不可转让、不可提现；每次查看联系方式扣 20 分。</text>
     <view class="growth-stats">
       <view class="growth-stat"><text class="growth-num">{{invited}}</text><text class="growth-lab">已邀请</text></view>
       <view class="growth-stat"><text class="growth-num">{{childPublished}}</text><text class="growth-lab">已发布</text></view>

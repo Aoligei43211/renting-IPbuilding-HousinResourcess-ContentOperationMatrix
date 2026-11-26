@@ -65,6 +65,17 @@ function isCityAdmin(profile) { return !!profile && profile.role === 'city_admin
 function isAdmin(profile) { return isOwner(profile) || isCityAdmin(profile); }
 function canManageListings(profile) { return isAdmin(profile) || (!!profile && profile.role === 'landlord' && profile.status !== 'disabled'); }
 
+// 发布准入：以服务端 can_publish() 为准（owner/city_admin 或已绑定邀请人）。
+// 本地角色只能用来提前给提示，不能代替服务端判定 —— 真正拦人的是 listings 的 RLS。
+async function canPublish() {
+  try {
+    var r = await cloud.database.rpc('can_publish', {});
+    return unwrap(r) === true;
+  } catch (e) {
+    return false;
+  }
+}
+
 // 数据可见城市：主管理员=全国，其余按 city_keys
 function scopeNames(profile) {
   if (!profile) return [];
@@ -160,6 +171,7 @@ module.exports = {
   isCityAdmin: isCityAdmin,
   isAdmin: isAdmin,
   canManageListings: canManageListings,
+  canPublish: canPublish,
   canManageCity: canManageCity,
   scopeNames: scopeNames,
   scopeText: scopeText,

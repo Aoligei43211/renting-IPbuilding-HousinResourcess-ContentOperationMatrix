@@ -26,8 +26,17 @@
       <div id="ledger"></div>
     </div>
 
+    <div class="card" style="margin-top:12px">
+      <div class="label">积分规则</div>
+      <p class="hint" style="margin:8px 0 0;line-height:1.9">
+        · 来源：只由主管理员发放，请联系 18983760028 申请。分享、注册、邀请好友都不产生积分。<br>
+        · 不可购买、不可转让、不可赠送、不可提现、不可兑换现金。<br>
+        · 消耗：每次查看房源联系方式扣 20 分，同一套房同一次联系只扣一次；余额不足不影响联系。
+      </p>
+    </div>
+
     <p class="hint" style="margin-top:14px">
-      分佣结算需要企业资质，当前只记贡献值（邀请人数与积分流水），不涉及现金。
+      本页只做房源信息展示，不提供居间、代理等经纪服务，不收取佣金。积分仅用于站内功能抵扣，不具备货币属性，不构成任何形式的预付资金。
     </p>
   </div>
 </div>
@@ -57,7 +66,7 @@
         '<button class="btn" style="flex:none" type="button" id="btnCopy">复制链接</button>' +
       '</div>' +
       '<p class="hint" style="word-break:break-all">' + A.esc(link) + '</p>' +
-      '<p class="hint">对方用这个链接打开后，注册即记到你的名下；首次绑定不可改。</p>';
+      '<p class="hint">对方用这个链接打开并登录后，会记到你名下，首次绑定不可改。分享只记录贡献，不产生积分。</p>';
 
     $('btnCopy').onclick = function () {
       var t = link;
@@ -83,7 +92,7 @@
         var d = Number(r.delta || 0);
         return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)">' +
           '<div style="min-width:0"><div>' + A.esc(r.note || r.reason || '积分变动') + '</div>' +
-          '<div class="hint" style="margin:0">' + A.esc((r.created_at || '').replace('T', ' ').slice(0, 16)) + '</div></div>' +
+          '<div class="hint" style="margin:0">' + A.esc(String(r.at || r.created_at || '').replace('T', ' ').slice(0, 16)) + '</div></div>' +
           '<div style="font-weight:700;color:' + (d >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (d >= 0 ? '+' : '') + d + '</div>' +
         '</div>';
       }).join('') : '<div class="empty" style="padding:18px 0">还没有积分变动</div>';

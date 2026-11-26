@@ -47,9 +47,10 @@
         <text class="points-num">{{points}}</text>
         <text class="points-unit">积分</text>
       </view>
-      <text class="badge gray">消耗规则待定</text>
+      <text class="badge gray">仅管理员发放</text>
     </view>
-    <text class="hint">当前只累计与记录，不扣减。消耗规则确认后会在这里开放：抵扣发布费用、解锁视频额度、会员权益等。</text>
+    <text class="hint">积分只由主管理员发放，需要请联系 18983760028。分享、注册、邀请好友都不产生积分；不可购买、不可转让、不可提现、不可兑换现金。</text>
+    <text class="hint">消耗：每次查看房源联系方式扣 20 分，同一套房同一次联系只扣一次；余额不足不影响联系。</text>
     <view wx:if="{{pointsLog.length}}" class="log-list">
       <view wx:for="{{pointsLog}}" wx:key="index" class="log-row">
         <view class="log-left">
@@ -185,5 +186,5 @@
     </view>
   </block>
 
-  <view class="footer-note">贡献记录仅用于统计与统计口径展示，不可兑换、不可提现，不涉及资金结算</view>
+  <view class="legal-note"><text>本平台仅做房源信息展示，不提供居间、代理等房地产经纪服务，不收取佣金。邀请记录只用于统计，积分仅用于站内功能抵扣，不具备货币属性，不构成任何形式的预付资金。</text></view>
 </view>

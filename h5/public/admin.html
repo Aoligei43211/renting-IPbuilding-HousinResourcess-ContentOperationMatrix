@@ -41,7 +41,7 @@
   'use strict';
   var A = window.HDApi;
   var $ = function (id) { return document.getElementById(id); };
-  var ROLE = { owner: '主管理员', admin: '城市管理员', agent: '经纪人', consumer: '普通用户' };
+  var ROLE = { owner: '主管理员', city_admin: '城市管理员', admin: '城市管理员', landlord: '房东 / 经纪人', agent: '经纪人', consumer: '普通用户' };
   var profile = null;
 
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));

@@ -246,7 +246,7 @@
     var p = (rows && rows[0]) || { uid: u.id, role: 'consumer', display_name: u.name || '', city_keys: [] };
     p.uid = p.uid || u.id;
     p.display_name = p.display_name || u.name || '';
-    p.isAdmin = p.role === 'admin' || p.role === 'owner';
+    p.isAdmin = p.role === 'city_admin' || p.role === 'admin' || p.role === 'owner';
     p.isOwner = p.role === 'owner';
     return p;
   }
@@ -309,18 +309,30 @@
   }
 
   // 积分与流水
-  function myPoints() {
+  // points_accounts / points_ledger 被脚本 9 revoke 掉客户端权限（RLS 全开 0 policy），
+  // 直接查表必然空白。统一走 my_growth() RPC，它按 auth.uid() 只回自己的数。
+  function myGrowth() {
     var u = currentUser();
     if (!u) return Promise.resolve(null);
-    return request('points_accounts?' + q({ select: '*', uid: 'eq.' + u.id, limit: '1' }))
-      .then(function (r) { return (r && r[0]) || { uid: u.id, balance: 0 }; });
+    return request('rpc/my_growth', { method: 'POST', body: {} }).catch(function () { return null; });
+  }
+
+  function myPoints() {
+    return myGrowth().then(function (r) { return { balance: (r && r.points) || 0 }; });
   }
 
   function myLedger() {
+    return myGrowth().then(function (r) { return (r && r.pointsLog) || []; });
+  }
+
+  // 发布准入：服务端 can_publish() 是唯一判定（owner/city_admin 或已绑定邀请人）。
+  // 前端只用来决定「显示表单还是显示提示」，绕不过去。
+  function canPublish() {
     var u = currentUser();
-    if (!u) return Promise.resolve([]);
-    return request('points_ledger?' + q({ select: '*', uid: 'eq.' + u.id, order: 'created_at.desc', limit: '50' }))
-      .then(function (r) { return r || []; });
+    if (!u) return Promise.resolve(false);
+    return request('rpc/can_publish', { method: 'POST', body: {} })
+      .then(function (r) { return r === true || (r && r.can_publish === true); })
+      .catch(function () { return false; });
   }
 
   // 邀请码与成员
@@ -515,6 +527,8 @@
     auditListing: auditListing,
     myPoints: myPoints,
     myLedger: myLedger,
+    myGrowth: myGrowth,
+    canPublish: canPublish,
     myInviteCodes: myInviteCodes,
     createInviteCode: createInviteCode,
     disableInviteCode: disableInviteCode,

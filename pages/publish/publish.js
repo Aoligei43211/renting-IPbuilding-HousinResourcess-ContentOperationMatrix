@@ -4,6 +4,7 @@ const { explainCloudError } = require('../../utils/cloud.js');
 const compliance = require('../../utils/compliance.js');
 const speech = require('../../utils/speech.js');
 const cities = require('../../data/cities.js');
+const roles = require('../../utils/roles.js');
 const SCHEMA = require('../../data/listing-schema.js');
 
 const F = SCHEMA.LISTING_FIELDS;
@@ -32,6 +33,7 @@ Page({
     evidencePaths: [], // 真实性凭证图片（敏感：仅管理员核验可见，不进公开读白名单）
     scan: null, scanSummary: '', agreed: false,
     loading: false, error: '', success: '', recorder: null,
+    publishBlocked: false,
   },
 
   onLoad() {
@@ -45,6 +47,13 @@ Page({
       publisherHint: this.publisherHintFor('rental', SCHEMA.getVertical('rental').sourceTypes[0].key),
     });
     this.loadCommunities();
+  },
+
+  // 发布准入以服务端 can_publish() 为准：未受邀账号这里给提示，数据库 RLS 会同时拒绝。
+  async onShow() {
+    var ok = false;
+    try { ok = await roles.canPublish(); } catch (e) { ok = false; }
+    this.setData({ publishBlocked: !ok });
   },
 
   async loadCommunities() {
@@ -286,6 +295,10 @@ Page({
 
   async submit() {
     if (this.data.loading) return;
+    if (this.data.publishBlocked) {
+      this.setData({ error: '发布权限未开通：请把手机号发给主管理员 18983760028 开通后再发。' });
+      return;
+    }
     if (!this.data.title.trim()) { this.setData({ error: '请填写房源标题' }); return; }
     if (!this.data.agreed) { this.setData({ error: '请先确认已取得业主书面委托并核验房源信息' }); return; }
     // 真实性闸门：承诺 + 凭证类型 +（凭证编号或凭证图片）+ 价格有效期必须齐全。

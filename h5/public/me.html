@@ -47,7 +47,7 @@
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
   A.tabs('me');
 
-  var ROLE_NAME = { owner: '主管理员', admin: '城市管理员', agent: '经纪人', consumer: '普通用户' };
+  var ROLE_NAME = { owner: '主管理员', city_admin: '城市管理员', admin: '城市管理员', landlord: '房东 / 经纪人', agent: '经纪人', consumer: '普通用户' };
 
   function render() {
     var p = cache.profile;
@@ -69,13 +69,13 @@
     $('stats').innerHTML =
       '<div><b>' + (cache.listings || []).length + '</b><span>我的房源</span></div>' +
       '<div><b>' + pendingLead + '</b><span>待跟进咨询</span></div>' +
-      '<div><b>' + ((cache.points && cache.points.balance) || 0) + '</b><span>积分</span></div>';
+      '<div><b>' + ((cache.points && cache.points.balance) || 0) + '</b><span>积分 · 管理员发放</span></div>';
 
     var items = [
       { ico: '🏠', href: './manage.html', t: '我的房源', s: '上下架、改价、看核验状态' },
       { ico: '📮', href: './leads.html', t: '收到的咨询', s: '按意向等级排序，标记跟进' },
       { ico: '🎬', href: './video.html', t: '视频合成', s: '报价 → 生成 → 预览下载' },
-      { ico: '🎁', href: './growth.html', t: '邀请与积分', s: '我的分享码、积分流水' },
+      { ico: '🎁', href: './growth.html', t: '邀请与积分', s: '分享码、积分流水（不可购买提现）' },
       { ico: '🧑‍🤝‍🧑', href: './team.html', t: '团队与邀请码', s: '生成邀请码、看成员' },
       { ico: '🗺️', href: './map.html', t: '地图找房', s: '按区域看在架房源' }
     ];
