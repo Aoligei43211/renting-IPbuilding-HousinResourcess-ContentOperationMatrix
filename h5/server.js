@@ -1,5 +1,5 @@
 'use strict';
-// 河栋文案台 · H5 服务（零第三方依赖，Node >= 18）
+// 荷包找房文案台 · H5 服务（零第三方依赖，Node >= 18）
 //   node h5/server.js            # 默认 http://localhost:8080
 //
 // 两种模式：
@@ -85,7 +85,58 @@ function readBody(req) {
   });
 }
 
+// ---------- 云端身份复核（/api/llm 的前置闸门）----------
+// 前端门禁改 HTML 就能绕过，而这个接口花的是项目的 token，必须在服务端再判一次。
+// 不自己验签 JWT（没有密钥），而是拿调用方的 accessToken 去问云库的 public.app_role()。
+function loadCloudCfg() {
+  try {
+    var txt = fs.readFileSync(path.join(PUBLIC_DIR, 'hd-config.js'), 'utf8');
+    var ep = /"endpoint"\s*:\s*"([^"]+)"/.exec(txt);
+    var pk = /"publishableKey"\s*:\s*"([^"]+)"/.exec(txt);
+    if (ep && pk) return { endpoint: ep[1].replace(/\/+$/, ''), key: pk[1] };
+  } catch (e) { /* 构建产物没生成时下面会返回 501 */ }
+  return null;
+}
+var CLOUD = loadCloudCfg();
+var ADMIN_ROLES = ['owner', 'city_admin'];
+
+async function verifyAdminToken(req) {
+  var token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  if (!token) return { ok: false, code: 401, error: '需要登录：文案工作台只对主管理员和城市管理员开放，请先登录。' };
+  if (!CLOUD) return { ok: false, code: 501, error: '服务端缺少云端配置（hd-config.js），暂时无法校验身份。' };
+
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 8000);
+  try {
+    var r = await fetch(CLOUD.endpoint + '/.cloud/database/rest/rpc/app_role', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-wb-webapp-access-key': CLOUD.key,
+        'Authorization': 'Bearer ' + token
+      },
+      body: '{}'
+    });
+    if (!r.ok) {
+      var detail = (await r.text()).slice(0, 140);
+      return { ok: false, code: r.status === 401 ? 401 : 403, error: '身份校验失败（HTTP ' + r.status + '）：' + detail };
+    }
+    var raw = await r.json();
+    var role = typeof raw === 'string' ? raw : (raw && (raw.app_role || raw.role)) || '';
+    if (ADMIN_ROLES.indexOf(role) >= 0) return { ok: true, role: role };
+    return { ok: false, code: 403, error: '当前账号是「' + (role || '未登录') + '」，文案工作台只对主管理员和城市管理员开放。' };
+  } catch (e) {
+    return { ok: false, code: 403, error: '身份校验超时或不可用，请稍后重试。' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function handleLLM(req, res) {
+  var gate = await verifyAdminToken(req);
+  if (!gate.ok) return sendJson(res, gate.code, { error: gate.error });
+
   if (!API_KEY) {
     return sendJson(res, 501, {
       error: '云端未配置：服务端没有 LLM_API_KEY。先用零算力模式即可，或填写环境变量后重启服务。'

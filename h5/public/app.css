@@ -101,7 +101,41 @@ select { background-image: none; }
 .desc { white-space: pre-wrap; color: var(--ink-2); font-size: 14px; margin-top: 10px; }
 .notice { background: #fff8e6; color: #8a5a00; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; margin-top: 12px; }
 
-/* ---------- 底部导航 ---------- */
+/* ---------- 顶部导航（2026-11-26 取代底部页签，对齐小程序的返回栏） ---------- */
+.navbar {
+  position: sticky; top: 0; z-index: 30;
+  max-width: 680px; margin: 0 auto;
+  display: flex; align-items: center;
+  height: 46px; padding: 0 4px;
+  background: rgba(255,255,255,.94); backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.navbar .back {
+  width: 42px; height: 42px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 27px; line-height: 1; color: var(--ink); text-decoration: none;
+}
+.navbar .back:active { opacity: .5; }
+.navbar .nav-title { flex: 1; text-align: center; font-size: 16px; font-weight: 600; }
+.navbar .nav-slot { width: 42px; flex: none; }
+
+/* ---------- 首页快捷入口（原来散在底栏里的入口收到这里） ---------- */
+.quick {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px;
+  margin: 0 0 12px;
+}
+.quick:empty { display: none; }
+.quick a {
+  background: var(--card); border-radius: 12px; padding: 12px 4px 10px;
+  text-decoration: none; color: var(--ink);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  box-shadow: 0 1px 2px rgba(31,35,41,.05);
+}
+.quick a:active { opacity: .7; }
+.quick a .ico { font-size: 20px; line-height: 1; }
+.quick a b { font-size: 12.5px; font-weight: 500; }
+
+/* ---------- 底部导航（已停用，保留样式防旧缓存页面错位） ---------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   background: rgba(255,255,255,.96); backdrop-filter: saturate(180%) blur(12px);

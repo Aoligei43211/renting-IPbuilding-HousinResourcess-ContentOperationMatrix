@@ -57,7 +57,7 @@ Page({
     var code = growth.cachedCode();
     var query = 'id=' + encodeURIComponent(this.data.id || '') + (code ? '&ref=' + code : '');
     growth.recordShare('timeline', '/pages/listing/listing?' + query);
-    return { title: (item.title || '房源') + ' · 本地找房', query: query };
+    return { title: (item.title || '房源') + ' · 荷包找房', query: query };
   },
 
   async load() {

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#1769e0" />
-<title>文案台 · 河栋</title>
+<title>文案台 · 荷包找房</title>
 <style>
   :root {
     --blue: #1769e0;
@@ -133,16 +133,32 @@
   .sheet .actions .save { background: var(--blue); border: 0; color: #fff; }
 
   @media (min-width: 720px) { .wrap { padding-top: 28px; } }
+
+  /* ---------- 管理员门禁（2026-11-26） ----------
+     判定完成前隐藏正文，避免"先看到内容再被踢出去"的闪现；判定失败只显示卡片。 */
+  body.gating .wrap { display: none; }
+  .gate-wrap { max-width: 680px; margin: 0 auto; padding: 64px 16px; display: none; }
+  body.gated .gate-wrap { display: block; }
+  .gate-card { background: #fff; border-radius: 14px; padding: 24px 18px; text-align: center;
+    box-shadow: 0 1px 2px rgba(31,35,41,.06); }
+  .gate-card .ico { font-size: 34px; line-height: 1; }
+  .gate-card h2 { margin: 10px 0 8px; font-size: 17px; }
+  .gate-card p { margin: 0 0 16px; font-size: 13px; color: var(--ink-3); line-height: 1.75; }
+  .gate-card button { width: 100%; border: 0; border-radius: 10px; padding: 12px; font-size: 15px;
+    font-weight: 600; background: var(--blue); color: #fff; font-family: inherit; }
+  .gate-card button:active { opacity: .8; }
+  .gate-card a.link { display: inline-block; margin-top: 14px; font-size: 13px; color: var(--ink-3); text-decoration: none; }
 </style>
 </head>
-<body>
+<body class="gating">
+<div class="gate-wrap" id="gateBox"></div>
 <div class="wrap">
   <header>
     <div class="brand">
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v2 · 本地内核</div>
+    <div class="badge" id="badge">v3 · 本地内核</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -250,8 +266,69 @@
 </div>
 
 <script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./app.js"></script>
 <script src="./hd-core.js"></script>
 <script src="./prompt.js"></script>
+<script>
+// 门禁：只有主管理员 / 城市管理员能进（对齐小程序 pages/studio 的 isAdmin 判定）。
+// 前端只管"给谁看"，云端调用另由 /api/llm 服务端复核 token 角色。
+(function () {
+  'use strict';
+  var box = document.getElementById('gateBox');
+  var cfg = window.HD_CONFIG || {};
+  var ROLE = { owner: '主管理员', city_admin: '城市管理员', landlord: '房东 / 经纪人', consumer: '普通客户' };
+
+  function open() {
+    document.body.classList.remove('gating');
+    document.body.classList.add('gated');
+  }
+  function pass() {
+    document.body.classList.remove('gating', 'gated');
+    box.innerHTML = '';
+  }
+  function card(icon, title, text, opts) {
+    opts = opts || {};
+    box.innerHTML = '<div class="gate-card">' +
+      '<div class="ico">' + icon + '</div>' +
+      '<h2>' + title + '</h2>' +
+      '<p>' + text + '</p>' +
+      (opts.login ? '<button type="button" id="gateLogin">手机号登录</button>' : '') +
+      '<a class="link" href="./index.html">先去找房 ›</a>' +
+      '</div>';
+    var b = document.getElementById('gateLogin');
+    if (b) b.onclick = function () { window.HDAuth.openLoginSheet({ onDone: check }); };
+    open();
+  }
+  function contact() {
+    var phone = cfg.adminPhone ? String(cfg.adminPhone) : '';
+    return phone ? ('联系主管理员 ' + phone) : '联系主管理员';
+  }
+  function check() {
+    if (!window.HDAuth) {
+      card('⚠️', '登录模块没加载', '请刷新页面；如果一直这样，把这一页的地址发给主管理员。');
+      return;
+    }
+    var st = HDAuth.getState();
+    if (!st || !st.signedIn) {
+      card('🔐', '文案工作台仅管理员可用', '用主管理员手机号登录后才能进入。零算力与云端增强都只对管理员开放。', { login: true });
+      return;
+    }
+    HDApi.me(true).then(function (p) {
+      if (p && p.isAdmin) { pass(); return; }
+      var who = ROLE[(p && p.role) || 'consumer'] || '普通客户';
+      card('🔒', '没有文案工作台权限',
+        '你当前是「' + who + '」。这个工具只给主管理员和城市管理员使用，需要开通请' + contact() + '。');
+    }).catch(function () {
+      card('⚠️', '身份校验失败', '网络或云服务暂时不可用，稍后重试；仍然不行请' + contact() + '。');
+    });
+  }
+
+  check();
+  if (window.HDAuth) HDAuth.onChange(check);
+})();
+</script>
 <script>
 (function () {
   'use strict';
@@ -566,17 +643,20 @@
   }
 
   function postProxy(job) {
-    return fetch('./api/llm', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: job.mode,
-        vertical: state.vertical,
-        topic: job.topic || '',
-        sourceText: job.sourceText || '',
-        platforms: state.platforms,
-        style: state.style
-      })
+    // 带登录 token：/api/llm 会在服务端用这个 token 复核角色，前端改不动这个判定
+    return Promise.resolve(window.HDAuth ? HDAuth.getToken() : '').then(function (token) {
+      return fetch('./api/llm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (token || '') },
+        body: JSON.stringify({
+          mode: job.mode,
+          vertical: state.vertical,
+          topic: job.topic || '',
+          sourceText: job.sourceText || '',
+          platforms: state.platforms,
+          style: state.style
+        })
+      });
     }).then(readJson);
   }
 
@@ -742,21 +822,5 @@
   });
 })();
 </script>
-<nav class="hd-tabbar">
-  <a href="./index.html"><span class="ico">&#127968;</span><span>找房</span></a>
-  <a href="./studio.html" class="on"><span class="ico">&#9997;&#65039;</span><span>文案</span></a>
-  <a href="./publish.html"><span class="ico">&#10133;</span><span>发布</span></a>
-  <a href="./me.html"><span class="ico">&#128100;</span><span>我的</span></a>
-</nav>
-<style>
-  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important; }
-  .hd-tabbar { position: fixed; left:0; right:0; bottom:0; z-index:30; background: rgba(255,255,255,.96);
-    backdrop-filter: saturate(180%) blur(12px); border-top:1px solid #e5e8eb; display:flex;
-    padding-bottom: env(safe-area-inset-bottom); }
-  .hd-tabbar a { flex:1; text-align:center; padding:8px 0 6px; text-decoration:none; color:#9aa0a8;
-    font-size:11px; display:flex; flex-direction:column; align-items:center; gap:2px; }
-  .hd-tabbar a .ico { font-size:19px; line-height:1; }
-  .hd-tabbar a.on { color:#1769e0; font-weight:600; }
-</style>
 </body>
 </html>

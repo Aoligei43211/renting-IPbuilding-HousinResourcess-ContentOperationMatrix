@@ -2,7 +2,7 @@
   "name": "hedong-copy-h5",
   "version": "1.0.0",
   "private": true,
-  "description": "河栋文案台 H5：零算力本地出稿 + 可选云端增强",
+  "description": "荷包找房文案台 H5：零算力本地出稿 + 可选云端增强",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

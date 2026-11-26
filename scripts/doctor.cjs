@@ -268,6 +268,55 @@ fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forE
 if (!deadLinks.length) pass('H5 内部链接无死链');
 else fail('H5 内部链接有死链', deadLinks.slice(0, 6).join('; '));
 
+// 文案工作台权限（2026-11-26）：H5 之前谁都能开，还含一个不花自己钱的云端代理。
+// 现在要求：页面有门禁 + 服务端复核角色，缺一条就等于又把口子开回去了。
+var studioGaps = [];
+var studioSrc = read('h5/public/studio.html') || '';
+var serverSrc = read('h5/server.js') || '';
+if (studioSrc.indexOf('gateBox') < 0) studioGaps.push('studio.html 没有门禁容器');
+if (studioSrc.indexOf('gating') < 0) studioGaps.push('判定前没做隐藏（会闪一下正文）');
+if (studioSrc.indexOf('isAdmin') < 0) studioGaps.push('没有角色判定');
+if (studioSrc.indexOf('HDAuth.onChange') < 0) studioGaps.push('登录后不会重新判定');
+if (studioSrc.indexOf('hd-tabbar') >= 0) studioGaps.push('还留着自带的底部页签');
+if (serverSrc.indexOf('verifyAdminToken') < 0) studioGaps.push('server.js 没有 token 复核');
+if (serverSrc.indexOf('rpc/app_role') < 0) studioGaps.push('/api/llm 没有问云库角色');
+if (serverSrc.indexOf("'city_admin'") < 0) studioGaps.push('角色白名单不含城市管理员');
+if (!studioGaps.length) pass('文案台只对管理员开放', '页面门禁 + 登录态监听 + /api/llm 服务端复核 app_role');
+else fail('文案台门禁缺件', studioGaps.join('；'));
+
+// 导航形态：H5 跟小程序对齐，撤掉底部页签，改成顶部返回栏 + 首页快捷入口。
+// 只要有人在页面里重新 append 一条 .tabbar，断言就会红，防止又长回来一个底栏。
+var navGaps = [];
+var appSrc = read('h5/public/app.js') || '';
+if (appSrc.indexOf("className = 'tabbar'") >= 0) navGaps.push('app.js 还在生成底部页签');
+if (appSrc.indexOf("className = 'navbar'") < 0) navGaps.push('app.js 没有顶部返回栏');
+fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forEach(function (f) {
+  var src = '';
+  try { src = fs.readFileSync(path.join(h5Public, f), 'utf8'); } catch (e) { return; }
+  // 精确到「tabbar 是独立类名」：body 上的 no-tabbar 是内边距补偿，不算底栏
+  if (/(^|[\s"])tabbar([\s"]|$)/.test(src) || src.indexOf('hd-tabbar') >= 0) navGaps.push(f + ' 还有底栏标记');
+});
+if ((read('h5/public/index.html') || '').indexOf('quickBox') < 0) navGaps.push('首页没有快捷入口区（撤底栏后入口会断）');
+if (!navGaps.length) pass('H5 导航与小程序一致', '无底部页签；每页顶部返回栏，入口收在首页快捷区');
+else fail('H5 导航形态不一致', navGaps.join('；'));
+
+// 品牌：标题只能有一个来源，改一半会出现「小程序叫这个、网页叫那个」。
+var brandGaps = [];
+var appJson = {};
+try { appJson = JSON.parse(read('app.json') || '{}'); } catch (e) { brandGaps.push('app.json 无法解析'); }
+var navTitle = (appJson.window && appJson.window.navigationBarTitleText) || '';
+if (navTitle !== '荷包找房') brandGaps.push('小程序全局标题是「' + navTitle + '」');
+if ((read('app.js') || '').indexOf('荷包找房') < 0) brandGaps.push('小程序 appName 没跟上');
+if ((read('pages/index/index.json') || '').indexOf('荷包找房') < 0) brandGaps.push('首页标题没跟上');
+fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forEach(function (f) {
+  var src = '';
+  try { src = fs.readFileSync(path.join(h5Public, f), 'utf8'); } catch (e) { return; }
+  var m = /<title>([^<]*)<\/title>/.exec(src);
+  if (m && m[1].indexOf('荷包找房') < 0) brandGaps.push(f + ' 的 title 是「' + m[1] + '」');
+});
+if (!brandGaps.length) pass('品牌标题统一为「荷包找房」', '小程序全局/首页 + H5 全部页面 + 分享卡片');
+else fail('品牌标题不统一', brandGaps.slice(0, 6).join('；'));
+
 // 应用卡 localDir 必须是工程根目录：发布网页（h5）会把卡片 localDir 改写成发布目录，
 // 小程序预览随后报「未找到 app.json」（2026-11-25 指到 deploy-video、11-26 指到 h5，两次都踩过）。
 var genieFiles = [];

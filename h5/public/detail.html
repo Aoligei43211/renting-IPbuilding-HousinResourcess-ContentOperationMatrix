@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#1769e0" />
-<title>房源详情 · 河栋</title>
+<title>房源详情 · 荷包找房</title>
 <link rel="stylesheet" href="./app.css" />
 </head>
 <body class="no-tabbar">
@@ -90,7 +90,7 @@
   function render(l) {
     var sub = [l.city, l.district, l.community_name].filter(Boolean).join(' · ');
     $('sub').textContent = sub || 'HEDONG';
-    document.title = (l.title || '房源详情') + ' · 河栋';
+    document.title = (l.title || '房源详情') + ' · 荷包找房';
 
     var facilities = splitList(l.facilities);
     var imgs = A.parseJsonArray(l.images);

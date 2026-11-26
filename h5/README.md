@@ -1,4 +1,4 @@
-# 河栋文案台 · H5 轻量版
+# 荷包找房 · H5 轻量版
 
 小程序提审被主体资质卡住时的替代入口：同一套文案内核，跑在浏览器里，一个链接就能用，**不需要备案、不需要审核、不需要装任何东西**。
 
@@ -15,7 +15,7 @@
 | 7 | `pages/admin` 管理后台 | `admin.html` | ✅ | 概览计数、系统状态自检、管理入口 |
 | 8 | `pages/team` 团队与权限 | `team.html` | ✅ | 生成/停用邀请码、成员与角色列表 |
 | 9 | `pages/growth` 邀请与积分 | `growth.html` | ✅ | 分享码、积分余额、流水、邀请人数 |
-| 10 | `pages/studio` 文案工作台 | `studio.html` | ✅ | 零算力 / 云端双模式，选题出稿 + 爆款翻拍 + IP 选题库（6 方向 × 100 条 / 8 钩子 / 4 模型 / 5 组清单） |
+| 10 | `pages/studio` 文案工作台 | `studio.html` | ✅ | **仅管理员**：零算力 / 云端双模式，选题出稿 + 爆款翻拍 + IP 选题库（6 方向 × 100 条 / 8 钩子 / 4 模型 / 5 组清单） |
 | 11 | `pages/lead` 留资 | `detail.html` 咨询弹层 | ✅ | 登录后写入 `leads`，带意向评分与合规同意版本 |
 | 12 | `pages/leads` 线索库 | `leads.html` | ✅ | 按意向等级排序、状态推进、一键拨号 |
 | 13 | `pages/video` 视频合成 | `video.html` | ✅ | 报价 → 生成 → 产物下载（分镜/封面/字幕/JSON） |
@@ -34,6 +34,29 @@
 3. 数据库侧仍由 RLS 判定：`owner_id = auth.uid()` 只能写自己的行，核验只有管理员能改。
 
 **登录只能在已发布域名验证**：`localhost`、局域网 IP、预览地址会被 Relay 拒绝，本地看到的是「登录失败」而不是代码错。
+
+## 导航形态：跟小程序一致，没有底部页签
+
+小程序没有 tabBar，靠首页入口 + 返回。H5 早先是四页签底栏（找房 / 文案 / 发布 / 我的），跟小程序对不上，2026-11-26 撤掉了：
+
+| 位置 | 现在是什么 |
+|---|---|
+| 子页顶部 | 一条「‹ 返回 + 页面标题」，标题取自页面 `.brand b`，站内跳过来走 `history.back()` 保留筛选条件 |
+| 首页 | 快捷入口区（地图找房 / 发布房源 / 文案工作台 / 我的），文案工作台只对管理员出现 |
+| 底栏 | 不存在。`app.css` 里 `.tabbar` 样式保留只为旧缓存页面不错位，代码不再生成 |
+
+doctor 有断言盯着这件事：任何页面重新 append 一条 `.tabbar`，或 `app.js` 又开始 `className = 'tabbar'`，预检直接红。
+
+## 文案工作台的权限：只有管理员
+
+**这不是前端装饰，是两层判定：**
+
+1. **页面门禁**（`studio.html`）：`body.gating` 在 HTML 里就写死，判定通过才显示正文，避免"先看到内容再被踢出去"。未登录显示登录按钮；登录了但角色不是 `owner` / `city_admin`，显示「没有文案工作台权限」+ 主管理员电话。`HDAuth.onChange` 让登录成功当场重新判定，不用刷新。
+2. **服务端复核**（`server.js` 的 `/api/llm`）：这个接口花的是项目的 token，前端改 HTML 就能绕过，所以它自己也要判一次 —— 拿调用方的 `Authorization: Bearer` 去问云库 `public.app_role()`，只放 `owner` / `city_admin`。没带 token 返回 401，角色不对返回 403。
+
+**零算力模式保护不了，这点要说清**：模板拼装全在浏览器里，`hd-core.js` 就是算法本身，懂行的人拿走就能自己拼。真正值得保护的是云端那条链路（花 token 的部分），所以闸门加在那里。
+
+**城市管理员也能用**，不只是主管理员 —— 与小程序 `pages/studio` 的 `roles.isAdmin()` 判定保持一致（`owner` 或 `city_admin`）。要让城市管理员也用不了，得两端一起改，只改一端会出现"小程序能开、网页打不开"。
 
 ## 两种使用方式（页面顶部切换）
 
@@ -85,7 +108,7 @@ h5/
     video.html     视频合成 + 产物预览
     me.html        我的（入口汇总）
     studio.html    文案工作台（零算力 / 云端双模式 + IP 选题库）
-    app.js         数据层：云数据库 REST（带 Bearer 身份）+ 增删改 + 存储签名 + 视频接口 + 底部导航
+    app.js         数据层：云数据库 REST（带 Bearer 身份）+ 增删改 + 存储签名 + 视频接口 + 顶部返回栏
     app.css        共用样式
     hd-core.js     构建产物，勿手改：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}
     hd-config.js   构建产物，勿手改：从 public-config.js 生成（endpoint / publishableKey / oauthRelayBaseUrl / 客服电话）

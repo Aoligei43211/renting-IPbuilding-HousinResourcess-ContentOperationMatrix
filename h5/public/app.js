@@ -1,4 +1,4 @@
-/* 河栋 H5 · 数据层（浏览器版）
+/* 荷包找房 H5 · 数据层（浏览器版）
  *
  * 与小程序共用同一个云数据库：请求头 x-wb-webapp-access-key = publishableKey，
  * 由 RLS 决定能读哪些行。公开读一律走 PUBLIC_COLUMNS 白名单，
@@ -489,21 +489,42 @@
     try { return new URLSearchParams(location.search).get(name) || ''; } catch (e) { return ''; }
   }
 
+  // ---------- 顶部导航（2026-11-26：撤掉底部页签，改成小程序式返回栏） ----------
+  // 小程序没有 tabBar，全靠首页入口 + 页面返回；H5 之前是四页签底栏，跟小程序对不上。
+  // 现在每页顶部一条「‹ 返回 + 页面标题」，首页不显示；入口统一收到首页的快捷区。
+  // 参数 active 保留只为兼容历史调用点（A.tabs('me')），不参与渲染。
+  function currentPage() {
+    return (location.pathname.split('/').pop() || 'index.html');
+  }
+
+  function pageTitle() {
+    var el = document.querySelector('.brand b');
+    var t = el ? String(el.textContent || '').trim() : '';
+    if (t) return t;
+    return String(document.title || '').split('·')[0].trim();
+  }
+
   function tabs(active) {
-    var items = [
-      { key: 'find', href: './index.html', ico: '🏠', name: '找房' },
-      { key: 'studio', href: './studio.html', ico: '✍️', name: '文案' },
-      { key: 'publish', href: './publish.html', ico: '➕', name: '发布' },
-      { key: 'me', href: './me.html', ico: '👤', name: '我的' }
-    ];
-    var html = items.map(function (it) {
-      return '<a href="' + it.href + '" class="' + (it.key === active ? 'on' : '') + '">' +
-        '<span class="ico">' + it.ico + '</span><span>' + it.name + '</span></a>';
-    }).join('');
+    document.body.classList.add('no-tabbar');
+    var here = currentPage();
+    if (here === '' || here === 'index.html') return;
+
     var el = document.createElement('nav');
-    el.className = 'tabbar';
-    el.innerHTML = html;
-    document.body.appendChild(el);
+    el.className = 'navbar';
+    el.innerHTML = '<a class="back" href="./index.html" aria-label="返回">‹</a>' +
+      '<span class="nav-title">' + esc(pageTitle()) + '</span>' +
+      '<span class="nav-slot"></span>';
+    document.body.insertBefore(el, document.body.firstChild);
+
+    // 从站内跳过来的走浏览器后退（保留上一页的筛选条件与滚动位置），
+    // 直接打开 / 分享链接进来时没有站内来路，退回首页。
+    el.querySelector('.back').addEventListener('click', function (e) {
+      var ref = document.referrer || '';
+      if (ref.indexOf(location.origin) === 0 && history.length > 1) {
+        e.preventDefault();
+        history.back();
+      }
+    });
   }
 
   global.HDApi = {

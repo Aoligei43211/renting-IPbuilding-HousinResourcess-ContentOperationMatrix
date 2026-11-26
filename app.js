@@ -4,7 +4,7 @@ const growth = require('./utils/growth.js');
 
 App({
   globalData: {
-    appName: '本地找房 · 留资转化',
+    appName: '荷包找房 · 留资转化',
     city: 'beijing',
     sessionReady: false,
     profile: null,

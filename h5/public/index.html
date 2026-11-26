@@ -4,23 +4,21 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#1769e0" />
-<title>找房 · 河栋</title>
+<title>找房 · 荷包找房</title>
 <link rel="stylesheet" href="./app.css" />
 </head>
 <body>
 <div class="wrap">
   <header class="page">
     <div class="brand">
-      <b>河栋找房</b>
+      <b>荷包找房</b>
       <span>HEDONG · FIND HOME</span>
     </div>
     <div class="hd-auth" data-hd-auth></div>
     <div class="badge" id="countBadge">加载中</div>
   </header>
 
-  <div style="display:flex;gap:8px;margin:-4px 0 10px">
-    <a class="chip" href="./map.html" style="text-decoration:none">🗺️ 地图找房</a>
-  </div>
+  <div class="quick" id="quickBox"></div>
 
   <div class="card">
     <div class="row">
@@ -277,6 +275,31 @@
       setStatus('数据加载失败：' + (err.message || ''), 'err');
     });
   }
+
+  // ---------- 快捷入口 ----------
+  // 底栏撤掉后，原来底栏里的「发布 / 我的」和地图入口统一收在首页，跟小程序的首页 entry 一致。
+  // 文案工作台只对管理员出现（页面本身还有一道门禁，这里只是不给不该看的人看）。
+  function renderQuick(profile) {
+    var items = [
+      { href: './map.html', ico: '🗺️', name: '地图找房' },
+      { href: './publish.html', ico: '➕', name: '发布房源' }
+    ];
+    if (profile && profile.isAdmin) items.push({ href: './studio.html', ico: '✍️', name: '文案工作台' });
+    items.push({ href: './me.html', ico: '👤', name: '我的' });
+    $('quickBox').innerHTML = items.map(function (it) {
+      return '<a href="' + it.href + '"><span class="ico">' + it.ico + '</span><b>' + it.name + '</b></a>';
+    }).join('');
+  }
+
+  function syncQuick() {
+    var st = HDAuth.getState();
+    if (!st || !st.signedIn) { renderQuick(null); return; }
+    A.me(true).then(renderQuick).catch(function () { renderQuick(null); });
+  }
+
+  renderQuick(null);
+  HDAuth.ready.then(syncQuick);
+  HDAuth.onChange(syncQuick);
 
   // ---------- 启动 ----------
   renderCities();

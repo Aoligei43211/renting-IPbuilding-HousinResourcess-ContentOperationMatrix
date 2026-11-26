@@ -103,8 +103,8 @@ Page({
     growth.recordShare('message', path);
     return {
       title: this.data.vertical === 'property'
-        ? '本地找房：一句话说需求，直接看能买的房子'
-        : '本地找房：一句话说需求，直接看能租的房子',
+        ? '荷包找房：一句话说需求，直接看能买的房子'
+        : '荷包找房：一句话说需求，直接看能租的房子',
       path: path,
     };
   },
@@ -114,7 +114,7 @@ Page({
     var query = code ? 'ref=' + code : '';
     growth.recordShare('timeline', '/pages/index/index' + (query ? '?' + query : ''));
     return {
-      title: '本地找房：一句话说需求，直接看房',
+      title: '荷包找房：一句话说需求，直接看房',
       query: query,
     };
   },
