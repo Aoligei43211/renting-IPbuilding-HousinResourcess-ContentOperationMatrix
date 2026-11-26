@@ -44,3 +44,6 @@ server/video/out/
 
 # H5 文案台：云端 key 只在本地，不入库（样例见 h5/.env.example）
 h5/.env
+
+# H5 发布包里的视频服务副本：由 node scripts/build-h5.cjs 从 deploy-video 同步生成
+h5/video-service/

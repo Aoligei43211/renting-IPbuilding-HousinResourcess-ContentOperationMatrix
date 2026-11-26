@@ -23,7 +23,7 @@ cd hedong
 npm install                 # 只装开发工具（小程序运行时零第三方依赖）
 npm run hooks:install       # 恢复 pre-push 校验
 npm test                    # 应看到 52/30/71/26/9 全绿 + 文档 76 项
-node scripts/doctor.cjs     # 应看到 54 passed / 0 failed
+node scripts/doctor.cjs     # 应看到 56 passed / 0 failed
 ```
 
 然后用微信开发者工具「导入项目」选这个目录，AppID `wxb9f6d6bc2baccbb0`，编译即可。

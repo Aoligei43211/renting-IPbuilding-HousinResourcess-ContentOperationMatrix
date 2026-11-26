@@ -162,6 +162,51 @@ async function handleLLM(req, res) {
   }
 }
 
+// ---------- 视频服务（与页面同一端口） ----------
+// 发布沙箱只开一个端口，所以视频接口必须挂在同一个服务里，否则 /health /quote /job 全部 404。
+// 源码在 deploy-video/，由 scripts/build-h5.cjs 同步到 h5/video-service/，这里只负责挂载。
+var videoRequest = null;
+var videoTried = false;
+var VIDEO_PATHS = ['/health', '/types', '/quote', '/job', '/out/'];
+
+function videoHandler() {
+  if (videoTried) return videoRequest;
+  videoTried = true;
+  try {
+    var base = path.join(__dirname, 'video-service');
+    if (!fs.existsSync(path.join(base, 'server/video/server.js'))) {
+      throw new Error('未找到 video-service，先跑 node scripts/build-h5.cjs');
+    }
+    process.env.VIDEO_BIND = '0.0.0.0';
+    process.env.VIDEO_PORT = process.env.VIDEO_PORT || '8795';
+    process.env.VIDEO_API_TOKEN = process.env.VIDEO_API_TOKEN || 'jYZiFGD9q2xLGzq-WfbFLHo3xc3dL6kC';
+    process.env.VIDEO_COMPLIANCE_PATH = path.join(base, 'compliance.js');
+    process.env.VIDEO_DATA_DIR = process.env.VIDEO_DATA_DIR || path.join(base, '.runtime/data');
+    process.env.VIDEO_OUT_DIR = process.env.VIDEO_OUT_DIR || path.join(base, '.runtime/out');
+
+    var mod = require(path.join(base, 'server/video/server.js'));
+    if (!mod.complianceReady) throw new Error('合规模块不可用（fail-closed）');
+    videoRequest = mod.server.listeners('request')[0];
+    console.log('视频接口已挂载：/health /types /quote /job /out/*');
+  } catch (e) {
+    videoRequest = null;
+    console.error('视频接口不可用：' + (e && e.message));
+  }
+  return videoRequest;
+}
+
+function isVideoPath(p) {
+  for (var i = 0; i < VIDEO_PATHS.length; i++) {
+    var k = VIDEO_PATHS[i];
+    if (k.charAt(k.length - 1) === '/') {
+      if (p.indexOf(k) === 0) return true;
+    } else if (p === k) {
+      return true;
+    }
+  }
+  return false;
+}
+
 var server = http.createServer(function (req, res) {
   var pathname = '/';
   try {
@@ -177,13 +222,18 @@ var server = http.createServer(function (req, res) {
     if (req.method !== 'POST') return sendJson(res, 405, { error: '只支持 POST' });
     return handleLLM(req, res);
   }
+  if (isVideoPath(pathname)) {
+    var vh = videoHandler();
+    if (vh) return vh(req, res);
+    return sendJson(res, 503, { error: '视频服务不可用，请稍后重试' });
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return send(res, 405, 'text/plain; charset=utf-8', 'Method not allowed');
   }
   serveStatic(pathname, res);
 });
 
-server.listen(PORT, function () {
+server.listen(PORT, '0.0.0.0', function () {
   console.log('文案台已启动：http://localhost:' + PORT);
   console.log('云端增强：' + (API_KEY ? '已配置（' + MODEL + ' @ ' + BASE_URL + '）' : '未配置 LLM_API_KEY，仅零算力模式'));
 });

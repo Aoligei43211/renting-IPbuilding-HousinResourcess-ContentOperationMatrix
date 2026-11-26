@@ -130,6 +130,7 @@ var cfgLines = [
   'window.HD_CONFIG = ' + JSON.stringify({
     endpoint: pub.endpoint,
     publishableKey: pub.publishableKey,
+    oauthRelayBaseUrl: pub.oauthRelayBaseUrl,
     adminPhone: pub.adminPhone,
     reviewMode: !!pub.reviewMode
   }, null, 2) + ';',
@@ -137,3 +138,25 @@ var cfgLines = [
 ];
 fs.writeFileSync(cfgFile, cfgLines.join('\n'), 'utf8');
 console.log('已生成 h5/public/hd-config.js（来自 public-config.js）');
+
+// 视频服务：deploy-video 是唯一源码，这里同步一份进 h5，让「一个服务」同时提供
+// 找房页面、文案接口和视频接口（发布沙箱只开一个端口，不能起第二个服务）。
+var vSrc = path.join(root, 'deploy-video');
+var vDst = path.join(root, 'h5/video-service');
+function copyTree(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  fs.readdirSync(from, { withFileTypes: true }).forEach(function (ent) {
+    if (ent.name === 'node_modules' || ent.name === '.runtime' || ent.name === '.git') return;
+    var s = path.join(from, ent.name);
+    var d = path.join(to, ent.name);
+    if (ent.isDirectory()) copyTree(s, d);
+    else fs.copyFileSync(s, d);
+  });
+}
+if (fs.existsSync(vSrc)) {
+  fs.rmSync(vDst, { recursive: true, force: true });
+  copyTree(vSrc, vDst);
+  console.log('已同步视频服务到 h5/video-service（源：deploy-video）');
+} else {
+  console.log('警告：deploy-video 不存在，跳过视频服务同步');
+}

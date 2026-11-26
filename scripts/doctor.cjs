@@ -111,6 +111,31 @@ var notIgnored = mustIgnore.filter(function (d) { return ignoreMap[d] !== 'folde
 if (!notIgnored.length) pass('非小程序目录已排除打包', 'server/deploy-video/h5/docs/scripts/node_modules 不进上传包');
 else fail('上传包混入非小程序目录', notIgnored.join(', ') + ' 未加入 project.config.json → packOptions.ignore，主包会超限导致发布失败');
 
+// 发布沙箱只开一个端口：H5 必须把视频接口挂在同一进程里，否则 /health /quote /job 全 404
+// （2026-11-26 踩过：重新发布 H5 覆盖掉同域名的视频服务，视频接口整组消失）。
+var h5ServerSrc = read('h5/server.js') || '';
+var h5VideoCopied = fs.existsSync(path.join(root, 'h5/video-service/server/video/server.js'));
+if (/isVideoPath/.test(h5ServerSrc) && /video-service/.test(h5ServerSrc) && h5VideoCopied) {
+  pass('H5 同端口挂载视频接口', '/health /types /quote /job /out 随页面一起发布');
+} else if (!h5VideoCopied) {
+  fail('H5 未带视频服务副本', 'h5/video-service 缺失，发布后视频接口会 404；先跑 node scripts/build-h5.cjs');
+} else {
+  fail('H5 服务缺少视频接口挂载', '发布后 /health /quote /job 会返回 404，视频合成与视频号整条链路失效');
+}
+
+// 登录只有一个合法流程：SDK 发起 + Relay 回调。手写 fetch 或漏掉 relay 地址都会在线上才炸。
+var h5AuthSrc = read('h5/public/auth.js') || '';
+var h5IndexSrc = read('h5/public/index.html') || '';
+var h5CfgSrc = read('h5/public/hd-config.js') || '';
+var loginGaps = [];
+if (h5IndexSrc.indexOf('wbc-sdk.js') < 0) loginGaps.push('首页未引入 SDK');
+if (h5IndexSrc.indexOf('auth.js') < 0) loginGaps.push('首页未引入登录模块');
+if (!/handleWechatWebCallback/.test(h5AuthSrc)) loginGaps.push('缺微信回调处理');
+if (!/redirectTo:\s*location\.origin/.test(h5AuthSrc)) loginGaps.push('redirectTo 必须是站点根');
+if (h5CfgSrc.indexOf('oauthRelayBaseUrl') < 0) loginGaps.push('hd-config 缺 oauthRelayBaseUrl');
+if (!loginGaps.length) pass('H5 微信登录链路完整', 'SDK 初始化 + Relay 回调 + 根路径回跳 + 地址栏清理');
+else fail('H5 微信登录链路缺件', loginGaps.join('；') + '（登录只能在已发布域名验证）');
+
 function packSize(dir, rel) {
   var total = 0, entries;
   try { entries = fs.readdirSync(dir); } catch (e) { return 0; }

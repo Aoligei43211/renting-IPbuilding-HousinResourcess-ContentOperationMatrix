@@ -2,6 +2,7 @@
 window.HD_CONFIG = {
   "endpoint": "https://mp-api.app.workbuddy.host",
   "publishableKey": "wbpk_9gvSFicXUHFoHLcXrdbcBY_IOvQNqg3I6Gf0bsOymNn40BjJ4MwqA2Z",
+  "oauthRelayBaseUrl": "https://www.workbuddy.cn/v2/as/genie-baas/oauth",
   "adminPhone": "13320299296",
   "reviewMode": true
 };

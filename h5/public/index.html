@@ -14,6 +14,7 @@
       <b>河栋找房</b>
       <span>HEDONG · FIND HOME</span>
     </div>
+    <div class="hd-auth" data-hd-auth></div>
     <div class="badge" id="countBadge">加载中</div>
   </header>
 
@@ -59,8 +60,13 @@
 </div>
 
 <script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
 <script src="./hd-core.js"></script>
 <script src="./app.js"></script>
+<script>
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+</script>
 <script>
 (function () {
   'use strict';
