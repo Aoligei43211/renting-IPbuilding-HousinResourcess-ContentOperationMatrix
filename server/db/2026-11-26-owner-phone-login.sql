@@ -20,7 +20,7 @@
 
 -- =============================================================================
 -- Part 1. 手机号规范化（比较前统一成 11 位纯数字）
---   "+86 13320299296" / "8613320299296" / "133 2029 9296" → "13320299296"
+--   "+86 18983760028" / "8618983760028" / "189 8376 0028" → "18983760028"
 -- =============================================================================
 CREATE OR REPLACE FUNCTION public.norm_cn_phone(p text)
 RETURNS text
@@ -53,9 +53,12 @@ ALTER TABLE public.owner_phone_allow ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.owner_phone_allow FROM anon, authenticated;
 GRANT ALL ON public.owner_phone_allow TO service_role;
 
+-- 2026-11-26 主管理员换号：白名单只保留当前号，旧号下线（否则旧号还能认领）
+DELETE FROM public.owner_phone_allow WHERE phone = '13320299296';
+
 INSERT INTO public.owner_phone_allow (phone, note)
-VALUES ('13320299296', '主管理员本人手机号（首页客服号同源）')
-ON CONFLICT (phone) DO NOTHING;
+VALUES ('18983760028', '主管理员本人手机号（2026-11-26 由 13320299296 更换）')
+ON CONFLICT (phone) DO UPDATE SET note = excluded.note;
 
 -- =============================================================================
 -- Part 3. 迁移台账：只允许一次「小程序 openid 主管理员 → 手机号账号」

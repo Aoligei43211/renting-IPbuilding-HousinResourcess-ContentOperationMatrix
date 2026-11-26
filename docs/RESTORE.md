@@ -71,7 +71,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 ### 未完成（下次接着做）
 
-1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 133****9296 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。
+1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。
 2. **分佣结算**——涉及资质与资金合规，当前只记贡献值与积分，钱走线下或持牌渠道。
 3. **小程序码 / 海报**——生成时把 `share_code` 写进 `scene`，让线下扫码也能归因（H5 用链接 + 邀请码手动绑定）。
 4. ~~`server/video` 未部署~~ ✅ 2026-11-26 已发布（`https://baokuan-copy-gen.app.workbuddy.host/?sharecode=6JZSMX4VQU`），H5 同端口挂载。

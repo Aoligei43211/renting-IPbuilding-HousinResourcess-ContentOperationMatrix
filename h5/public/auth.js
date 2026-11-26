@@ -315,7 +315,7 @@
     return json;
   }
 
-  // 白名单手机号在前端只以 133****9296 形式出现，用来判断「这次登录有没有必要尝试认领」
+  // 白名单手机号在前端只以 189****0028 形式出现，用来判断「这次登录有没有必要尝试认领」
   function hintMatch(hint, digits) {
     var m = /^(\d{3})\*+(\d{4})$/.exec(String(hint == null ? '' : hint));
     if (!m || !digits) return false;
