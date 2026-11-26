@@ -136,6 +136,24 @@ if (h5CfgSrc.indexOf('oauthRelayBaseUrl') < 0) loginGaps.push('hd-config 缺 oau
 if (!loginGaps.length) pass('H5 微信登录链路完整', 'SDK 初始化 + Relay 回调 + 根路径回跳 + 地址栏清理');
 else fail('H5 微信登录链路缺件', loginGaps.join('；') + '（登录只能在已发布域名验证）');
 
+// 应用卡 localDir 必须是工程根目录：发布网页（h5）会把卡片 localDir 改写成发布目录，
+// 小程序预览随后报「未找到 app.json」（2026-11-25 指到 deploy-video、11-26 指到 h5，两次都踩过）。
+var genieFiles = [];
+try { genieFiles = fs.readdirSync(root).filter(function (n) { return /^\.wbapp_.*\.genie$/.test(n); }); } catch (e) { genieFiles = []; }
+if (!genieFiles.length) {
+  info('未发现应用卡', '本机没绑定 WorkBuddy 应用卡，跳过 localDir 校验');
+} else {
+  var cardBad = genieFiles.filter(function (n) {
+    var txt = '';
+    try { txt = fs.readFileSync(path.join(root, n), 'utf8'); } catch (e) { return true; }
+    var m = /^localDir:[ \t]*(.+)$/m.exec(txt);
+    var dir = m ? m[1].trim().replace(/[\\/]+$/, '') : '';
+    return !dir || path.resolve(dir) !== root;
+  });
+  if (!cardBad.length) pass('应用卡 localDir 指向工程根目录', '预览能找到 app.json');
+  else fail('应用卡 localDir 被改到子目录', cardBad.join(', ') + ' 的 localDir 不是工程根目录，预览会报「未找到 app.json」；跑 npm run card:fix 修正');
+}
+
 function packSize(dir, rel) {
   var total = 0, entries;
   try { entries = fs.readdirSync(dir); } catch (e) { return 0; }

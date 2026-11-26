@@ -645,7 +645,7 @@ hedong/
 | 关卡 | 做什么 | 通过标志 |
 |:--:|---|---|
 | 0 | 环境与代码：Node ≥ 18、仓库最新 | `node --version`、`git log -1` |
-| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/71/26/9 全绿，SQL 10 项，文档 76 项 0 失败，预检 56/0 |
+| 1 | 静态校验：`npm test` + `npm run doctor` | 52/30/71/26/9 全绿，SQL 10 项，文档 76 项 0 失败，预检 57/0 |
 | 2 | 本机三服务：`npm run dev` + `npm run health` + 三个 curl 用例 | 3/3 健康；抖音 dry-run 出话术且幂等；视频拦违规 |
 | 3 | 云端 SQL：两个脚本按序执行 + 7 条越权用例 | 匿名读只剩已核验、改价回退、自审被拒 |
 | 4 | 小程序真机：四类账号 + 14 条端到端 + 6 条专项 | 抓包无 `building`/`business_phone`/`evidence_no` |

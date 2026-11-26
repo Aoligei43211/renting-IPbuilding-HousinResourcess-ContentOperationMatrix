@@ -87,7 +87,7 @@
 
 ```bash
 npm test                 # 52/30/71/26/9 全绿 + 文档 76 项
-node scripts/doctor.cjs  # 56 passed / 0 failed
+node scripts/doctor.cjs  # 57 passed / 0 failed
 npm run cost             # 成本报告可复跑
 ```
 

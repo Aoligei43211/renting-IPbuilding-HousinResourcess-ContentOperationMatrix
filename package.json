@@ -20,6 +20,7 @@
     "archive": "node scripts/pack-archive.cjs",
     "doctor": "node scripts/doctor.cjs",
     "doctor:strict": "node scripts/doctor.cjs --strict",
+    "card:fix": "node scripts/fix-card.cjs",
     "health": "node scripts/healthcheck.cjs --ready",
     "dev": "node scripts/dev-all.cjs",
     "start:all": "node scripts/dev-all.cjs",
