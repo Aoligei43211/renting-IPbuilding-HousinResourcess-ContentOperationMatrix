@@ -40,20 +40,22 @@ function createClaimStore(dir, ttlMs, name) {
     var now = Date.now();
     sweep(now);
     var d = path.join(root, hashId(id));
+    // 目录只是容器，认领权在 t 文件上：用 'wx'（O_CREAT|O_EXCL）做原子占位。
+    // 不再用「删目录再重建」的方式释放 —— Windows 上 rmSync 之后立刻 mkdir 同路径
+    // 会偶发 EPERM/EEXIST，release 静默失败就等于消息永久不能重试。
+    try { fs.mkdirSync(d, { recursive: true }); } catch (e) { /* 目录已存在即可 */ }
     try {
-      fs.mkdirSync(d); // 原子：已存在抛 EEXIST
-      fs.writeFileSync(path.join(d, 't'), String(now));
+      fs.writeFileSync(path.join(d, 't'), String(now), { flag: 'wx' });
       return true;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      // 已存在：若已过期则接管（删旧建新），否则判为重复
+      // 已存在：过了 TTL 才允许接管，接管同样靠 'wx' 保证只有一个实例成功
       if (now - stampOf(d) > ttlMs) {
-        dropDir(d);
+        try { fs.unlinkSync(path.join(d, 't')); } catch (e2) {}
         try {
-          fs.mkdirSync(d);
-          fs.writeFileSync(path.join(d, 't'), String(now));
+          fs.writeFileSync(path.join(d, 't'), String(now), { flag: 'wx' });
           return true;
-        } catch (e2) { return false; }
+        } catch (e3) { return false; }
       }
       return false;
     }
@@ -66,9 +68,11 @@ function createClaimStore(dir, ttlMs, name) {
     return stamp > 0 && Date.now() - stamp <= ttlMs;
   }
 
-  // 主动释放声明（发送最终失败时允许重放重试）。
+  // 主动释放声明（发送最终失败时允许重放重试）。只摘掉 t 文件，保留目录，
+  // 这样 release 与 claim 不依赖目录级的删除时序。
   function release(id) {
-    if (id) dropDir(path.join(root, hashId(id)));
+    if (!id) return;
+    try { fs.unlinkSync(path.join(root, hashId(id), 't')); } catch (e) {}
   }
 
   return { claim: claim, has: has, release: release, root: root };
