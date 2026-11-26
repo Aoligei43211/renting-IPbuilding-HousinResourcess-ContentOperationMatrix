@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>登录自检 · 河栋</title>
+<style>
+  body { font: 14px/1.7 ui-monospace, Menlo, Consolas, monospace; padding: 18px; color: #1f2329; background: #fff; }
+  h1 { font-size: 15px; margin: 0 0 12px; }
+  pre { white-space: pre-wrap; word-break: break-all; background: #f6f8fa; padding: 12px; border-radius: 8px; }
+  .hint { color: #6b7280; font-size: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>微信登录自检</h1>
+<pre id="out">检测中…</pre>
+<div class="hint">只在已发布域名有效：本地 localhost / 局域网 IP 会被 Relay 拒绝，这是平台边界。<br>本页不会真的跳转授权，只报告「能不能发起」以及拿到的授权地址。</div>
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script>
+(async function () {
+  var out = document.getElementById('out');
+  var lines = ['origin=' + location.origin];
+  try {
+    if (!window.WorkBuddyCloud || !window.HD_CONFIG) {
+      out.textContent = lines.concat(['sdk=missing']).join('\n');
+      return;
+    }
+    var cfg = window.HD_CONFIG;
+    lines.push('relay=' + (cfg.oauthRelayBaseUrl ? 'ok' : 'missing'));
+    var cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
+      endpoint: cfg.endpoint,
+      oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
+      publishableKey: cfg.publishableKey
+    });
+    lines.push('client=ok');
+    var s = await cloud.auth.getSession();
+    lines.push('session=' + (s && s.data ? 'signed-in' : 'none'));
+    var r = await cloud.auth.signInWithOAuth({ provider: 'wechat', redirectTo: location.origin });
+    if (r && r.error) {
+      lines.push('result=error');
+      lines.push('error=' + (r.error.message || r.error.code || JSON.stringify(r.error)));
+    } else {
+      lines.push('result=ok');
+      lines.push('url=' + ((r.data && r.data.url) || '(empty)'));
+    }
+  } catch (e) {
+    lines.push('throw=' + (e && e.message));
+  }
+  out.textContent = lines.join('\n');
+})();
+</script>
+</body>
+</html>

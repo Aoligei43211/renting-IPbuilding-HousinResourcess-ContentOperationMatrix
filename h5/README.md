@@ -68,9 +68,13 @@ h5/
     app.js         数据层：云数据库 REST + 留资 + 展示工具 + 底部导航
     app.css        共用样式
     hd-core.js     构建产物，勿手改：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}
-    hd-config.js   构建产物，勿手改：从 public-config.js 生成（endpoint / publishableKey / 客服电话）
+    hd-config.js   构建产物，勿手改：从 public-config.js 生成（endpoint / publishableKey / oauthRelayBaseUrl / 客服电话）
     prompt.js      云端提示词与返回解析（前后端共用，唯一源头）
-  server.js        零依赖 Node 服务：静态托管 + /api/llm 同源代理 + /api/health
+    auth.js        微信登录：SDK 发起 + Relay 回调 + 登录态控件
+    wbc-sdk.js     云服务 SDK 的 IIFE 产物（本地托管，不依赖境外 CDN）
+    authcheck.html 运维自检页：报告当前域名能否发起微信登录（不真的跳转）
+  server.js        零依赖 Node 服务：静态托管 + /api/llm + 视频接口（同端口）
+  video-service/   构建产物，勿手改：scripts/build-h5.cjs 从 deploy-video 同步
   .env.example     云端增强的环境变量样例
 ```
 
@@ -79,6 +83,19 @@ h5/
 - **共用内核**：`copy-core.js` 是把小程序里 `data/copy-templates.js`、`data/rental.js`、`data/property.js`、`data/ip-framework*.js`、`utils/compliance.js`、`utils/local-copy.js` 原样打包出来的产物，不是复制粘贴。改模板只改一处，两边同时生效。
 - **互不打包**：`h5/` 已写进 `project.config.json` 的 `packOptions.ignore`，不会进小程序上传包（doctor 有断言守着）。
 - **能力差异**：H5 拿不到小程序码、微信分享卡片、附近的小程序；链接在群里可能被折叠。日常自己用、手动发给客户看房足够。
+
+## 登录（微信网页授权）
+
+- **不用自己申请公众号**：授权凭证由平台代持，中继地址来自云服务 `publicConfig.oauthRelayBaseUrl`（`public-config.js` 里只存这一个值，构建时注入 `hd-config.js`）。
+- **只能在已发布域名验证**：`redirectTo` 固定为站点根，Relay 会拒绝 `localhost`、局域网 IP 和预览地址。本地点了必然报错，这不是 bug。
+- **回调只落站点根**：`/auth/callback` 这种子路径会 404（静态托管没有 history fallback），`code` 就丢了，所以别改成子路径，也别新建 callback.html。
+- **成功后必须清地址栏**：`?code=&state=&provider=` 是一次性的，留在地址栏再刷新就会重放已用过的 code，表现为「明明登录成功，刷新就失败」。`auth.js` 已处理。
+- **登录方式由微信决定**：平台走的是开放平台 `snsapi_login`（扫码登录）。微信里打开会尝试快速授权，桌面浏览器弹二维码；同一套流程，前端不做客户端判断。
+- **自检**：打开 `/authcheck.html` 看 `result=ok` 并拿到 `authorize` 地址，说明开关已开；报「未打开微信登录」则要去管理界面打开该应用的微信登录开关。
+
+## 一个端口只能起一个服务
+
+发布沙箱只暴露一个 HTTP 端口，所以视频接口（`/health` `/types` `/quote` `/job` `/out/*`）必须和页面共用 `server.js`。2026-11-26 踩过一次：H5 单独发布覆盖了同域名的视频服务，视频接口整组 404。`doctor` 现在有两条断言守着（挂载代码 + 副本存在），改这块前先跑 `node scripts/doctor.cjs`。
 
 ## 发布
 
