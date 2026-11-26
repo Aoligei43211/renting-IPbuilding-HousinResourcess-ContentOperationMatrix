@@ -143,7 +143,7 @@
       }
 
       // 站名 / 地名：房源表没有站点列，按「小区名 + 标题 + 描述 + 配套 + 区域」做命中。
-      // 这是唯一诚实的做法：不假装有坐标，也不联网查地图。
+      // 没写进标题/描述的房源就是搜不到——这是文本筛选，不是坐标筛选，别假装。
       var spot = String(p.spot || '').trim();
       if (spot) {
         var s = spot.toLowerCase();
@@ -160,6 +160,23 @@
         list = list.filter(function (l) {
           var hay = [l.title, l.community_name, l.district, l.facilities, l.description].filter(Boolean).join(' ');
           return words.some(function (w) { return hay.indexOf(w) >= 0; });
+        });
+      }
+
+      // 按距离排：只在「选了站/片区 且 有它的坐标」时启用。
+      // 房源自己没有 lat/lng（H5 发布的没定位、老房源也没）就算不出距离，
+      // 这类放到后面并标出来，而不是丢进结果里假装一样近。
+      var near = p.near;
+      if (near && HD.places && HD.places.distanceM) {
+        list.forEach(function (l) {
+          l._dist = HD.places.distanceM({ lat: l.lat, lng: l.lng }, near);
+        });
+        list.sort(function (a, b) {
+          var da = a._dist, db = b._dist;
+          if (da == null && db == null) return 0;
+          if (da == null) return 1;
+          if (db == null) return -1;
+          return da - db;
         });
       }
       return list;

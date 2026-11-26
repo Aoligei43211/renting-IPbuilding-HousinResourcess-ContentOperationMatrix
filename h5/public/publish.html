@@ -44,6 +44,15 @@
       <div class="row">
         <label class="field"><span>标题</span><input id="fTitle" type="text" maxlength="40" placeholder="如 两室一厅 南北通透 近地铁" /></label>
       </div>
+
+      <div class="row">
+        <div class="label">位置坐标（选填）</div>
+        <div class="btn-row" style="margin-top:0">
+          <button class="btn" type="button" id="btnGeo">用当前位置标注</button>
+          <button class="btn" type="button" id="btnGeoClear" hidden>清除</button>
+        </div>
+        <p class="hint" id="geoStatus">只用来算「离哪个地铁站更近」，存到小区级（约十米），不对外显示门牌。不标也能发，只是搜索时排在有位置的房源后面。</p>
+      </div>
       <div class="row">
         <div class="grid2">
           <label class="field"><span id="priceLabel">月租金</span><input id="fPrice" type="text" inputmode="decimal" placeholder="数字" /></label>
@@ -130,7 +139,8 @@
     vertical: 'rental',
     publisherKey: 'landlord',
     facilities: [],
-    images: []          // [{path, url}]
+    images: [],         // [{path, url}]
+    geo: null           // {lat, lng}：只用于按地铁站距离排序，不展示
   };
 
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
@@ -230,6 +240,38 @@
 
   $('btnAddImg').onclick = function () { $('fImages').click(); };
 
+  // ---------- 位置坐标 ----------
+  // 只有「按地铁站距离排序」要用它，所以做成选填：
+  // 强制开定位会让很多人卡在这一步，而不标只是排后面。
+  // 精度收到 4 位小数（约 11 米）：够判断离哪个站近，又不至于把门牌暴露出来。
+  function setGeoStatus(msg, kind) {
+    var el = $('geoStatus');
+    el.textContent = msg;
+    el.className = 'hint' + (kind === 'err' ? ' danger' : '');
+  }
+
+  $('btnGeo').onclick = function () {
+    if (!navigator.geolocation) return setGeoStatus('这个浏览器不给定位，换个浏览器或在手机设置里开定位。', 'err');
+    setGeoStatus('正在定位…（手机上会弹一个授权，选「允许」）');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      state.geo = {
+        lat: Number(pos.coords.latitude.toFixed(4)),
+        lng: Number(pos.coords.longitude.toFixed(4))
+      };
+      $('btnGeoClear').hidden = false;
+      setGeoStatus('已标注位置，误差约 ' + Math.round(pos.coords.accuracy || 0) + ' 米。只用于算离地铁站远近。');
+    }, function (err) {
+      var why = err && err.code === 1 ? '你拒绝了定位授权' : (err && err.message) || '定位超时';
+      setGeoStatus('定位没成功：' + why + '。不标也能发布，只是搜索结果里会排在有位置的房源后面。', 'err');
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  };
+
+  $('btnGeoClear').onclick = function () {
+    state.geo = null;
+    $('btnGeoClear').hidden = true;
+    setGeoStatus('已清除位置。不标也能发布，只是搜索结果里会排在有位置的房源后面。');
+  };
+
   $('fImages').onchange = async function () {
     var files = Array.prototype.slice.call(this.files || []);
     this.value = '';
@@ -276,6 +318,8 @@
       district: $('fDistrict').value,
       community_name: $('fCommunity').value.trim(),
       building: $('fBuilding').value.trim(),
+      lat: state.geo ? state.geo.lat : null,
+      lng: state.geo ? state.geo.lng : null,
       title: title,
       price: Number(price),
       price_unit: rental ? '元/月' : '万元',
@@ -334,6 +378,8 @@
         district: p.district,
         community_name: p.community_name,
         building: p.building,
+        lat: p.lat,
+        lng: p.lng,
         title: p.title,
         price: p.price,
         price_unit: p.price_unit,

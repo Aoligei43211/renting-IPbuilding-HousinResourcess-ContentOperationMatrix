@@ -82,6 +82,7 @@ select { background-image: none; }
 .item-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { font-size: 10.5px; color: var(--ink-2); background: #f2f4f7; padding: 2px 6px; border-radius: 4px; }
 .tag.video { background: #eef7ee; color: #2c7a2c; }
+.tag.near { background: #eef4ff; color: #1f5fbf; font-weight: 600; }
 
 .empty { text-align: center; color: var(--ink-3); font-size: 13px; padding: 40px 12px; }
 .skeleton { background: #fff; border-radius: var(--radius); height: 108px; margin-top: 10px; animation: pulse 1.2s ease-in-out infinite; }

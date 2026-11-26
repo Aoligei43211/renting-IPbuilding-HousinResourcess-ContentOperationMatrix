@@ -77,6 +77,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 - **文案台/视频台收紧**：H5 `studio.html`、`video.html` 与小程序 `pages/studio`、`pages/video` 全部改成 owner 判定；`/api/llm` 白名单只留 owner。
 - **H5 首页重构**：去掉地图找房（页面与入口一并删除）；默认不显示房源，点「查看符合条件的房源」才查；区域栏加「地名/片区」与「地铁·轻轨站」两种筛选（`data/places.js`）；预算改成最低/最高价格输入。
 - **H5 积分加减**：`growth.html` 新增「积分加减」卡片（仅 owner），可查手机号确认对象，支持指定用户 / 全体，写流水留痕；配套 `owner_points_lookup` / `owner_adjust_points` 已在生产。
+- **按地铁站距离排（追加）**：`data/places.js` 增加 `GEO` 坐标段（`node scripts/fetch-geo.cjs --write` 从 OpenStreetMap 生成，重庆 49 站）+ `geoOf`/`distanceM`/`fmtDistance`；H5 首页选了站就把坐标传给 `listListings({near})`，有坐标的由近到远、没标的排最后并在列表上方注明；H5 发布页新增「用当前位置标注」（geolocation，4 位小数≈11 米，选填），让 H5 发的房源也能参与排序。站名筛选仍是文本匹配（标题/小区名/描述写了才命中）。
 
 ### 未完成（下次接着做）
 
@@ -86,7 +87,9 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 4. ~~`server/video` 未部署~~ ✅ 2026-11-26 已发布（`https://baokuan-copy-gen.app.workbuddy.host/?sharecode=6JZSMX4VQU`），H5 同端口挂载。
 5. ~~`bootstrap_codes.code` 明文列清理~~ ✅ 2026-11-25 已完成（脚本 2 Part 6）：明文归零、`REDACTED-` 占位、列级 SELECT 已撤销。
 6. **站名/地名只覆盖部分城市**：`data/places.js` 重庆做到区级，其他城市只有常用片区；补词表时只改这一个文件，H5 重新 `npm run build:h5` 即可。
-7. **H5 站名筛选是文本匹配**：房源表没有站点字段，选「观音桥」只命中标题/小区名/描述里写了观音桥的房源。要做真正的「按距离」，得给房源加站点列或在发布时选站，属于结构改动。
+7. **H5 站名筛选是文本匹配**：房源表没有站点字段，选「观音桥」只命中标题/小区名/描述里写了观音桥的房源。距离排序用的是房源 `lat/lng`，**房源没标位置就算不出来**，这类会排最后并计数提示。
+8. **片区（地名）多数没有坐标**：OSM 对「解放碑 / 北滨路 / 学府大道」收录差，缺坐标时退回按时间排、不显示距离。补坐标只需重跑 `node scripts/fetch-geo.cjs --write`（会沿用 `data/geo-cache.json` 已有结果，不重复打人家服务器）。
+9. **重庆有 5 个站名 OSM 查不到坐标**：大学城、石井坡（另外 3 个已按实际站名改成石马河立交、华岩中心、红旗河沟）。这 2 个站选出来只有文本匹配、不排序。
 
 ## 5. 每次改动后的存档节奏（默认执行，不用再交代）
 

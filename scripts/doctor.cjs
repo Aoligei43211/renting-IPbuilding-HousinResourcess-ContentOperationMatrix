@@ -342,6 +342,26 @@ if (/map\.html/.test(read('h5/public/me.html') || '')) filterGaps.push('我的�
 if (!filterGaps.length) pass('H5 找房：先筛选后出房源', '区域 + 地铁/地名 + 价格区间，地图入口已撤');
 else fail('H5 筛选缺件', filterGaps.join('；'));
 
+// 按地铁站距离排序（2026-11-26）：站名筛选本身是文本匹配，排序要真坐标。
+// 缺任何一环都不算做完：没有坐标算不出距离、有坐标不排序等于白算、
+// 房源没标位置时还必须排后面而不是混在一起。
+var geoGaps = [];
+var appSrc = read('h5/public/app.js') || '';
+var publishSrc = read('h5/public/publish.html') || '';
+if (!placesLib.geoOf || !placesLib.distanceM) geoGaps.push('places.js 缺 geoOf/distanceM');
+else {
+  var g1 = placesLib.geoOf('重庆', '观音桥');
+  if (!g1 || !isFinite(g1.lat) || !isFinite(g1.lng)) geoGaps.push('观音桥没有坐标（跑 node scripts/fetch-geo.cjs --write）');
+  var d = placesLib.distanceM(placesLib.geoOf('重庆', '观音桥'), placesLib.geoOf('重庆', '江北城'));
+  if (!(d > 300 && d < 6000)) geoGaps.push('观音桥→江北城 距离算出来是 ' + d + ' 米（离谱）');
+}
+if (appSrc.indexOf('_dist') < 0) geoGaps.push('app.js 没算距离/没排序');
+if (indexSrc.indexOf('near: nearOf()') < 0) geoGaps.push('首页没把站坐标传给查询');
+if (indexSrc.indexOf('fmtDistance') < 0) geoGaps.push('列表没显示距离');
+if (publishSrc.indexOf('geolocation') < 0) geoGaps.push('H5 发布页没有位置标注（发的房源永远排不了距离）');
+if (!geoGaps.length) pass('按地铁站距离排序', '站坐标取自 OSM 真实数据，有坐标的房源由近到远，没标的排最后');
+else fail('距离排序缺件', geoGaps.join('；'));
+
 // 品牌：标题只能有一个来源，改一半会出现「小程序叫这个、网页叫那个」。
 var brandGaps = [];
 var appJson = {};

@@ -41,6 +41,7 @@
 
     <div class="row" id="spotRow">
       <p class="label">区域里的位置：地铁 / 轻轨站名，或片区地名（二选一，可不选）</p>
+      <p class="hint">显示的是「标题 / 小区名 / 描述里写了这个站名或地名的房源」——没写的搜不到，不是按地图圈范围。选了站且有房源坐标时，结果按离这个站由近到远排。</p>
       <div class="chips" id="spotModeChips">
         <button class="chip on" type="button" data-mode="place">地名 / 片区</button>
         <button class="chip" type="button" data-mode="station">地铁 · 轻轨站</button>
@@ -335,6 +336,14 @@
     search(price);
   });
 
+  // 选了站/片区且词表里有它的坐标时，才按距离排。
+  // 没有坐标（词表没收录、或手动输入的冷门名字）就老实按时间排，
+  // 不拿区中心当站心去糊一个「距 3.2 公里」出来。
+  function nearOf() {
+    if (!state.spot || !PLACES.geoOf) return null;
+    return PLACES.geoOf(state.city, state.spot) || null;
+  }
+
   function card(l) {
     var sub = [l.city, l.district, l.community_name].filter(Boolean).join(' · ');
     var tags = [];
@@ -342,6 +351,7 @@
     if (l.area) tags.push(l.area + '㎡');
     if (l.floor) tags.push(l.floor);
     if (l.orientation) tags.push(l.orientation);
+    if (l._dist != null) tags.push('距' + state.spot + ' ' + (PLACES.fmtDistance ? PLACES.fmtDistance(l._dist) : ''));
     var vids = A.parseJsonArray(l.videos);
     if (vids.length) tags.push('有视频');
     var cover = A.parseJsonArray(l.images)[0] || '';
@@ -351,7 +361,7 @@
         '<div class="item-title">' + A.esc(l.title || '未命名房源') + '</div>' +
         '<div class="item-sub">' + A.esc(sub) + '</div>' +
         '<div class="item-tags">' + tags.map(function (t) {
-          return '<span class="tag' + (t === '有视频' ? ' video' : '') + '">' + A.esc(t) + '</span>';
+          return '<span class="tag' + (t === '有视频' ? ' video' : '') + (t.indexOf('距') === 0 ? ' near' : '') + '">' + A.esc(t) + '</span>';
         }).join('') + '</div>' +
         '<div class="item-price">' + A.fmtPrice(l) + '</div>' +
       '</div></a>';
@@ -389,7 +399,8 @@
       minPrice: p.min,
       maxPrice: p.max,
       spot: state.spot,
-      keyword: state.keyword
+      keyword: state.keyword,
+      near: nearOf()
     }).then(function (list) {
       state.dirty = false;
       $('countBadge').textContent = list.length + ' 套';
@@ -397,7 +408,14 @@
         $('listBox').innerHTML = '<div class="empty">这个条件下暂时没有已核验的房源<br/>换个区域、去掉站名或放宽预算试试</div>';
         return;
       }
-      $('listBox').innerHTML = '<div class="list">' + list.map(card).join('') + '</div>';
+      var noGeo = list.filter(function (l) { return l._dist == null; }).length;
+      var tip = '';
+      if (state.spot && nearOf()) {
+        tip = noGeo
+          ? '<div class="hint" style="margin:0 0 8px">按离「' + A.esc(state.spot) + '」由近到远排；其中 ' + noGeo + ' 套发布时没标位置，排在了最后。</div>'
+          : '<div class="hint" style="margin:0 0 8px">按离「' + A.esc(state.spot) + '」由近到远排。</div>';
+      }
+      $('listBox').innerHTML = tip + '<div class="list">' + list.map(card).join('') + '</div>';
       hydrateThumbs(list);
     }).catch(function (err) {
       $('countBadge').textContent = '出错';
