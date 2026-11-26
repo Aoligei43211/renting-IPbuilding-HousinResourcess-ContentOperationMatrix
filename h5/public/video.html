@@ -14,6 +14,9 @@
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
+  <div id="gate"></div>
+
+  <div id="main" hidden>
   <div class="card">
     <div class="label">生成方式</div>
     <div class="chips" id="typeChips"></div>
@@ -45,6 +48,7 @@
 
   <div id="quoteBox"></div>
   <div id="resultBox"></div>
+  </div>
 </div>
 
 <script src="./hd-config.js"></script>
@@ -68,6 +72,31 @@
 
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
   A.tabs('studio');
+
+  // 视频合成消耗云厂商额度，跟文案台一样只给主管理员（对齐小程序 pages/video）。
+  // 页面不显示正文，避免非管理员看到报价与生成按钮。
+  function renderGate(st) {
+    var signedIn = !!(st && st.signedIn);
+    $('main').hidden = true;
+    if (!signedIn) {
+      $('gate').innerHTML = '<div class="card gate"><div style="font-size:34px">🔐</div>' +
+        '<b>视频合成仅主管理员可用</b><p>登录后会自动判定；其他账号看不到这个工具。</p>' +
+        '<button class="primary" type="button" id="btnLogin">手机号登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.openLoginSheet({ onDone: function (s) { renderGate(s); } }); };
+      return;
+    }
+    A.me(true).then(function (p) {
+      if (p && p.isOwner) { $('gate').innerHTML = ''; $('main').hidden = false; return; }
+      var phone = (HD_CONFIG && HD_CONFIG.adminPhone) || '';
+      $('gate').innerHTML = '<div class="card gate"><div style="font-size:34px">🔒</div>' +
+        '<b>没有视频合成权限</b><p>这个工具只给主管理员使用' + (phone ? '，需要请联系 ' + A.esc(phone) : '') + '。</p>' +
+        '<a class="btn" href="./index.html">先去找房</a></div>';
+    }).catch(function () {
+      $('gate').innerHTML = '<div class="card gate"><b>身份校验失败</b><p>网络或云服务暂时不可用，稍后重试。</p></div>';
+    });
+  }
+  HDAuth.ready.then(renderGate);
+  HDAuth.onChange(renderGate);
 
   function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
 

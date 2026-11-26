@@ -41,6 +41,7 @@ Page({
     followOptions: [],
     canManage: false,
     isAdminUser: false,
+    isOwnerUser: false,
     roleText: '',
     identityText: '未登录',
     adminPhone: publicConfig.adminPhone || '',
@@ -78,6 +79,7 @@ Page({
       this.setData({
         canManage: roles.canManageListings(p),
         isAdminUser: roles.isAdmin(p),
+        isOwnerUser: roles.isOwner(p),
         roleText: roles.roleName(p),
         identityText: this.identityOf(p),
       });

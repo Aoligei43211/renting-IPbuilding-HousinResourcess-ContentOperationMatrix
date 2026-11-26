@@ -2,13 +2,13 @@
   <view class="pub-head">
     <view class="pub-title-row">
       <text class="pub-title">把房源发到具体小区</text>
-      <text class="pub-ver">v9 · 1124</text>
+      <text class="pub-ver">v10 · 1126</text>
     </view>
     <text class="pub-sub">图片 / 视频 / 文字 / 语音都挂到小区上；发布前自动过合规自检</text>
   </view>
 
   <view wx:if="{{publishBlocked}}" class="notice danger">
-    <text class="notice-text">发布权限未开通。本平台发布为邀请制：通过好友分享进入的账号自动开通，其他账号需要主管理员开通。请把「登录手机号」发给主管理员 18983760028，开通后重新进入本页即可。</text>
+    <text class="notice-text">当前账号暂不能发布。任何登录用户都可以发房源，不需要邀请码；如果你的账号被停用或档案异常，请把「登录手机号」发给主管理员 18983760028。提交后进入管理员审核，审核通过才会上架。</text>
   </view>
 
   <view class="card">

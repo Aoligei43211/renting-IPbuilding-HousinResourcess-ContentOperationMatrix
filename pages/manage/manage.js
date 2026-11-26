@@ -87,7 +87,7 @@ Page({
       var rows = await listings.listManaged(p);
       var decorated = (rows || []).map(function (l) {
         var audit = l.audit_status || 'pending';
-        var auditName = audit === 'approved' ? '已核验' : audit === 'rejected' ? '已驳回' : '待核验';
+        var auditName = audit === 'approved' ? '已审核' : audit === 'rejected' ? '已驳回' : '待审核';
         var visible = l.status === 'published' && audit === 'approved';
         return {
           id: l.id,
@@ -251,6 +251,14 @@ Page({
     var to = e.currentTarget.dataset.to;
     var name = e.currentTarget.dataset.name || '';
     var self = this;
+    // 上架前必须已有审核结论：待审核/已驳回的房源只能等管理员，服务端触发器也会拒
+    if (to === 'published') {
+      var row = (this.data.list || []).filter(function (l) { return Number(l.id) === id; })[0];
+      if (row && row.auditStatus !== 'approved') {
+        this.setData({ error: '这套房源还没通过审核，不能上架' });
+        return;
+      }
+    }
     wx.showModal({
       title: '确认' + (to === 'published' ? '上架' : '下架'),
       content: '确认把【' + name + '】' + (to === 'published' ? '重新上架' : '下架') + '？',

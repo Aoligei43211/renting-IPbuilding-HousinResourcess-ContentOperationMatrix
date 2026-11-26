@@ -125,15 +125,35 @@
         });
       }
       if (p.rooms) list = list.filter(function (l) { return l.rooms === p.rooms; });
-      var maxPrice = Number(p.maxPrice);
-      if (maxPrice > 0) {
+
+      // 预算：前端按「元」比，租房是 元/月、买房是 万元（乘 10000 后比）。
+      var minYuan = Number(p.minPrice);
+      var maxYuan = Number(p.maxPrice);
+      if (minYuan > 0) {
         list = list.filter(function (l) {
-          var v = Number(l.price);
-          if (!isFinite(v)) return false;
-          var yuan = /万/.test(l.price_unit || '') ? v * 10000 : v;
-          return yuan <= maxPrice;
+          var y = yuanOf(l);
+          return !isFinite(y) ? false : y >= minYuan;
         });
       }
+      if (maxYuan > 0) {
+        list = list.filter(function (l) {
+          var y = yuanOf(l);
+          return !isFinite(y) ? false : y <= maxYuan;
+        });
+      }
+
+      // 站名 / 地名：房源表没有站点列，按「小区名 + 标题 + 描述 + 配套 + 区域」做命中。
+      // 这是唯一诚实的做法：不假装有坐标，也不联网查地图。
+      var spot = String(p.spot || '').trim();
+      if (spot) {
+        var s = spot.toLowerCase();
+        list = list.filter(function (l) {
+          var hay = [l.community_name, l.title, l.description, l.facilities, l.district, l.city]
+            .filter(Boolean).join(' ').toLowerCase();
+          return hay.indexOf(s) >= 0;
+        });
+      }
+
       var kw = (p.keyword || '').trim();
       if (kw) {
         var words = kw.split(/[\s,，、]+/).filter(Boolean);
@@ -323,6 +343,37 @@
 
   function myLedger() {
     return myGrowth().then(function (r) { return (r && r.pointsLog) || []; });
+  }
+
+  // ---------- 主管理员：给用户加 / 减积分 ----------
+  // 只有 owner 能用（服务端 admin_adjust_points 里再校验一次，前端改不动）。
+  // 为什么会有一条「按手机号」的路径：owner 手里只有对方手机号，
+  // 让他在一百个 uid 里翻不现实，所以加了 owner_adjust_points_by_phone。
+  function ownerLookup(query) {
+    var q = String(query || '').trim();
+    if (!q) return Promise.reject(new Error('请填写手机号或用户编号'));
+    return request('rpc/owner_points_lookup', { method: 'POST', body: { p_query: q } });
+  }
+
+  function adjustPoints(opt) {
+    var o = opt || {};
+    return request('rpc/owner_adjust_points', {
+      method: 'POST',
+      body: {
+        p_phone: String(o.phone || '').replace(/\D/g, ''),
+        p_uid: String(o.uid || ''),
+        p_delta: Number(o.delta) || 0,
+        p_reason: String(o.reason || 'manual'),
+        p_note: String(o.note || '')
+      }
+    });
+  }
+
+  function adjustPointsAll(delta, reason, note) {
+    return request('rpc/admin_adjust_points', {
+      method: 'POST',
+      body: { p_uids: [], p_delta: Number(delta) || 0, p_reason: String(reason || 'manual'), p_note: String(note || '') }
+    });
   }
 
   // 发布准入：服务端 can_publish() 是唯一判定（owner/city_admin 或已绑定邀请人）。
@@ -549,6 +600,9 @@
     myPoints: myPoints,
     myLedger: myLedger,
     myGrowth: myGrowth,
+    ownerLookup: ownerLookup,
+    adjustPoints: adjustPoints,
+    adjustPointsAll: adjustPointsAll,
     canPublish: canPublish,
     myInviteCodes: myInviteCodes,
     createInviteCode: createInviteCode,

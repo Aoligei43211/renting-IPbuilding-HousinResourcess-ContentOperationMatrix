@@ -124,12 +124,12 @@ Page({
   },
 
   async onLoad() {
-    // 短视频文案生成仅主管理员/城市管理员可见可用（直接输入路径也拦截）
+    // 短视频文案生成仅主管理员可见可用（2026-11-26 收紧，城市管理员也不放行）
     try {
       const roles = require('../../utils/roles.js');
       var p = await roles.getProfile(true);
-      if (!roles.isAdmin(p)) {
-        wx.showToast({ title: '仅管理员可进入文案工作台', icon: 'none' });
+      if (!roles.isOwner(p)) {
+        wx.showToast({ title: '仅主管理员可进入文案工作台', icon: 'none' });
         setTimeout(function () { wx.navigateBack({ fail: function () { wx.redirectTo({ url: '/pages/index/index' }); } }); }, 800);
         return;
       }

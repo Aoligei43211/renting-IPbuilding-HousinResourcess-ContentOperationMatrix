@@ -48,12 +48,12 @@ Page({
 
   async onLoad(options) {
     this._opts = options || {};
-    // 文案转短视频仅主管理员/城市管理员可用（直接输入路径也拦截）
+    // 文案转短视频仅主管理员可用（2026-11-26 收紧）
     try {
       const roles = require('../../utils/roles.js');
       var p = await roles.getProfile(true);
-      if (!roles.isAdmin(p)) {
-        wx.showToast({ title: '仅管理员可进入视频工作台', icon: 'none' });
+      if (!roles.isOwner(p)) {
+        wx.showToast({ title: '仅主管理员可进入视频工作台', icon: 'none' });
         setTimeout(function () { wx.navigateBack({ fail: function () { wx.redirectTo({ url: '/pages/index/index' }); } }); }, 800);
         return;
       }

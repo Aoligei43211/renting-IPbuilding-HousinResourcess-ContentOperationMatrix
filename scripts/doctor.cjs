@@ -164,9 +164,10 @@ if (!/inherit/i.test(read('h5/public/me.html') || '')) ownerGaps.push('我的页
 if (!ownerGaps.length) pass('主管理员手机号认领', '白名单 + 服务端核验手机号 + 一次性迁移，小程序旧 owner 降为 admin');
 else fail('主管理员手机号认领缺件', ownerGaps.join('；'));
 
-// H5 要能替代小程序的 14 项功能：页面缺一个就是功能缺口，用户点进空白最难解释
+// H5 要能替代小程序的核心功能：页面缺一个就是功能缺口，用户点进空白最难解释。
+// 地图找房 2026-11-26 从 H5 撤掉（没有地图 key 与定位授权，点开打不开，不如不给入口）。
 var H5_PAGES = {
-  'index.html': '一句话找房', 'map.html': '地图找房', 'detail.html': '房源详情',
+  'index.html': '一句话找房', 'detail.html': '房源详情',
   'publish.html': '发布房源', 'manage.html': '发布管理', 'audit.html': '房源核验',
   'admin.html': '管理后台', 'team.html': '团队与权限', 'growth.html': '邀请与积分',
   'studio.html': '文案工作台', 'leads.html': '线索库', 'video.html': '视频合成与预览',
@@ -174,7 +175,7 @@ var H5_PAGES = {
 };
 var h5Public = path.join(root, 'h5', 'public');
 var h5MissingPages = Object.keys(H5_PAGES).filter(function (f) { return !fs.existsSync(path.join(h5Public, f)); });
-if (!h5MissingPages.length) pass('H5 功能页齐全（13 页覆盖 14 项）', Object.keys(H5_PAGES).length + ' 个页面，视频合成与预览合并为一页');
+if (!h5MissingPages.length) pass('H5 功能页齐全（12 页）', Object.keys(H5_PAGES).length + ' 个页面，地图找房已从 H5 撤掉');
 else fail('H5 缺功能页', h5MissingPages.map(function (f) { return f + '(' + H5_PAGES[f] + ')'; }).join(', '));
 
 // 写操作必须带登录身份：不带就是「登录了也写不进去」，线上才会发现
@@ -188,19 +189,36 @@ if (!/ensureSignedIn/.test(h5DetailSrc)) writeGaps.push('详情页留资提交�
 if (writeGaps.length) fail('H5 写操作缺登录身份', writeGaps.join('；'));
 else pass('H5 写操作都带登录身份', 'publishableKey + Bearer 双头，401 自动刷新重试一次');
 
-// 发布准入：陌生人注册就能发房源，性质就从「信息展示」变成「经营性房源发布平台」。
-// 判定必须在服务端（RLS），前端只负责说清「为什么发不了、找谁开通」。
-var gateSql = read('server/db/2026-11-26-publish-gate.sql') || '';
+// 发布准入（2026-11-26 改成「谁都能发 + 审核通过才上架」）：
+// 入口不再卡邀请，但上架必须 approved —— 闸门从「能不能发」挪到「能不能公开」。
+var gateSql = read('server/db/2026-11-26-open-publish-moderation.sql') || '';
 var gateGaps = [];
 if (!/can_publish/.test(gateSql)) gateGaps.push('SQL 缺 can_publish()');
+if (/referral_bindings/.test((/CREATE OR REPLACE FUNCTION public\.can_publish[\s\S]{0,600}/.exec(gateSql) || [''])[0])) {
+  gateGaps.push('can_publish() 还要求邀请绑定（发布会再次被掐死）');
+}
 if (!/WITH CHECK[\s\S]{0,160}can_publish\(\)/.test(gateSql)) gateGaps.push('listings_owner_insert 没叠加 can_publish()');
-if (!/IN \('owner', 'city_admin'\)/.test(gateSql)) gateGaps.push('管理员口径与 utils/roles.js 不一致（应为 owner/city_admin）');
+if (!/listings_publish_gate/.test(gateSql)) gateGaps.push('缺少「审核通过才能上架」触发器');
+if (!/owner_adjust_points/.test(gateSql)) gateGaps.push('缺少按手机号加减积分的服务端函数');
 if (!/can_publish/.test(read('utils/roles.js') || '')) gateGaps.push('小程序缺 canPublish 调用');
 if (!/publishBlocked/.test(read('pages/publish/publish.wxml') || '')) gateGaps.push('小程序发布页缺无权提示');
 if (!/canPublish/.test(read('h5/public/publish.html') || '')) gateGaps.push('H5 发布页缺无权提示');
-if (!/track_referral/.test(h5AuthSrc2)) gateGaps.push('H5 没把 ?invite= 写进 referral_bindings（分享来的人会被挡在门外）');
-if (!gateGaps.length) pass('发布准入为邀请制', '服务端 can_publish() + 两端无权提示 + H5 补上邀请归因');
+if (!/审核通过才会上架|审核通过后才会上架/.test(read('h5/public/publish.html') || '')) gateGaps.push('H5 发布页没说明「审核通过才上架」');
+if (!/track_referral/.test(h5AuthSrc2)) gateGaps.push('H5 没把 ?invite= 写进 referral_bindings（分享归因会丢）');
+if (!gateGaps.length) pass('发布：登录即可发，审核通过才上架', '插入强制 pending+offline；非管理员上架需 approved；改内容自动回待审核');
 else fail('发布准入缺件', gateGaps.join('；'));
+
+// 主管理员加减积分：小程序早就做了，H5 一直缺 —— 缺就等于主管理员换手机后没法操作。
+var pointUiGaps = [];
+var h5GrowthSrcForPoints = read('h5/public/growth.html') || '';
+if (h5GrowthSrcForPoints.indexOf('pointsCard') < 0) pointUiGaps.push('H5 积分页没有加减积分卡片');
+if (h5GrowthSrcForPoints.indexOf('isOwner') < 0) pointUiGaps.push('H5 积分管理没按 owner 判定');
+if (h5GrowthSrcForPoints.indexOf('owner_adjust_points') < 0 && h5GrowthSrcForPoints.indexOf('A.adjustPoints') < 0) {
+  pointUiGaps.push('H5 积分页没接加减接口');
+}
+if (!/owner_points_lookup/.test(gateSql)) pointUiGaps.push('SQL 缺按手机号查用户的函数');
+if (!pointUiGaps.length) pass('积分加减两端都能操作', '主管理员：按手机号 / 全体加减，写流水留痕');
+else fail('积分加减缺件', pointUiGaps.join('；'));
 
 // 积分口径：只能主管理员发放，不可购买/转让/提现。文案与实现不一致时，
 // 用户会以为「分享能赚积分」，那正好落进「以利诱诱导分享」的封禁条款。
@@ -268,20 +286,25 @@ fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forE
 if (!deadLinks.length) pass('H5 内部链接无死链');
 else fail('H5 内部链接有死链', deadLinks.slice(0, 6).join('; '));
 
-// 文案工作台权限（2026-11-26）：H5 之前谁都能开，还含一个不花自己钱的云端代理。
-// 现在要求：页面有门禁 + 服务端复核角色，缺一条就等于又把口子开回去了。
+// 文案工作台权限（2026-11-26 收紧为「仅主管理员」）：
+// 页面门禁 + 服务端复核角色，缺一条就等于又把口子开回去了。
+// 零算力模板也算生产资产，城市管理员同样不放行（小程序 pages/studio 已同步 isOwner）。
 var studioGaps = [];
 var studioSrc = read('h5/public/studio.html') || '';
 var serverSrc = read('h5/server.js') || '';
 if (studioSrc.indexOf('gateBox') < 0) studioGaps.push('studio.html 没有门禁容器');
 if (studioSrc.indexOf('gating') < 0) studioGaps.push('判定前没做隐藏（会闪一下正文）');
-if (studioSrc.indexOf('isAdmin') < 0) studioGaps.push('没有角色判定');
+if (studioSrc.indexOf('isOwner') < 0) studioGaps.push('没有 owner 角色判定');
+if (studioSrc.indexOf('isAdmin') >= 0) studioGaps.push('still 用 isAdmin（城市管理员也能进）');
 if (studioSrc.indexOf('HDAuth.onChange') < 0) studioGaps.push('登录后不会重新判定');
 if (studioSrc.indexOf('hd-tabbar') >= 0) studioGaps.push('还留着自带的底部页签');
 if (serverSrc.indexOf('verifyAdminToken') < 0) studioGaps.push('server.js 没有 token 复核');
 if (serverSrc.indexOf('rpc/app_role') < 0) studioGaps.push('/api/llm 没有问云库角色');
-if (serverSrc.indexOf("'city_admin'") < 0) studioGaps.push('角色白名单不含城市管理员');
-if (!studioGaps.length) pass('文案台只对管理员开放', '页面门禁 + 登录态监听 + /api/llm 服务端复核 app_role');
+if (!/var ADMIN_ROLES = \['owner'\]/.test(serverSrc)) studioGaps.push('服务端角色白名单不是仅 owner');
+if (read('h5/public/video.html').indexOf('isOwner') < 0) studioGaps.push('video.html 没有 owner 门禁');
+if (read('pages/studio/studio.js').indexOf('roles.isOwner') < 0) studioGaps.push('小程序文案台还按 isAdmin 判定');
+if (read('pages/video/video.js').indexOf('roles.isOwner') < 0) studioGaps.push('小程序视频台还按 isAdmin 判定');
+if (!studioGaps.length) pass('文案台/视频台仅主管理员', '页面门禁 + 登录态监听 + /api/llm 服务端只放 owner，两端一致');
 else fail('文案台门禁缺件', studioGaps.join('；'));
 
 // 导航形态：H5 跟小程序对齐，撤掉底部页签，改成顶部返回栏 + 首页快捷入口。
@@ -299,6 +322,25 @@ fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forE
 if ((read('h5/public/index.html') || '').indexOf('quickBox') < 0) navGaps.push('首页没有快捷入口区（撤底栏后入口会断）');
 if (!navGaps.length) pass('H5 导航与小程序一致', '无底部页签；每页顶部返回栏，入口收在首页快捷区');
 else fail('H5 导航形态不一致', navGaps.join('；'));
+
+// 找房筛选（2026-11-26）：默认不铺房源，先设条件再出结果；区域支持地铁站/地名；预算改填价格。
+// 这几条都是「用户明确要求过」的交互，回退一条就等于白改。
+var filterGaps = [];
+var indexSrc = read('h5/public/index.html') || '';
+if (/map\.html/.test(indexSrc) || fs.existsSync(path.join(h5Public, 'map.html'))) filterGaps.push('地图找房入口/页面还在（H5 打不开）');
+if (/<div id="listBox" hidden>/.test(indexSrc) !== true) filterGaps.push('房源列表没有默认隐藏');
+if (indexSrc.indexOf('spotModeChips') < 0) filterGaps.push('区域栏没有地铁站/地名两种筛选');
+if (indexSrc.indexOf('priceMin') < 0 || indexSrc.indexOf('priceMax') < 0) filterGaps.push('预算没有改成价格填写');
+if (indexSrc.indexOf('btnSearch') < 0) filterGaps.push('缺「查看符合条件的房源」按钮');
+var placesLib = {};
+try { placesLib = require(path.join(root, 'data', 'places.js')); } catch (e) { filterGaps.push('data/places.js 加载失败'); }
+if (placesLib.forDistrict && placesLib.forDistrict('重庆', '江北').stations.indexOf('观音桥') < 0) {
+  filterGaps.push('重庆江北的站名数据缺观音桥');
+}
+if ((read('h5/public/hd-core.js') || '').indexOf('观音桥') < 0) filterGaps.push('H5 产物没打进 places（先跑 npm run build:h5）');
+if (/map\.html/.test(read('h5/public/me.html') || '')) filterGaps.push('我的页还挂着地图找房');
+if (!filterGaps.length) pass('H5 找房：先筛选后出房源', '区域 + 地铁/地名 + 价格区间，地图入口已撤');
+else fail('H5 筛选缺件', filterGaps.join('；'));
 
 // 品牌：标题只能有一个来源，改一半会出现「小程序叫这个、网页叫那个」。
 var brandGaps = [];

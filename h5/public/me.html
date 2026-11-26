@@ -72,16 +72,20 @@
       '<div><b>' + ((cache.points && cache.points.balance) || 0) + '</b><span>积分 · 管理员发放</span></div>';
 
     var items = [
-      { ico: '🏠', href: './manage.html', t: '我的房源', s: '上下架、改价、看核验状态' },
+      { ico: '🏠', href: './manage.html', t: '我的房源', s: '上下架、改价、看审核状态' },
       { ico: '📮', href: './leads.html', t: '收到的咨询', s: '按意向等级排序，标记跟进' },
-      { ico: '🎬', href: './video.html', t: '视频合成', s: '报价 → 生成 → 预览下载' },
       { ico: '🎁', href: './growth.html', t: '邀请与积分', s: '分享码、积分流水（不可购买提现）' },
-      { ico: '🧑‍🤝‍🧑', href: './team.html', t: '团队与邀请码', s: '生成邀请码、看成员' },
-      { ico: '🗺️', href: './map.html', t: '地图找房', s: '按区域看在架房源' }
+      { ico: '🧑‍🤝‍🧑', href: './team.html', t: '团队与邀请码', s: '生成邀请码、看成员' }
     ];
     if (p && p.isAdmin) {
-      items.splice(0, 0, { ico: '✅', href: './audit.html', t: '房源核验', s: '待核验房源，通过即上架' });
+      items.splice(0, 0, { ico: '✅', href: './audit.html', t: '房源核验', s: '待审核房源，通过即上架' });
       items.splice(1, 0, { ico: '⚙️', href: './admin.html', t: '管理后台', s: '角色、配额、系统状态' });
+    }
+    // 文案台与视频合成都只给主管理员；城市管理员进去也是空页面，不如不显示
+    if (p && p.isOwner) {
+      items.push({ ico: '✍️', href: './studio.html', t: '短视频文案台', s: '零算力 / 云端增强，仅主管理员' });
+      items.push({ ico: '🎬', href: './video.html', t: '视频合成', s: '报价 → 生成 → 预览下载' });
+      items.push({ ico: '🪙', href: './growth.html#points', t: '积分加减', s: '按手机号给用户加 / 扣积分' });
     }
     $('hub').innerHTML = items.map(function (it) {
       return '<a href="' + it.href + '"><span class="ico">' + it.ico + '</span>' +

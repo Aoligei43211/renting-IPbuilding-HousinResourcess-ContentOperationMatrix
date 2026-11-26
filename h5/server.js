@@ -98,11 +98,13 @@ function loadCloudCfg() {
   return null;
 }
 var CLOUD = loadCloudCfg();
-var ADMIN_ROLES = ['owner', 'city_admin'];
+// 2026-11-26 收紧：文案台（零算力 + 云端增强）只给主管理员。
+// 城市管理员也不再放行 —— 零算力模板本身是生产资产，不进公共分发范围。
+var ADMIN_ROLES = ['owner'];
 
 async function verifyAdminToken(req) {
   var token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-  if (!token) return { ok: false, code: 401, error: '需要登录：文案工作台只对主管理员和城市管理员开放，请先登录。' };
+  if (!token) return { ok: false, code: 401, error: '需要登录：文案工作台只对主管理员开放，请先登录。' };
   if (!CLOUD) return { ok: false, code: 501, error: '服务端缺少云端配置（hd-config.js），暂时无法校验身份。' };
 
   var ctrl = new AbortController();
@@ -125,7 +127,7 @@ async function verifyAdminToken(req) {
     var raw = await r.json();
     var role = typeof raw === 'string' ? raw : (raw && (raw.app_role || raw.role)) || '';
     if (ADMIN_ROLES.indexOf(role) >= 0) return { ok: true, role: role };
-    return { ok: false, code: 403, error: '当前账号是「' + (role || '未登录') + '」，文案工作台只对主管理员和城市管理员开放。' };
+    return { ok: false, code: 403, error: '当前账号是「' + (role || '未登录') + '」，文案工作台只对主管理员开放。' };
   } catch (e) {
     return { ok: false, code: 403, error: '身份校验超时或不可用，请稍后重试。' };
   } finally {

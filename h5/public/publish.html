@@ -110,7 +110,7 @@
     <p class="hint" style="margin-top:18px;line-height:1.9">
       本平台仅做房源信息展示，不提供居间、代理等房地产经纪服务，不代收租金或押金，不收取任何佣金。<br>
       请只发布本人所有、或已取得书面委托的房源；虚假房源、重复房源、低价引流一律下架。<br>
-      发布权限为邀请制：未受邀账号无法发布，需要开通请联系主管理员 18983760028。
+      任何人登录后都可以发布。提交后进入管理员审核，<b>审核通过才会上架</b>；审核通过后你可以在「我的房源」里自己上下架。
     </p>
   </div>
 </div>
@@ -365,7 +365,7 @@
         audit_note: ''
       };
       await A.createListing(row);
-      setStatus('已提交，等待核验。通过后自动上架。', 'ok');
+      setStatus('已提交，等待管理员审核。审核通过后才会上架，可在「我的房源」里看进度。', 'ok');
       setTimeout(function () { location.href = './manage.html'; }, 1200);
     } catch (e) {
       btn.disabled = false;
@@ -374,19 +374,20 @@
   };
 
   // ---- 入口 ----
-  // 两道门：先登录，再看服务端 can_publish()。发布权限是邀请制，
-  // 前端只负责把「为什么发不了、找谁开通」讲清楚，判定权在 RLS。
+  // 发布不再需要邀请：任何人登录后都能发，靠「审核后才上架」把关。
+  // 服务端 RLS 会在插入时强制 audit_status=pending、status=offline，客户端改不动。
   async function renderGate(signedIn) {
     if (!signedIn) {
       $('form').hidden = true;
       $('gate').innerHTML = '<div class="card gate">' +
         '<div style="font-size:34px">🔐</div>' +
-        '<b>登录后才能发布房源</b>' +
-        '<p>房源要绑定到你的账号，核验和线索也都按账号归属。<br>用手机号 + 验证码登录，一次登录长期有效，登录后自动回到这一页。</p>' +
+        '<b>登录后就能发布房源</b>' +
+        '<p>任何人都可以发，不需要邀请码。手机号 + 验证码登录，一次登录长期有效，登录后自动回到这一页。</p>' +
+        '<p style="color:var(--muted);font-size:13px">提交后由管理员审核，审核通过才会上架；通过之后你可以自己上下架。</p>' +
         '<button class="primary" type="button" id="btnLogin">手机号登录</button>' +
         '</div>';
       $('btnLogin').onclick = async function () {
-        var r = await HDAuth.openLoginSheet();
+        var r = await HDAuth.openLoginSheet({ onDone: function (st) { renderGate(!!(st && st.signedIn)); } });
         if (r && r.error) setStatus(r.error, 'err');
       };
       return;
@@ -395,14 +396,16 @@
     var allowed = await A.canPublish();
     $('form').hidden = !allowed;
     if (allowed) {
-      $('gate').innerHTML = '';
+      $('gate').innerHTML = '<div class="card" style="background:var(--blue-soft);border:1px solid var(--blue)">' +
+        '<b>提交后进入审核</b>' +
+        '<p class="hint" style="margin:6px 0 0">管理员核对真实性后上架。审核期间房源不对外展示；通过后你可以在「我的房源」里上下架、改价。</p>' +
+        '</div>';
       return;
     }
     $('gate').innerHTML = '<div class="card gate">' +
       '<div style="font-size:34px">🔒</div>' +
-      '<b>发布权限需要开通</b>' +
-      '<p>为了保证房源真实、可追溯，发布采用邀请制：通过分享链接进来的账号会自动获得权限，其他账号需要主管理员开通。</p>' +
-      '<p>请把「登录手机号 + 想发的城市」发给主管理员 <a href="tel:18983760028">18983760028</a>，开通后刷新本页即可发布。</p>' +
+      '<b>当前账号不能发布</b>' +
+      '<p>账号可能被停用，或云端还没登记你的档案。请稍后重试；仍然不行请联系主管理员 <a href="tel:18983760028">18983760028</a>。</p>' +
       '<p style="color:var(--muted);font-size:13px">本平台仅做房源信息展示，不提供居间代理服务、不收取佣金。</p>' +
       '</div>';
   }

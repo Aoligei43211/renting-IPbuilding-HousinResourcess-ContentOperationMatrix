@@ -1,6 +1,6 @@
 <view class="page">
   <view class="head">
-    <text class="title">{{pageTitle}}<text class="mng-ver">v2 · 1124</text><text wx:if="{{auditMode && isAdmin && auditRows.length}}" class="todo-badge">待核验 {{auditRows.length}}</text></text>
+    <text class="title">{{pageTitle}}<text class="mng-ver">v3 · 1126</text><text wx:if="{{auditMode && isAdmin && auditRows.length}}" class="todo-badge">待核验 {{auditRows.length}}</text></text>
     <text class="sub">当前身份：{{roleText}} · 管理范围：{{scopeText}}</text>
     <text class="sub">任何人都可以管理自己发布的房源：上下架、改价；改价后需管理员重新核验才会公开。</text>
   </view>

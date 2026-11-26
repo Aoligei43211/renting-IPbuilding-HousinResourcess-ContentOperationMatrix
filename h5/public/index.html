@@ -15,7 +15,7 @@
       <span>HEDONG · FIND HOME</span>
     </div>
     <div class="hd-auth" data-hd-auth></div>
-    <div class="badge" id="countBadge">加载中</div>
+    <div class="badge" id="countBadge">待筛选</div>
   </header>
 
   <div class="quick" id="quickBox"></div>
@@ -28,15 +28,27 @@
       </div>
     </div>
     <div class="row">
-      <input id="kw" type="search" placeholder="小区、区域、地铁、配套，空格分隔多个关键词" />
+      <input id="kw" type="search" placeholder="小区、区域、配套，空格分隔多个关键词（可不填）" />
     </div>
     <div class="row">
       <div class="chips" id="cityChips"></div>
     </div>
-    <div class="row" id="districtRow" style="display:none">
+
+    <div class="row" id="districtRow">
       <p class="label">区域</p>
       <div class="chips" id="districtChips"></div>
     </div>
+
+    <div class="row" id="spotRow">
+      <p class="label">区域里的位置：地铁 / 轻轨站名，或片区地名（二选一，可不选）</p>
+      <div class="chips" id="spotModeChips">
+        <button class="chip on" type="button" data-mode="place">地名 / 片区</button>
+        <button class="chip" type="button" data-mode="station">地铁 · 轻轨站</button>
+      </div>
+      <div class="chips" id="spotChips" style="margin-top:8px"></div>
+      <input id="spotInput" type="text" placeholder="也可以直接输入（如 观音桥 / 红旗河沟）" style="margin-top:8px" />
+    </div>
+
     <div class="row">
       <p class="label">户型</p>
       <div class="chips" id="roomsChips"></div>
@@ -49,17 +61,33 @@
         <button class="chip" data-r="合租">合租</button>
       </div>
     </div>
+
     <div class="row">
-      <p class="label">预算上限</p>
-      <div class="chips" id="priceChips"></div>
+      <p class="label">预算（自己填价格，留空就是不限）</p>
+      <div class="grid2">
+        <input id="priceMin" type="text" inputmode="decimal" placeholder="最低" />
+        <input id="priceMax" type="text" inputmode="decimal" placeholder="最高" />
+      </div>
+      <p class="hint" id="priceUnitHint">单位：元/月</p>
     </div>
-    <button class="primary" id="btnSearch">开始找房</button>
+
+    <button class="primary" id="btnSearch">查看符合条件的房源</button>
     <div class="status" id="status"></div>
   </div>
 
-  <div id="listBox"></div>
-  <p class="footer-note">只展示「已核验上架」的房源；楼栋号与联系方式不对外公开。</p>
-  <p class="footer-note">本平台仅做房源信息展示，不提供居间、代理等房地产经纪服务，不代收租金或押金，不收取佣金。发布为邀请制，房源经核验后才上架。</p>
+  <div class="card" id="summaryCard" style="margin-top:12px" hidden>
+    <p class="label">当前条件</p>
+    <div class="chips" id="summaryChips"></div>
+  </div>
+
+  <div class="empty" id="hintBox">
+    房源不会一进来就铺满屏幕。<br/>
+    先在上面把区域、位置、户型、预算设好，点「查看符合条件的房源」再出结果。
+  </div>
+
+  <div id="listBox" hidden></div>
+  <p class="footer-note">只展示「管理员审核通过并上架」的房源；楼栋号与联系方式不对外公开。</p>
+  <p class="footer-note">本平台仅做房源信息展示，不提供居间、代理等房地产经纪服务，不代收租金或押金，不收取佣金。任何登录用户都可发布，房源经管理员审核后才上架。</p>
 </div>
 
 <script src="./hd-config.js"></script>
@@ -75,6 +103,7 @@
   'use strict';
   var A = window.HDApi;
   var CITIES = (HD.cities && HD.cities.CITIES) || [];
+  var PLACES = (HD.places) || {};
   var ROOMS = HD.schema.LISTING_FIELDS.rooms;
 
   var state = {
@@ -83,128 +112,227 @@
     district: '',
     rooms: '',
     rentType: '',
-    maxPrice: 0,
-    keyword: ''
+    priceMin: '',
+    priceMax: '',
+    keyword: '',
+    spot: '',
+    spotMode: 'place',
+    dirty: true
   };
 
-  // 从地图 / 分享链接带条件进来：?city=重庆&district=两江新区&vertical=property&invite=ABC123
+  // 从分享链接带条件进来：?city=重庆&district=两江新区&vertical=property&invite=ABC123
+  var fromLink = false;
   (function applyQuery() {
     var city = A.qs('city'), d = A.qs('district'), v = A.qs('vertical'), invite = A.qs('invite');
-    if (city) state.city = city;
-    if (d) state.district = d;
-    if (v === 'property' || v === 'rental') state.vertical = v;
+    if (city) { state.city = city; fromLink = true; }
+    if (d) { state.district = d; fromLink = true; }
+    if (v === 'property' || v === 'rental') { state.vertical = v; fromLink = true; }
     if (invite) { try { sessionStorage.setItem('hd_invite', invite); } catch (e) { /* 隐私模式忽略 */ } }
   })();
 
-  var PRICE_TIERS = {
-    rental: [
-      { label: '不限', v: 0 }, { label: '1500 内', v: 1500 }, { label: '3000 内', v: 3000 },
-      { label: '5000 内', v: 5000 }, { label: '8000 内', v: 8000 }
-    ],
-    property: [
-      { label: '不限', v: 0 }, { label: '100 万内', v: 1000000 }, { label: '200 万内', v: 2000000 },
-      { label: '300 万内', v: 3000000 }, { label: '500 万内', v: 5000000 }
-    ]
-  };
-
   function $(id) { return document.getElementById(id); }
 
-  // 城市：只列有房源的常用城 + 全部 16 城
+  function cityOf(name) {
+    return CITIES.filter(function (c) { return c.name === name; })[0] || {};
+  }
+
   function renderCities() {
     $('cityChips').innerHTML = CITIES.slice(0, 8).map(function (c) {
-      return '<button class="chip' + (c.name === state.city ? ' on' : '') + '" data-city="' + c.name + '">' + c.name + '</button>';
+      return '<button class="chip' + (c.name === state.city ? ' on' : '') + '" data-city="' + A.esc(c.name) + '">' + A.esc(c.name) + '</button>';
     }).join('');
   }
 
   function renderDistricts() {
-    var city = CITIES.filter(function (c) { return c.name === state.city; })[0];
-    var list = (city && city.districts) || [];
+    var list = cityOf(state.city).districts || [];
     $('districtRow').style.display = list.length ? '' : 'none';
     $('districtChips').innerHTML = ['<button class="chip' + (state.district === '' ? ' on' : '') + '" data-d="">不限</button>']
       .concat(list.map(function (d) {
-        return '<button class="chip' + (d === state.district ? ' on' : '') + '" data-d="' + d + '">' + d + '</button>';
+        return '<button class="chip' + (d === state.district ? ' on' : '') + '" data-d="' + A.esc(d) + '">' + A.esc(d) + '</button>';
       })).join('');
+    renderSpot();
+  }
+
+  // 站名 / 地名：有区域就列该区域的，不限区域就列全城；词表没有的城市只留手输框
+  function renderSpot() {
+    var pack = (state.district && PLACES.forDistrict)
+      ? PLACES.forDistrict(state.city, state.district)
+      : {
+        stations: PLACES.allStations ? PLACES.allStations(state.city) : [],
+        places: PLACES.allPlaces ? PLACES.allPlaces(state.city) : []
+      };
+    var list = state.spotMode === 'station' ? (pack.stations || []) : (pack.places || []);
+    $('spotModeChips').querySelectorAll('button').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-mode') === state.spotMode);
+    });
+    var inactive = ['<button class="chip' + (state.spot === '' ? ' on' : '') + '" data-s="">不限</button>'];
+    $('spotChips').innerHTML = inactive.concat(list.map(function (s) {
+      return '<button class="chip' + (s === state.spot ? ' on' : '') + '" data-s="' + A.esc(s) + '">' + A.esc(s) + '</button>';
+    })).join('');
+    $('spotInput').placeholder = state.spotMode === 'station'
+      ? '也可以直接输入站名（如 红旗河沟）'
+      : '也可以直接输入地名（如 观音桥 / 大学城）';
   }
 
   function renderRooms() {
     $('roomsChips').innerHTML = ['<button class="chip' + (state.rooms === '' ? ' on' : '') + '" data-m="">不限</button>']
       .concat(ROOMS.map(function (r) {
-        return '<button class="chip' + (r === state.rooms ? ' on' : '') + '" data-m="' + r + '">' + r + '</button>';
+        return '<button class="chip' + (r === state.rooms ? ' on' : '') + '" data-m="' + A.esc(r) + '">' + A.esc(r) + '</button>';
       })).join('');
   }
 
-  function renderPrices() {
-    var tiers = PRICE_TIERS[state.vertical];
-    $('priceChips').innerHTML = tiers.map(function (t) {
-      return '<button class="chip' + (t.v === state.maxPrice ? ' on' : '') + '" data-p="' + t.v + '">' + t.label + '</button>';
+  function renderPriceHint() {
+    var rental = state.vertical === 'rental';
+    $('priceUnitHint').textContent = rental ? '单位：元/月（比如 1500 ~ 3000）' : '单位：万元（比如 80 ~ 150）';
+    $('priceMin').placeholder = rental ? '最低 元/月' : '最低 万元';
+    $('priceMax').placeholder = rental ? '最高 元/月' : '最高 万元';
+    $('rentTypeRow').style.display = rental ? '' : 'none';
+  }
+
+  function setChips(box, selector, match) {
+    Array.prototype.forEach.call(box.querySelectorAll('button'), function (x) {
+      x.classList.toggle('on', match(x));
+    });
+  }
+
+  // 条件变了不自动查：先攒条件，点按钮才出房源（也避免一直点 chips 一直打数据库）
+  function markDirty() {
+    state.dirty = true;
+    $('countBadge').textContent = '条件待应用';
+    if (!$('listBox').hidden) setStatus('条件已改，点上面的按钮刷新结果', '');
+    renderSummary();
+  }
+
+  function renderSummary() {
+    var parts = [
+      state.vertical === 'rental' ? '租房' : '买房',
+      state.city,
+      state.district || '区域不限'
+    ];
+    if (state.spot) parts.push((state.spotMode === 'station' ? '地铁站 ' : '片区 ') + state.spot);
+    if (state.rooms) parts.push(state.rooms);
+    if (state.rentType) parts.push(state.rentType);
+    var min = Number(state.priceMin), max = Number(state.priceMax);
+    if (min > 0 || max > 0) {
+      var unit = state.vertical === 'rental' ? ' 元/月' : ' 万元';
+      parts.push('预算 ' + (min > 0 ? min : '不限') + ' ~ ' + (max > 0 ? max : '不限') + unit);
+    }
+    if (state.keyword.trim()) parts.push('关键词「' + state.keyword.trim() + '」');
+    $('summaryCard').hidden = false;
+    $('summaryChips').innerHTML = parts.map(function (p) {
+      return '<span class="tag">' + A.esc(p) + '</span>';
     }).join('');
   }
 
-  function renderTabs() {
-    $('verticalChips').addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-v]');
-      if (!b) return;
-      state.vertical = b.getAttribute('data-v');
-      state.maxPrice = 0;
-      Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-      $('rentTypeRow').style.display = state.vertical === 'rental' ? '' : 'none';
-      renderPrices();
-      search();
-    });
+  function setStatus(msg, kind) {
+    var el = $('status');
+    el.textContent = msg || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
   }
+
+  // ---------- 交互：只改条件，不查库 ----------
+  $('verticalChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-v]');
+    if (!b) return;
+    state.vertical = b.getAttribute('data-v');
+    state.priceMin = '';
+    state.priceMax = '';
+    $('priceMin').value = '';
+    $('priceMax').value = '';
+    setChips(this, 'button', function (x) { return x === b; });
+    renderPriceHint();
+    markDirty();
+  });
 
   $('cityChips').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-city]');
     if (!b) return;
     state.city = b.getAttribute('data-city');
     state.district = '';
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    state.spot = '';
+    setChips(this, 'button', function (x) { return x === b; });
     renderDistricts();
-    search();
+    markDirty();
   });
 
   $('districtChips').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-d]');
     if (!b) return;
     state.district = b.getAttribute('data-d');
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-    search();
+    state.spot = '';
+    setChips(this, 'button', function (x) { return x === b; });
+    renderSpot();
+    markDirty();
+  });
+
+  $('spotModeChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-mode]');
+    if (!b) return;
+    state.spotMode = b.getAttribute('data-mode');
+    state.spot = '';
+    renderSpot();
+    markDirty();
+  });
+
+  $('spotChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-s]');
+    if (!b) return;
+    state.spot = b.getAttribute('data-s');
+    $('spotInput').value = state.spot;
+    setChips(this, 'button', function (x) { return x === b; });
+    markDirty();
+  });
+
+  $('spotInput').addEventListener('input', function () {
+    state.spot = this.value.trim();
+    setChips($('spotChips'), 'button', function (x) { return x.getAttribute('data-s') === state.spot; });
+    markDirty();
   });
 
   $('roomsChips').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-m]');
     if (!b) return;
     state.rooms = b.getAttribute('data-m');
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-    search();
+    setChips(this, 'button', function (x) { return x === b; });
+    markDirty();
   });
 
   $('rentTypeChips').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-r]');
     if (!b) return;
     state.rentType = b.getAttribute('data-r');
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-    search();
+    setChips(this, 'button', function (x) { return x === b; });
+    markDirty();
   });
 
-  $('priceChips').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-p]');
-    if (!b) return;
-    state.maxPrice = Number(b.getAttribute('data-p'));
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-    search();
-  });
+  function readPrice() {
+    var minRaw = $('priceMin').value.trim();
+    var maxRaw = $('priceMax').value.trim();
+    var bad = null;
+    [minRaw, maxRaw].forEach(function (v) {
+      if (v && !/^\d+(\.\d+)?$/.test(v)) bad = '预算请只填数字';
+    });
+    if (bad) { setStatus(bad, 'err'); return null; }
+    var k = state.vertical === 'rental' ? 1 : 10000;   // 买房按「万元」填，比较时换成元
+    var min = minRaw ? Number(minRaw) * k : 0;
+    var max = maxRaw ? Number(maxRaw) * k : 0;
+    if (min > 0 && max > 0 && min > max) { setStatus('最低预算不能高于最高预算', 'err'); return null; }
+    state.priceMin = minRaw;
+    state.priceMax = maxRaw;
+    return { min: min, max: max };
+  }
 
   var timer = null;
   $('kw').addEventListener('input', function () {
     clearTimeout(timer);
     var v = this.value;
-    timer = setTimeout(function () { state.keyword = v; search(); }, 350);
+    timer = setTimeout(function () { state.keyword = v; markDirty(); }, 350);
   });
 
   $('btnSearch').addEventListener('click', function () {
+    var price = readPrice();
+    if (!price) return;
     state.keyword = $('kw').value;
-    search();
+    search(price);
   });
 
   function card(l) {
@@ -229,12 +357,6 @@
       '</div></a>';
   }
 
-  function setStatus(msg, kind) {
-    var el = $('status');
-    el.textContent = msg || '';
-    el.className = 'status' + (kind ? ' ' + kind : '');
-  }
-
   // 首图：私有存储要换签名链接，拿不到就保持占位，绝不阻塞列表
   function hydrateThumbs(list) {
     var holders = Array.prototype.slice.call(document.querySelectorAll('[data-cover]'));
@@ -249,22 +371,30 @@
     });
   }
 
-  function search() {
+  function search(price) {
+    var p = price || { min: 0, max: 0 };
+    $('hintBox').hidden = true;
+    $('listBox').hidden = false;
     $('listBox').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     $('countBadge').textContent = '检索中';
     setStatus('');
+    renderSummary();
+
     A.listListings({
       vertical: state.vertical,
       city: state.city,
       district: state.district,
       rooms: state.rooms,
       rentType: state.rentType,
-      maxPrice: state.maxPrice,
+      minPrice: p.min,
+      maxPrice: p.max,
+      spot: state.spot,
       keyword: state.keyword
     }).then(function (list) {
+      state.dirty = false;
       $('countBadge').textContent = list.length + ' 套';
       if (!list.length) {
-        $('listBox').innerHTML = '<div class="empty">这个条件下暂时没有已核验的房源<br/>换个区域或放宽预算试试</div>';
+        $('listBox').innerHTML = '<div class="empty">这个条件下暂时没有已核验的房源<br/>换个区域、去掉站名或放宽预算试试</div>';
         return;
       }
       $('listBox').innerHTML = '<div class="list">' + list.map(card).join('') + '</div>';
@@ -277,14 +407,12 @@
   }
 
   // ---------- 快捷入口 ----------
-  // 底栏撤掉后，原来底栏里的「发布 / 我的」和地图入口统一收在首页，跟小程序的首页 entry 一致。
-  // 文案工作台只对管理员出现（页面本身还有一道门禁，这里只是不给不该看的人看）。
+  // 底栏撤掉后，入口都收在首页（跟小程序首页一致）。地图找房 H5 做不了（没有地图 key
+  // 与定位授权），这一项直接去掉，不再放一个点了没反应的入口。
+  // 文案台只给主管理员：页面本身还有门禁，这里只是不给不该看的人看。
   function renderQuick(profile) {
-    var items = [
-      { href: './map.html', ico: '🗺️', name: '地图找房' },
-      { href: './publish.html', ico: '➕', name: '发布房源' }
-    ];
-    if (profile && profile.isAdmin) items.push({ href: './studio.html', ico: '✍️', name: '文案工作台' });
+    var items = [{ href: './publish.html', ico: '➕', name: '发布房源' }];
+    if (profile && profile.isOwner) items.push({ href: './studio.html', ico: '✍️', name: '文案工作台' });
     items.push({ href: './me.html', ico: '👤', name: '我的' });
     $('quickBox').innerHTML = items.map(function (it) {
       return '<a href="' + it.href + '"><span class="ico">' + it.ico + '</span><b>' + it.name + '</b></a>';
@@ -305,10 +433,15 @@
   renderCities();
   renderDistricts();
   renderRooms();
-  renderPrices();
-  renderTabs();
+  renderPriceHint();
+  renderSummary();
   A.tabs('find');
-  search();
+
+  // 链接里带了明确条件（分享/地图/详情回列表）才自动查一次，否则等用户点按钮
+  if (fromLink) {
+    $('kw').value = state.keyword;
+    search({ min: 0, max: 0 });
+  }
 })();
 </script>
 </body>

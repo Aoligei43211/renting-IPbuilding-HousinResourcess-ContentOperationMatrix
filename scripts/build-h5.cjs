@@ -20,6 +20,7 @@ var ENTRIES = [
   'utils/intent-score.js',
   'utils/listing-policy.js',
   'data/listing-schema.js',
+  'data/places.js',
   'data/ip-topics.js'
 ];
 
@@ -30,6 +31,7 @@ var EXPORTS = [
   ['policy', 'utils/listing-policy.js'],
   ['schema', 'data/listing-schema.js'],
   ['cities', 'data/cities.js'],
+  ['places', 'data/places.js'],
   ['templates', 'data/copy-templates.js'],
   ['ip', 'data/ip-topics.js'],
   ['compliance', 'utils/compliance.js']

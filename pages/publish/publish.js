@@ -296,7 +296,7 @@ Page({
   async submit() {
     if (this.data.loading) return;
     if (this.data.publishBlocked) {
-      this.setData({ error: '发布权限未开通：请把手机号发给主管理员 18983760028 开通后再发。' });
+      this.setData({ error: '当前账号暂不能发布：账号可能被停用，请联系主管理员 18983760028。' });
       return;
     }
     if (!this.data.title.trim()) { this.setData({ error: '请填写房源标题' }); return; }

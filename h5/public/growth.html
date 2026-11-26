@@ -21,6 +21,46 @@
 
     <div class="stat" id="stats" style="margin-top:12px"></div>
 
+    <div class="card" id="pointsCard" style="margin-top:12px" hidden>
+      <div class="label">积分加减（仅主管理员）</div>
+      <p class="hint" style="margin:0 0 10px">
+        按手机号给某个用户加 / 扣积分，或对全体正常用户统一加减。每次变动都会写流水（操作人、原因、变动后余额），不可修改。
+      </p>
+
+      <div class="chips" id="scopeChips">
+        <button class="chip on" type="button" data-scope="one">指定用户</button>
+        <button class="chip" type="button" data-scope="all">全体正常用户</button>
+      </div>
+
+      <div id="oneWrap" style="margin-top:10px">
+        <div class="grid2">
+          <label class="field"><span>手机号</span><input id="pPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号" /></label>
+          <label class="field"><span>或用户编号（uid）</span><input id="pUid" type="text" placeholder="可留空" /></label>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn" type="button" id="btnLookup">查一下是谁</button>
+        </div>
+        <p class="hint" id="lookupMsg" style="min-height:18px;margin:6px 0 0"></p>
+      </div>
+
+      <div class="grid2" style="margin-top:10px">
+        <label class="field"><span>积分数量（正数）</span><input id="pAmount" type="text" inputmode="numeric" placeholder="例如 50" /></label>
+        <label class="field"><span>原因</span><select id="pReason"></select></label>
+      </div>
+      <div class="grid2" style="margin-top:8px">
+        <label class="field"><span>备注（可选）</span><input id="pNote" type="text" maxlength="60" placeholder="写清为什么加/扣" /></label>
+        <label class="field"><span>方向</span><select id="pSign">
+          <option value="1">加积分</option>
+          <option value="-1">扣积分</option>
+        </select></label>
+      </div>
+
+      <div class="btn-row" style="margin-top:12px">
+        <button class="primary" type="button" id="btnAdjust">执行</button>
+      </div>
+      <p class="hint" id="adjustMsg" style="min-height:18px"></p>
+    </div>
+
     <div class="card" style="margin-top:12px">
       <div class="label">积分流水</div>
       <div id="ledger"></div>
@@ -79,6 +119,7 @@
     try {
       profile = await A.me();
       render();
+      renderPointsCard(profile);
       var pack = await Promise.all([A.myPoints(), A.myLedger(), A.teamMembers(profile)]);
       var acc = pack[0] || { balance: 0 };
       var ledger = pack[1] || [];
@@ -100,6 +141,102 @@
       $('ledger').innerHTML = '<div class="status err">加载失败：' + A.esc(e.message || '') + '</div>';
     }
   }
+
+  // ---------- 积分加减（只有主管理员看得到） ----------
+  // 服务端 owner_adjust_points / admin_adjust_points 内部会再判一次 owner，
+  // 这里隐藏卡片只是别让城市管理员和普通用户看到一个点不动的表单。
+  var REASONS = [
+    { key: 'manual', name: '手动调整' },
+    { key: 'gift', name: '活动赠送' },
+    { key: 'compensation', name: '问题补偿' },
+    { key: 'deduct', name: '违规扣减' }
+  ];
+  var scope = 'one';
+  var lookedUp = null;
+
+  function money(n) { return String(Number(n) || 0); }
+
+  function renderPointsCard(p) {
+    var card = $('pointsCard');
+    if (!p || !p.isOwner) { card.hidden = true; return; }
+    card.hidden = false;
+    if (!$('pReason').options.length) {
+      $('pReason').innerHTML = REASONS.map(function (r) {
+        return '<option value="' + r.key + '">' + r.name + '</option>';
+      }).join('');
+    }
+    if (location.hash === '#points') {
+      setTimeout(function () { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120);
+    }
+  }
+
+  $('scopeChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-scope]');
+    if (!b) return;
+    scope = b.getAttribute('data-scope');
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    $('oneWrap').hidden = scope !== 'one';
+  });
+
+  $('btnLookup').onclick = async function () {
+    var q = ($('pPhone').value || '').trim() || ($('pUid').value || '').trim();
+    var el = $('lookupMsg');
+    if (!q) { el.textContent = '先填手机号或用户编号'; return; }
+    el.textContent = '查询中…';
+    this.disabled = true;
+    try {
+      var r = await A.ownerLookup(q);
+      if (!r || !r.ok) { el.textContent = (r && r.message) || '没找到这个用户'; lookedUp = null; return; }
+      lookedUp = r;
+      el.textContent = '目标：' + (r.name || '未命名') + ' · ' + (r.role || 'consumer') +
+        ' · 当前余额 ' + money(r.balance) + ' 分';
+      if (r.phone) $('pPhone').value = r.phone;
+    } catch (err) {
+      el.textContent = '查询失败：' + (err.message || '');
+      lookedUp = null;
+    } finally {
+      this.disabled = false;
+    }
+  };
+
+  $('btnAdjust').onclick = async function () {
+    var msg = $('adjustMsg');
+    var amount = Number(String($('pAmount').value || '').trim());
+    if (!amount || amount < 1 || amount !== Math.floor(amount)) { msg.textContent = '积分数量请填正整数'; return; }
+    var sign = Number($('pSign').value) === -1 ? -1 : 1;
+    var delta = sign * amount;
+    var reasonKey = $('pReason').value || 'manual';
+    var reasonName = (REASONS.filter(function (r) { return r.key === reasonKey; })[0] || {}).name || '手动调整';
+    var note = ($('pNote').value || '').trim();
+    var phone = String($('pPhone').value || '').replace(/\D/g, '');
+    var uid = String($('pUid').value || '').trim();
+
+    if (scope === 'one' && !phone && !uid) { msg.textContent = '指定用户要先填手机号或用户编号'; return; }
+
+    var who = scope === 'all' ? '全体正常用户'
+      : (lookedUp ? (lookedUp.name || phone || uid) : (phone || uid));
+    var tip = '将给「' + who + '」' + (delta > 0 ? '加 ' : '扣 ') + amount + ' 积分。\n原因：' + reasonName +
+      (note ? '（' + note + '）' : '') + '\n\n积分不可购买、不可提现；每次变动都会留痕，确认执行？';
+    if (!window.confirm(tip)) return;
+
+    this.disabled = true;
+    msg.textContent = '执行中…';
+    try {
+      var r = scope === 'all'
+        ? await A.adjustPointsAll(delta, reasonKey, note)
+        : await A.adjustPoints({ phone: phone, uid: uid, delta: delta, reason: reasonKey, note: note });
+      msg.textContent = '已' + (delta > 0 ? '加' : '扣') + ' ' + amount + ' 积分，覆盖 ' + ((r && r.count) || 0) + ' 个用户。';
+      $('pAmount').value = '';
+      $('pNote').value = '';
+      lookedUp = null;
+      $('lookupMsg').textContent = '';
+      await load();
+    } catch (err) {
+      msg.textContent = '执行失败：' + ((err && err.message) || '');
+    } finally {
+      this.disabled = false;
+    }
+  };
 
   HDAuth.ready.then(function (st) {
     $('main').hidden = !st.signedIn;

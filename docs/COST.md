@@ -58,6 +58,27 @@ node scripts/cost-report.cjs --in-price 2 --out-price 8
 所以「Token 降到 1 元一条」这个目标，实际上早就远低于 1 元了；
 真正花钱的是视频画面，不是文案。
 
+### 4. 在哪「充值算力」
+
+先说结论：**平台没有「算力账户」，也没有站内充值入口。** 两档的账单属于不同主体：
+
+| 档位 | 谁收费 | 在哪充 / 怎么付 | 余额归零会怎样 |
+|---|---|---|---|
+| 零算力 | 没人收费 | 不用管 | 永远可用，飞行模式也能出稿 |
+| 云端增强（H5 同源代理） | 你自己的模型厂商 | DeepSeek：`platform.deepseek.com` → 充值（支付宝/微信）；月之暗面：`platform.moonshot.cn`；阿里百炼、火山方舟同理。充完把 Key 填进 `h5/.env` 的 `LLM_API_KEY`，重启服务 | `/api/llm` 返回 502（上游 402 额度不足），页面提示切回零算力 |
+| 云端增强（浏览器直填 Key） | 同上 | 同上；Key 只存本机 `localStorage` | 同上，报「额度不足」 |
+| 小程序云端增强 / 视频蒸馏 | WorkBuddy 云服务的免密钥模型配额（不填 Key） | 由平台按账号/云空间的配额控制，不是按次付费给厂商；额度用尽时在 WorkBuddy 控制台查看或提额 | 返回配额错误，工作台提示稍后再试 |
+
+`h5/.env` 三行就能换厂商，不绑死一家：
+
+```
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_MODEL=deepseek-chat
+LLM_API_KEY=sk-xxxx
+```
+
+**不要**把 Key 写进 `public-config.js` 或任何 `public/` 下的文件——那些是浏览器可见的。
+
 ## 二、视频：按分钟计费，不按 token
 
 视频产线（`server/video`）里，**分镜脚本、封面、字幕全部是本地规则，0 元 0 token**；

@@ -38,7 +38,7 @@
   function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
 
   function stateOf(l) {
-    if (l.audit_status === 'pending') return { key: 'pending', name: '待核验', cls: 'warn' };
+    if (l.audit_status === 'pending') return { key: 'pending', name: '待审核', cls: 'warn' };
     if (l.audit_status === 'rejected') return { key: 'rejected', name: '已驳回', cls: 'bad' };
     if (l.status === 'published') return { key: 'on', name: '在架', cls: 'ok' };
     return { key: 'off', name: '已下架', cls: '' };
@@ -56,7 +56,7 @@
       return stateOf(l).key === filter;
     });
     $('filters').innerHTML = [
-      { k: 'all', n: '全部' }, { k: 'pending', n: '待核验' }, { k: 'on', n: '在架' },
+      { k: 'all', n: '全部' }, { k: 'pending', n: '待审核' }, { k: 'on', n: '在架' },
       { k: 'off', n: '已下架' }, { k: 'rejected', n: '已驳回' }
     ].map(function (f) {
       var c = all.filter(function (l) { return f.k === 'all' || stateOf(l).key === f.k; }).length;
@@ -71,7 +71,8 @@
     $('list').innerHTML = rows.map(function (l) {
       var st = stateOf(l);
       var acts = [];
-      if (st.key === 'rejected') acts.push('<button class="btn" data-act="resubmit" data-id="' + l.id + '">重新提交核验</button>');
+      if (st.key === 'rejected') acts.push('<button class="btn" data-act="resubmit" data-id="' + l.id + '">改完重新提交</button>');
+      // 只有审核通过的房源才能自己上架 / 下架；待审核的按钮直接不给，避免点了报错
       if (st.key === 'on') acts.push('<button class="btn" data-act="off" data-id="' + l.id + '">下架</button>');
       if (st.key === 'off') acts.push('<button class="btn" data-act="on" data-id="' + l.id + '">上架</button>');
       acts.push('<button class="btn" data-act="price" data-id="' + l.id + '">改价</button>');
@@ -86,6 +87,7 @@
           '<div style="text-align:right"><div class="item-price">' + A.esc(money(l)) + '</div>' +
             '<span class="pill ' + st.cls + '">' + st.name + '</span></div>' +
         '</div>' +
+        (st.key === 'pending' ? '<div class="hint">管理员审核通过后才会上架。审核期间房源不对外展示。</div>' : '') +
         (st.key === 'rejected' && l.audit_note ? '<div class="hint">驳回原因：' + A.esc(l.audit_note) + '</div>' : '') +
         '<div class="btn-row" style="margin-top:2px">' + acts.join('') + '</div>' +
       '</div>';
@@ -118,6 +120,8 @@
 
     try {
       if (act === 'on') {
+        // 审核没通过就不能自己上架：按钮虽然不显示，直接调接口也要挡一次
+        if (row.audit_status !== 'approved') return setStatus('这套房源还没通过审核，不能上架', 'err');
         b.disabled = true;
         await A.updateListing(id, { status: 'published' });
         setStatus('已上架', 'ok');
@@ -127,15 +131,15 @@
         setStatus('已下架', 'ok');
       } else if (act === 'resubmit') {
         b.disabled = true;
-        await A.updateListing(id, { audit_status: 'pending', audit_note: '' });
-        setStatus('已重新提交，等待核验', 'ok');
+        await A.updateListing(id, { audit_status: 'pending', audit_note: '', status: 'offline' });
+        setStatus('已重新提交，等待管理员审核', 'ok');
       } else if (act === 'price') {
         var v = prompt('新的价格（' + (row.price_unit || '') + '）', row.price);
         if (v === null) return;
         if (!/^\d+(\.\d+)?$/.test(String(v).trim())) return setStatus('价格请填数字', 'err');
         b.disabled = true;
         await A.updateListing(id, { price: Number(String(v).trim()) });
-        setStatus('价格已更新。改价属于内容变更，已核验的房源会自动回到待核验，重新核验后才会再次公开。', 'ok');
+        setStatus('价格已更新。改价属于内容变更，房源会自动回到待审核，重新审核通过后才会再次上架。', 'ok');
       } else if (act === 'del') {
         if (!confirm('删除后不可恢复，确定删除这套房源？')) return;
         b.disabled = true;
