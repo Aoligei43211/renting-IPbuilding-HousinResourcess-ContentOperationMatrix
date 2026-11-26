@@ -9,6 +9,25 @@ const video = require('../../utils/video.js');
 const compliance = require('../../utils/compliance.js');
 const attribution = require('../../utils/attribution.js');
 const leadsUtil = require('../../utils/leads.js');
+const ipTopics = require('../../data/ip-topics.js');
+
+// 每方向 100 条选题（data/ip-topics.js）：纯本地展开，点一条直接带入四维组合。
+// 只有租房赛道有素材，买房沿用框架但不铺选题库。
+function buildLibrary(dirKey, vertical, hookName) {
+  if (vertical !== 'rental') return [];
+  return ipTopics.topicsOf(dirKey).map(function (t) {
+    return {
+      id: t.id, theme: t.theme, axis: t.axis,
+      dir: t.dir, boom: t.boom, boomName: hookName[t.boom] || '',
+    };
+  });
+}
+
+function hookNames(list) {
+  const map = {};
+  (list || []).forEach(function (h) { map[h.key] = h.name; });
+  return map;
+}
 
 // 赛道展示文案：切换时统一更新 hero/占位符/按钮文案
 const VERTICAL_UI = {
@@ -82,6 +101,8 @@ Page({
     // IP矩阵（增长作战系统）
     ipDirections: [],
     ipHooks: [],
+    ipTopicList: [],
+    ipLibFull: false,
     ipModels: [],
     ipTopics: [],
     ipDirectionKey: 'story',
@@ -144,6 +165,8 @@ Page({
       ipHooks: fw.hooks,
       ipModels: fw.models,
       ipTopics: fw.topics,
+      ipTopicList: buildLibrary('story', vertical, hookNames(fw.hooks)),
+      ipLibFull: false,
       ipDirectionKey: 'story',
       ipModelKey: 'story',
       ipHookKey: 'cost',
@@ -388,7 +411,26 @@ Page({
       ipDirectionKey: key,
       ipModelKey: modelMap[key] || 'story',
       ipDirectionDesc: dir ? dir.purpose + ' · ' + dir.desc : '',
+      ipTopicList: buildLibrary(key, this.data.vertical, hookNames(this.data.ipHooks)),
+      ipLibFull: false,
     });
+  },
+
+  // 点选题库里的一条：方向、钩子、细分一起带入，少让用户自己拼
+  pickLibraryTopic(event) {
+    const i = Number(event.currentTarget.dataset.i);
+    const t = this.data.ipTopicList[i];
+    if (!t) return;
+    this.setData({
+      ipDirectionKey: t.dir,
+      ipHookKey: t.boom,
+      ipSubtopic: t.theme + '｜' + t.axis,
+    });
+    wx.showToast({ title: '已带入选题', icon: 'success' });
+  },
+
+  toggleLibFull() {
+    this.setData({ ipLibFull: !this.data.ipLibFull });
   },
 
   applyCombo(event) {

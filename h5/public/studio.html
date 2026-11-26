@@ -72,6 +72,16 @@
     border: 1px solid var(--line); background: #fff; color: var(--ink-2); font-size: 13px;
     padding: 7px 12px; border-radius: 999px; cursor: pointer; font-family: inherit;
   }
+  .titem { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; margin-top: 8px; cursor: pointer; }
+  .titem:active { border-color: var(--blue); }
+  .tno { width: 24px; flex: none; color: var(--ink-3); font-size: 12px; padding-top: 2px; }
+  .tmain { min-width: 0; flex: 1; }
+  .ttitle { font-size: 14.5px; line-height: 1.45; }
+  .tsub { font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+  .tboom { flex: none; font-size: 11px; color: var(--blue); background: var(--blue-soft); border-radius: 999px; padding: 2px 8px; }
+  details { border-top: 1px solid var(--line); padding: 8px 0; }
+  details summary { cursor: pointer; font-size: 14px; }
+  details .hint { margin: 4px 0 0; }
   .chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 600; }
 
   .row { margin-top: 14px; }
@@ -132,7 +142,7 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v1 · 本地内核</div>
+    <div class="badge" id="badge">v2 · 本地内核</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -149,6 +159,7 @@
   <div class="tabs" role="tablist">
     <button class="on" data-tab="topic">选题出稿</button>
     <button data-tab="remix">爆款翻拍</button>
+    <button data-tab="library">IP 选题库</button>
   </div>
 
   <div id="panelTopic">
@@ -183,6 +194,29 @@
       <button class="primary" id="btnRemix">蒸馏并翻拍</button>
       <div class="status" id="statusRemix"></div>
     </div>
+  </div>
+
+  <div id="panelLibrary" style="display:none">
+    <div class="card">
+      <p class="label">内容方向（每个方向 100 条选题）</p>
+      <div class="chips" id="dirChips"></div>
+      <p class="label" style="margin-top:14px">爆款类型</p>
+      <div class="chips" id="boomChips"></div>
+      <div class="status" id="libStatus"></div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <p class="label">这一方向的结构模型</p>
+      <div id="modelBox" class="hint"></div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <p class="label">垂类清单（一条视频只讲一个点）</p>
+      <div id="setBox"></div>
+    </div>
+
+    <div id="topicList"></div>
+    <p class="tip">点任意一条，会自动填进「选题出稿」，再点生成文案。</p>
   </div>
 
   <div id="skeletonBox"></div>
@@ -313,6 +347,99 @@
     $('remixTopic').placeholder = state.vertical === 'property' ? '例如：老破小能不能买' : '例如：押一付一要注意什么';
   });
 
+  // ---------- IP 选题库 ----------
+  // 数据源 data/ip-topics.js（构建时打进 hd-core.js 的 HD.ip）：
+  // 6 个方向 × 100 条选题、8 大爆款类型、4 大结构模型、5 组垂类清单。
+  // 这里只做展示与筛选，纯本地，不发请求。
+  var IP = (window.HD && HD.ip) || null;
+  var lib = { dir: 'story', boom: '' };
+  var libTopics = [];
+  var BOOM_NAME = {};
+  if (IP) IP.BOOM_TYPES.forEach(function (b) { BOOM_NAME[b.key] = b.name; });
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function renderLib() {
+    if (!IP) {
+      $('libStatus').textContent = '选题库未加载，请重新构建（node scripts/build-h5.cjs）';
+      return;
+    }
+
+    $('dirChips').innerHTML = IP.listDirections().map(function (d) {
+      return '<button class="chip' + (lib.dir === d.key ? ' on' : '') + '" data-dir="' + d.key + '">' +
+        esc(d.name) + ' · ' + d.count + '</button>';
+    }).join('');
+
+    $('boomChips').innerHTML = '<button class="chip' + (lib.boom === '' ? ' on' : '') + '" data-boom="">全部</button>' +
+      IP.BOOM_TYPES.map(function (b) {
+        return '<button class="chip' + (lib.boom === b.key ? ' on' : '') + '" data-boom="' + b.key + '" title="' +
+          esc(b.essence) + '">' + esc(b.name) + '</button>';
+      }).join('');
+
+    var d = IP.getDirection(lib.dir);
+    var m = IP.getModel(lib.dir);
+    var mb = [];
+    mb.push('<b>' + esc(m.name) + '</b>');
+    mb.push('<div>结构：' + esc(m.structure) + '</div>');
+    mb.push('<div>原则：' + esc(m.principles) + '</div>');
+    mb.push('<div>示例：' + esc(m.rentalExample) + '</div>');
+    $('modelBox').innerHTML = mb.join('');
+
+    $('setBox').innerHTML = IP.TOPIC_SETS.map(function (s) {
+      return '<details><summary>' + esc(s.name) + '（' + s.subtopics.length + ' 点）</summary>' +
+        s.subtopics.map(function (p) { return '<div class="hint">· ' + esc(p) + '</div>'; }).join('') +
+        '</details>';
+    }).join('');
+
+    var all = IP.topicsOf(lib.dir);
+    libTopics = lib.boom ? all.filter(function (t) { return t.boom === lib.boom; }) : all;
+    $('libStatus').textContent = d.name + ' · ' + (d.subtypes || []).join(' / ') + '：共 ' + libTopics.length + ' 条' +
+      (lib.boom ? '（已筛选「' + BOOM_NAME[lib.boom] + '」）' : '');
+
+    $('topicList').innerHTML = libTopics.map(function (t, i) {
+      return '<div class="titem" data-i="' + i + '">' +
+        '<div class="tno">' + (i + 1) + '</div>' +
+        '<div class="tmain"><div class="ttitle">' + esc(t.theme) + '</div>' +
+        '<div class="tsub">' + esc(t.axis) + '</div></div>' +
+        '<div class="tboom">' + esc(BOOM_NAME[t.boom] || '') + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  $('dirChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-dir]');
+    if (!b) return;
+    lib.dir = b.getAttribute('data-dir');
+    renderLib();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  $('boomChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-boom]');
+    if (!b) return;
+    lib.boom = b.getAttribute('data-boom');
+    renderLib();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // 选中一条 → 填进「选题出稿」并切回去。用户少打一遍字，才会真的用起来。
+  $('topicList').addEventListener('click', function (e) {
+    var it = e.target.closest('.titem');
+    if (!it) return;
+    var t = libTopics[Number(it.getAttribute('data-i'))];
+    if (!t) return;
+    $('topic').value = t.title;
+    var tabBtn = document.querySelector('.tabs button[data-tab="topic"]');
+    if (tabBtn) tabBtn.click();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  renderLib();
+
   document.querySelector('.tabs').addEventListener('click', function (e) {
     var btn = e.target.closest('button[data-tab]');
     if (!btn) return;
@@ -322,6 +449,7 @@
     });
     $('panelTopic').style.display = state.tab === 'topic' ? '' : 'none';
     $('panelRemix').style.display = state.tab === 'remix' ? '' : 'none';
+    $('panelLibrary').style.display = state.tab === 'library' ? '' : 'none';
   });
 
   $('platformChips').addEventListener('click', function (e) {

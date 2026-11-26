@@ -444,3 +444,14 @@
 
 /* 转成视频：与复制按钮区分开，形成「文案 → 视频」的视觉主线 */
 .copy-button.video { margin-top: 12rpx; background: #1769e0; color: #fff; }
+
+/* 每个方向 100 条选题：一条一行，编号 + 事件 + 主角 + 钩子 */
+.lib-list { margin-top: 12rpx; }
+.lib-item { display: flex; align-items: flex-start; gap: 14rpx; padding: 18rpx 0; border-bottom: 1rpx solid #eef1f4; }
+.lib-no { width: 44rpx; flex: none; color: #9aa0a8; font-size: 22rpx; padding-top: 4rpx; }
+.lib-main { flex: 1; min-width: 0; }
+.lib-theme { display: block; font-size: 26rpx; line-height: 1.5; color: #1f2329; }
+.lib-axis { display: block; font-size: 22rpx; color: #9aa0a8; margin-top: 4rpx; }
+.lib-boom { flex: none; font-size: 20rpx; color: #1769e0; background: #eaf2ff; border-radius: 999rpx; padding: 4rpx 12rpx; }
+.lib-count { font-size: 22rpx; color: #9aa0a8; }
+.lib-more { text-align: center; padding: 22rpx 0 6rpx; font-size: 24rpx; color: #1769e0; }

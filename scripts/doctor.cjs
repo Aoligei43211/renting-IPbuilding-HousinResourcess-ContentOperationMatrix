@@ -227,6 +227,34 @@ var legalGaps = [];
 if (!legalGaps.length) pass('房源入口有主体声明', '只做信息展示、不提供经纪服务、不收佣金，四个入口齐备');
 else fail('主体声明缺件', legalGaps.join('；'));
 
+// IP 选题库：交付标准是「6 个方向 × 每个方向 100 条」，加上 8 大钩子 / 4 大模型 / 5 组垂直清单。
+// 数量是可验证的，少一条就意味着排期有缺口，所以在这里锁死，不靠人工点数。
+var libGaps = [];
+try {
+  var ipt = require(path.join(root, 'data', 'ip-topics.js'));
+  var libDirs = ipt.listDirections();
+  if (libDirs.length !== 6) libGaps.push('方向数不是 6（实际 ' + libDirs.length + '）');
+  libDirs.forEach(function (d) {
+    var n = ipt.topicsOf(d.key).length;
+    if (n !== 100) libGaps.push(d.name + ' 只有 ' + n + ' 条');
+  });
+  if (ipt.BOOM_TYPES.length !== 8) libGaps.push('爆款类型不是 8');
+  if (ipt.MODELS.length !== 4) libGaps.push('结构模型不是 4');
+  if (ipt.TOPIC_SETS.length !== 5) libGaps.push('垂直清单不是 5 组');
+
+  var coreSrc = read('h5/public/hd-core.js') || '';
+  if (coreSrc.indexOf('入行第一单') < 0) libGaps.push('H5 产物没打进选题库（先跑 npm run build:h5）');
+  if (coreSrc.indexOf('lib-item') < 0 && (read('h5/public/studio.html') || '').indexOf('data-dir') < 0) {
+    libGaps.push('H5 工作台没有选题库面板');
+  }
+  if ((read('pages/studio/studio.wxml') || '').indexOf('ipTopicList') < 0) libGaps.push('小程序工作台没铺选题库');
+  if ((read('pages/studio/studio.js') || '').indexOf('pickLibraryTopic') < 0) libGaps.push('小程序缺选题点选处理');
+} catch (e) {
+  libGaps.push('无法加载 data/ip-topics.js：' + (e && e.message));
+}
+if (!libGaps.length) pass('IP 选题库 6×100 完整', '600 条选题 + 8 大钩子 + 4 大模型 + 5 组垂直清单，两端已接入');
+else fail('IP 选题库缺件', libGaps.join('；'));
+
 // 内部链接指向不存在的页面 = 点开就 404，静态托管没有兜底
 var deadLinks = [];
 fs.readdirSync(h5Public).filter(function (f) { return /\.html$/.test(f); }).forEach(function (f) {

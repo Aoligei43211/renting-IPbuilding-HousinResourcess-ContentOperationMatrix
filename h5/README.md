@@ -15,7 +15,7 @@
 | 7 | `pages/admin` 管理后台 | `admin.html` | ✅ | 概览计数、系统状态自检、管理入口 |
 | 8 | `pages/team` 团队与权限 | `team.html` | ✅ | 生成/停用邀请码、成员与角色列表 |
 | 9 | `pages/growth` 邀请与积分 | `growth.html` | ✅ | 分享码、积分余额、流水、邀请人数 |
-| 10 | `pages/studio` 文案工作台 | `studio.html` | ✅ | 零算力 / 云端双模式，选题出稿 + 爆款翻拍 |
+| 10 | `pages/studio` 文案工作台 | `studio.html` | ✅ | 零算力 / 云端双模式，选题出稿 + 爆款翻拍 + IP 选题库（6 方向 × 100 条 / 8 钩子 / 4 模型 / 5 组清单） |
 | 11 | `pages/lead` 留资 | `detail.html` 咨询弹层 | ✅ | 登录后写入 `leads`，带意向评分与合规同意版本 |
 | 12 | `pages/leads` 线索库 | `leads.html` | ✅ | 按意向等级排序、状态推进、一键拨号 |
 | 13 | `pages/video` 视频合成 | `video.html` | ✅ | 报价 → 生成 → 产物下载（分镜/封面/字幕/JSON） |
@@ -84,7 +84,7 @@ h5/
     leads.html     线索库（意向排序 + 状态推进）
     video.html     视频合成 + 产物预览
     me.html        我的（入口汇总）
-    studio.html    文案工作台（零算力 / 云端双模式）
+    studio.html    文案工作台（零算力 / 云端双模式 + IP 选题库）
     app.js         数据层：云数据库 REST（带 Bearer 身份）+ 增删改 + 存储签名 + 视频接口 + 底部导航
     app.css        共用样式
     hd-core.js     构建产物，勿手改：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}
