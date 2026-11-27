@@ -165,7 +165,9 @@ function copyTree(from, to) {
   });
 }
 if (fs.existsSync(vSrc)) {
-  fs.rmSync(vDst, { recursive: true, force: true });
+  // 不再先 rmSync：某些环境的安全策略会拦「递归删除目录」，导致构建在最后一步失败
+  // （hd-core.js 其实已经写好了，却报错）。copyTree 会覆盖同名文件，源里删掉的文件
+  // 在本目录留一份陈旧副本也不影响运行，下次全量替换时自然清掉。
   copyTree(vSrc, vDst);
   console.log('已同步视频服务到 h5/video-service（源：deploy-video）');
 } else {

@@ -1,6 +1,7 @@
 const listings = require('../../utils/listings.js');
 const cities = require('../../data/cities.js');
 const SCHEMA = require('../../data/listing-schema.js');
+const places = require('../../data/places.js');
 const policy = require('../../utils/listing-policy.js');
 
 const app = getApp();
@@ -60,8 +61,8 @@ Page({
     // 把需求对话已解析出的条件回填到筛选控件，避免被空值覆盖丢失
     var districtIndex = q.district ? ds.indexOf(q.district) + 1 : 0;
     if (districtIndex < 0) districtIndex = 0;
-    var sourceTypes = [{ key: '', name: '全部来源' }].concat(st);
-    var sourceIndex = q.sourceType ? sourceTypes.findIndex(function (s) { return s.key === q.sourceType; }) : 0;
+    var sourceTypes = [{ key: '', name: '全部身份' }].concat(st);
+    var sourceIndex = q.publisherType ? sourceTypes.findIndex(function (s) { return s.key === q.publisherType; }) : 0;
     if (sourceIndex < 0) sourceIndex = 0;
     var rentTypes = ['户型不限', '整租', '合租'];
     var termNames = ['租期不限'].concat(SCHEMA.LISTING_FIELDS.termOptions);
@@ -107,11 +108,20 @@ Page({
       // 以需求对话生成的 query 为底：只有用户在筛选控件里显式选择/输入时才覆盖对应字段。
       // 之前用空串无条件覆盖，导致"位置+来源+配套"条件进地图后全部丢失。
       var q = Object.assign({}, this.data.query, { city: this.data.cityName });
-      if (this.data.districtIndex > 0) q.district = this.data.districts[this.data.districtIndex - 1];
-      else q.district = '';
+      if (this.data.districtIndex > 0) {
+        var dn = this.data.districts[this.data.districtIndex - 1];
+        q.district = dn;
+        // 「两江新区」现在合并了原江北 / 渝北，老房源还写着旧区名，要一起查
+        q.districts = (places.districtValues ? places.districtValues(dn) : [dn]);
+      } else {
+        q.district = '';
+        q.districts = [];
+      }
+      // 身份按 publisher_type 精确筛：source_type 只有 agent/landlord/owner 三档，
+      // 选「二房东」会把中介的房源也带出来。
       var srcKey = this.data.sourceTypes[this.data.sourceIndex].key;
-      if (srcKey) q.sourceType = srcKey;
-      else q.sourceType = '';
+      q.publisherType = srcKey || '';
+      q.sourceType = '';
       q.rentType = this.data.rentTypeIndex > 0 ? this.data.rentTypes[this.data.rentTypeIndex] : '';
       q.term = this.data.termIndex > 0 ? this.data.termNames[this.data.termIndex] : '';
       if (String(this.data.keyword || '').trim()) q.keyword = this.data.keyword.trim();

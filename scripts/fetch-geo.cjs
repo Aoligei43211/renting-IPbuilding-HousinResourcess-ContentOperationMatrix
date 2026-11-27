@@ -114,6 +114,15 @@ function main() {
         want[c.key][k].place = true;
       });
     });
+    // 2026-11-27：站点词表搬到 LINES（线路 → 站），这里一并纳入。
+    // 只认「线路上的站」，别把片区名当站去抓，否则会拿商场的点算距离。
+    ((PLACES.LINES && PLACES.LINES[c.key]) || []).forEach(function (line) {
+      (line.stations || []).forEach(function (s) {
+        var k = normName(s);
+        want[c.key][k] = want[c.key][k] || {};
+        want[c.key][k].station = true;
+      });
+    });
   });
 
   var cache = readCache();

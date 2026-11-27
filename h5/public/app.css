@@ -223,6 +223,14 @@ select { background-image: none; }
 .hub .t b { display: block; font-size: 14.5px; font-weight: 600; }
 .hub .t span { font-size: 11.5px; color: var(--ink-3); }
 .hub .go { color: var(--ink-3); font-size: 13px; }
+/* 我的：分组标题 + 可折叠的管理组（入口没减少，只是不再平铺一屏） */
+.hub-group { font-size: 11.5px; color: var(--ink-3); letter-spacing: .5px; padding: 14px 2px 2px; }
+.hub-group:first-child { padding-top: 2px; }
+.hub-fold { margin-top: 12px; border-top: 1px solid var(--line); }
+.hub-fold > summary { list-style: none; cursor: pointer; font-size: 11.5px; color: var(--ink-3); letter-spacing: .5px; padding: 13px 2px 4px; }
+.hub-fold > summary::-webkit-details-marker { display: none; }
+.hub-fold > summary::after { content: ' ▾'; }
+.hub-fold[open] > summary::after { content: ' ▴'; }
 .gate { text-align: center; padding: 36px 16px; }
 .gate p { color: var(--ink-3); font-size: 13px; margin: 8px 0 16px; }
 .thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; }

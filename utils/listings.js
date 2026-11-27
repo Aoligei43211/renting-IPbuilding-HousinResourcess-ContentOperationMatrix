@@ -82,7 +82,13 @@ async function listListings(query) {
   var b = cloud.database.from(PUBLIC_TABLE).select(PUBLIC_COLUMNS).eq('status', 'published').eq('audit_status', 'approved');
   if (q.vertical) b = b.eq('vertical', q.vertical);
   if (q.city) b = b.eq('city', q.city);
-  if (q.district) b = b.eq('district', q.district);
+  // 区：选「两江新区」要连历史值「江北 / 渝北」一起查，多值交给客户端过滤，
+  // 单值仍然走服务端 eq（与 H5 listListings 同口径）。
+  var dv = (q.districts && q.districts.length) ? q.districts : (q.district ? [q.district] : []);
+  if (dv.length === 1) b = b.eq('district', dv[0]);
+  // 身份：用 publisher_type 精确筛（中介 / 二房东 / 托管机构 / 房东直租…），
+  // source_type 只是粗分类（agent/landlord/owner），区分不了二房东和托管，保留给旧调用。
+  if (q.publisherType) b = b.eq('publisher_type', q.publisherType);
   if (q.sourceType) b = b.eq('source_type', q.sourceType);
   // 租期在数据库是 term_months 整数，按选项区间做服务端精确过滤（0=可协商，不参与区间比较）。
   if (q.term) {
@@ -91,6 +97,9 @@ async function listListings(query) {
   }
   var rows = unwrap(await b.order('created_at', { ascending: false }).limit(100));
   var list = rows || [];
+  if (dv.length > 1) {
+    list = list.filter(function (l) { return dv.indexOf(l.district) >= 0; });
+  }
   // 合租/整租：房源没有独立字段，按 rooms 取值推导（主卧独卫/次卧/厅卧=合租，一室~四室=整租）。
   // 放在客户端过滤，与 maxPrice / keyword 同口径，避免改数据库结构。
   if (q.rentType === '合租' || q.rentType === '整租') {

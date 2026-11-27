@@ -35,19 +35,22 @@
     </div>
 
     <div class="row" id="districtRow">
-      <p class="label">区域</p>
+      <p class="label">区域（点哪个区，展开哪个区的地名）</p>
       <div class="chips" id="districtChips"></div>
+      <div class="chips" id="placeChips" style="margin-top:8px" hidden></div>
+      <p class="hint" id="placeHint" hidden>上面是这个区的地名 / 街道 / 片区，点一个就按它筛。</p>
     </div>
 
-    <div class="row" id="spotRow">
-      <p class="label">区域里的位置：地铁 / 轻轨站名，或片区地名（二选一，可不选）</p>
-      <p class="hint">显示的是「标题 / 小区名 / 描述里写了这个站名或地名的房源」——没写的搜不到，不是按地图圈范围。选了站且有房源坐标时，结果按离这个站由近到远排。</p>
-      <div class="chips" id="spotModeChips">
-        <button class="chip on" type="button" data-mode="place">地名 / 片区</button>
-        <button class="chip" type="button" data-mode="station">地铁 · 轻轨站</button>
-      </div>
-      <div class="chips" id="spotChips" style="margin-top:8px"></div>
-      <input id="spotInput" type="text" placeholder="也可以直接输入（如 观音桥 / 红旗河沟）" style="margin-top:8px" />
+    <div class="row" id="lineRow">
+      <p class="label">地铁 / 轻轨（点哪条线路，展开哪条线路的站）</p>
+      <div class="chips" id="lineChips"></div>
+      <div class="chips" id="stationChips" style="margin-top:8px" hidden></div>
+      <p class="hint" id="stationHint" hidden>选了站，结果会按离这个站由近到远排（房源没标位置的排最后）。</p>
+    </div>
+
+    <div class="row" id="publisherRow">
+      <p class="label">发布者身份</p>
+      <div class="chips" id="publisherChips"></div>
     </div>
 
     <div class="row">
@@ -107,26 +110,39 @@
   var PLACES = (HD.places) || {};
   var ROOMS = HD.schema.LISTING_FIELDS.rooms;
 
+  // 筛选口径（2026-11-27 改）：
+  //   区域 = 区 → 该区地名（点区才展开）；地铁 = 线路 → 该线路的站（点线路才展开）。
+  //   地名和站二选一：选站才有坐标、才按距离排；两个都选会把结果筛空，没有意义。
   var state = {
     vertical: 'rental',
     city: '重庆',
     district: '',
+    place: '',
+    line: '',
+    station: '',
+    publisherType: '',
     rooms: '',
     rentType: '',
     priceMin: '',
     priceMax: '',
     keyword: '',
-    spot: '',
-    spotMode: 'place',
     dirty: true
   };
+
+  // 二级列表折叠：区和线路都可能有几十项，先给一屏，想看全再展开
+  var PLACE_PREVIEW = 18;
+  var STATION_PREVIEW = 20;
+  var placeFull = false;
+  var stationFull = false;
 
   // 从分享链接带条件进来：?city=重庆&district=两江新区&vertical=property&invite=ABC123
   var fromLink = false;
   (function applyQuery() {
     var city = A.qs('city'), d = A.qs('district'), v = A.qs('vertical'), invite = A.qs('invite');
+    var spot = A.qs('spot');
     if (city) { state.city = city; fromLink = true; }
     if (d) { state.district = d; fromLink = true; }
+    if (spot) { state.place = spot; fromLink = true; }
     if (v === 'property' || v === 'rental') { state.vertical = v; fromLink = true; }
     if (invite) { try { sessionStorage.setItem('hd_invite', invite); } catch (e) { /* 隐私模式忽略 */ } }
   })();
@@ -143,35 +159,82 @@
     }).join('');
   }
 
+  // 一级：区。点哪个区，才展开哪个区的地名（用户要求的交互）
   function renderDistricts() {
-    var list = cityOf(state.city).districts || [];
+    var list = (PLACES.districtsOf ? PLACES.districtsOf(state.city) : (cityOf(state.city).districts || []));
     $('districtRow').style.display = list.length ? '' : 'none';
     $('districtChips').innerHTML = ['<button class="chip' + (state.district === '' ? ' on' : '') + '" data-d="">不限</button>']
       .concat(list.map(function (d) {
         return '<button class="chip' + (d === state.district ? ' on' : '') + '" data-d="' + A.esc(d) + '">' + A.esc(d) + '</button>';
       })).join('');
-    renderSpot();
+    renderPlaces();
+    renderLines();
   }
 
-  // 站名 / 地名：有区域就列该区域的，不限区域就列全城；词表没有的城市只留手输框
-  function renderSpot() {
-    var pack = (state.district && PLACES.forDistrict)
-      ? PLACES.forDistrict(state.city, state.district)
-      : {
-        stations: PLACES.allStations ? PLACES.allStations(state.city) : [],
-        places: PLACES.allPlaces ? PLACES.allPlaces(state.city) : []
-      };
-    var list = state.spotMode === 'station' ? (pack.stations || []) : (pack.places || []);
-    $('spotModeChips').querySelectorAll('button').forEach(function (b) {
-      b.classList.toggle('on', b.getAttribute('data-mode') === state.spotMode);
-    });
-    var inactive = ['<button class="chip' + (state.spot === '' ? ' on' : '') + '" data-s="">不限</button>'];
-    $('spotChips').innerHTML = inactive.concat(list.map(function (s) {
-      return '<button class="chip' + (s === state.spot ? ' on' : '') + '" data-s="' + A.esc(s) + '">' + A.esc(s) + '</button>';
-    })).join('');
-    $('spotInput').placeholder = state.spotMode === 'station'
-      ? '也可以直接输入站名（如 红旗河沟）'
-      : '也可以直接输入地名（如 观音桥 / 大学城）';
+  // 二级：该区的地名。没点区就不展开，也不铺全城几百个名字。
+  function renderPlaces() {
+    var box = $('placeChips'), hint = $('placeHint');
+    var all = (state.district && PLACES.placesOf) ? PLACES.placesOf(state.city, state.district) : [];
+    if (!all.length) {
+      box.hidden = true; hint.hidden = true; box.innerHTML = '';
+      return;
+    }
+    var shown = placeFull ? all : all.slice(0, PLACE_PREVIEW);
+    var html = ['<button class="chip' + (state.place === '' ? ' on' : '') + '" data-p="">这个区不限</button>']
+      .concat(shown.map(function (p) {
+        return '<button class="chip' + (p === state.place ? ' on' : '') + '" data-p="' + A.esc(p) + '">' + A.esc(p) + '</button>';
+      }));
+    if (all.length > PLACE_PREVIEW) {
+      html.push('<button class="chip more" data-more="place">' + (placeFull ? '收起' : '更多 ' + (all.length - PLACE_PREVIEW) + ' 个') + '</button>');
+    }
+    box.innerHTML = html.join('');
+    box.hidden = false;
+    hint.hidden = false;
+  }
+
+  // 一级：轨道线路
+  function renderLines() {
+    var list = PLACES.linesOf ? PLACES.linesOf(state.city) : [];
+    $('lineRow').style.display = list.length ? '' : 'none';
+    $('lineChips').innerHTML = ['<button class="chip' + (state.line === '' ? ' on' : '') + '" data-l="">不限</button>']
+      .concat(list.map(function (l) {
+        return '<button class="chip' + (l.key === state.line ? ' on' : '') + '" data-l="' + A.esc(l.key) + '">' +
+          A.esc(l.name) + ' <i>' + l.stations.length + '</i></button>';
+      })).join('');
+    renderStations();
+  }
+
+  // 二级：该线路的站。没点线路就不展开。
+  function renderStations() {
+    var box = $('stationChips'), hint = $('stationHint');
+    var line = (state.line && PLACES.lineByName) ? PLACES.lineByName(state.city, state.line) : null;
+    var all = line ? line.stations : [];
+    if (!all.length) {
+      box.hidden = true; hint.hidden = true; box.innerHTML = '';
+      return;
+    }
+    var shown = stationFull ? all : all.slice(0, STATION_PREVIEW);
+    var html = ['<button class="chip' + (state.station === '' ? ' on' : '') + '" data-st="">这条线不限</button>']
+      .concat(shown.map(function (st) {
+        return '<button class="chip' + (st === state.station ? ' on' : '') + '" data-st="' + A.esc(st) + '">' + A.esc(st) + '</button>';
+      }));
+    if (all.length > STATION_PREVIEW) {
+      html.push('<button class="chip more" data-more="station">' + (stationFull ? '收起' : '更多 ' + (all.length - STATION_PREVIEW) + ' 站') + '</button>');
+    }
+    box.innerHTML = html.join('');
+    box.hidden = false;
+    hint.hidden = false;
+  }
+
+  // 发布者身份：跟着赛道走。登录不选身份，只有发房源时才定义（这里只是筛选用）。
+  function renderPublishers() {
+    var types = (HD.schema && HD.schema.publisherTypesFor) ? HD.schema.publisherTypesFor(state.vertical) : [];
+    var known = types.filter(function (t) { return t.key === state.publisherType; }).length;
+    if (state.publisherType && !known) state.publisherType = '';
+    $('publisherChips').innerHTML = ['<button class="chip' + (state.publisherType === '' ? ' on' : '') + '" data-pt="">不限</button>']
+      .concat(types.map(function (t) {
+        return '<button class="chip' + (t.key === state.publisherType ? ' on' : '') + '" data-pt="' + A.esc(t.key) + '">' + A.esc(t.name) + '</button>';
+      })).join('');
   }
 
   function renderRooms() {
@@ -209,7 +272,12 @@
       state.city,
       state.district || '区域不限'
     ];
-    if (state.spot) parts.push((state.spotMode === 'station' ? '地铁站 ' : '片区 ') + state.spot);
+    if (state.place) parts.push('地名 ' + state.place);
+    if (state.station) parts.push((PLACES.lineByName && PLACES.lineByName(state.city, state.line) ? PLACES.lineByName(state.city, state.line).name + ' · ' : '地铁 ') + state.station);
+    if (state.publisherType) {
+      var pt = (HD.schema.getPublisherType ? HD.schema.getPublisherType(state.publisherType) : null);
+      if (pt) parts.push(pt.name);
+    }
     if (state.rooms) parts.push(state.rooms);
     if (state.rentType) parts.push(state.rentType);
     var min = Number(state.priceMin), max = Number(state.priceMax);
@@ -237,10 +305,14 @@
     state.vertical = b.getAttribute('data-v');
     state.priceMin = '';
     state.priceMax = '';
+    state.publisherType = '';
+    state.rentType = '';
     $('priceMin').value = '';
     $('priceMax').value = '';
     setChips(this, 'button', function (x) { return x === b; });
+    setChips($('rentTypeChips'), 'button', function (x) { return x.getAttribute('data-r') === ''; });
     renderPriceHint();
+    renderPublishers();
     markDirty();
   });
 
@@ -249,7 +321,11 @@
     if (!b) return;
     state.city = b.getAttribute('data-city');
     state.district = '';
-    state.spot = '';
+    state.place = '';
+    state.line = '';
+    state.station = '';
+    placeFull = false;
+    stationFull = false;
     setChips(this, 'button', function (x) { return x === b; });
     renderDistricts();
     markDirty();
@@ -258,34 +334,55 @@
   $('districtChips').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-d]');
     if (!b) return;
-    state.district = b.getAttribute('data-d');
-    state.spot = '';
-    setChips(this, 'button', function (x) { return x === b; });
-    renderSpot();
+    var d = b.getAttribute('data-d');
+    // 再点一次已选中的区 = 收起（不选区域），符合「点开 / 点收」的直觉
+    state.district = (d && d === state.district) ? '' : d;
+    state.place = '';
+    placeFull = false;
+    renderDistricts();
     markDirty();
   });
 
-  $('spotModeChips').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-mode]');
+  $('placeChips').addEventListener('click', function (e) {
+    var more = e.target.closest('button[data-more]');
+    if (more) { placeFull = !placeFull; renderPlaces(); return; }
+    var b = e.target.closest('button[data-p]');
     if (!b) return;
-    state.spotMode = b.getAttribute('data-mode');
-    state.spot = '';
-    renderSpot();
+    state.place = b.getAttribute('data-p');
+    if (state.place) state.station = '';   // 地名与站二选一
+    renderPlaces();
+    if (state.station === '') renderStations();
     markDirty();
   });
 
-  $('spotChips').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-s]');
+  $('lineChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-l]');
     if (!b) return;
-    state.spot = b.getAttribute('data-s');
-    $('spotInput').value = state.spot;
-    setChips(this, 'button', function (x) { return x === b; });
+    var l = b.getAttribute('data-l');
+    state.line = (l && l === state.line) ? '' : l;
+    state.station = '';
+    stationFull = false;
+    renderLines();
     markDirty();
   });
 
-  $('spotInput').addEventListener('input', function () {
-    state.spot = this.value.trim();
-    setChips($('spotChips'), 'button', function (x) { return x.getAttribute('data-s') === state.spot; });
+  $('stationChips').addEventListener('click', function (e) {
+    var more = e.target.closest('button[data-more]');
+    if (more) { stationFull = !stationFull; renderStations(); return; }
+    var b = e.target.closest('button[data-st]');
+    if (!b) return;
+    state.station = b.getAttribute('data-st');
+    if (state.station) state.place = '';   // 站与地名二选一
+    renderStations();
+    renderPlaces();
+    markDirty();
+  });
+
+  $('publisherChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-pt]');
+    if (!b) return;
+    state.publisherType = b.getAttribute('data-pt');
+    setChips(this, 'button', function (x) { return x === b; });
     markDirty();
   });
 
@@ -339,9 +436,11 @@
   // 选了站/片区且词表里有它的坐标时，才按距离排。
   // 没有坐标（词表没收录、或手动输入的冷门名字）就老实按时间排，
   // 不拿区中心当站心去糊一个「距 3.2 公里」出来。
+  // 只有「选了地铁站」才按距离排。地名（片区）大多是面，不是一个点，
+  // 拿片区中心算距离等于编数据，所以不参与排序。
   function nearOf() {
-    if (!state.spot || !PLACES.geoOf) return null;
-    return PLACES.geoOf(state.city, state.spot) || null;
+    if (!state.station || !PLACES.geoOf) return null;
+    return PLACES.geoOf(state.city, state.station) || null;
   }
 
   function card(l) {
@@ -351,7 +450,7 @@
     if (l.area) tags.push(l.area + '㎡');
     if (l.floor) tags.push(l.floor);
     if (l.orientation) tags.push(l.orientation);
-    if (l._dist != null) tags.push('距' + state.spot + ' ' + (PLACES.fmtDistance ? PLACES.fmtDistance(l._dist) : ''));
+    if (l._dist != null) tags.push('距' + state.station + ' ' + (PLACES.fmtDistance ? PLACES.fmtDistance(l._dist) : ''));
     var vids = A.parseJsonArray(l.videos);
     if (vids.length) tags.push('有视频');
     var cover = A.parseJsonArray(l.images)[0] || '';
@@ -394,11 +493,13 @@
       vertical: state.vertical,
       city: state.city,
       district: state.district,
+      districts: (state.district && PLACES.districtValues) ? PLACES.districtValues(state.district) : [],
+      publisherType: state.publisherType,
       rooms: state.rooms,
       rentType: state.rentType,
       minPrice: p.min,
       maxPrice: p.max,
-      spot: state.spot,
+      spot: state.place || state.station,
       keyword: state.keyword,
       near: nearOf()
     }).then(function (list) {
@@ -410,10 +511,12 @@
       }
       var noGeo = list.filter(function (l) { return l._dist == null; }).length;
       var tip = '';
-      if (state.spot && nearOf()) {
+      if (state.station && nearOf()) {
         tip = noGeo
-          ? '<div class="hint" style="margin:0 0 8px">按离「' + A.esc(state.spot) + '」由近到远排；其中 ' + noGeo + ' 套发布时没标位置，排在了最后。</div>'
-          : '<div class="hint" style="margin:0 0 8px">按离「' + A.esc(state.spot) + '」由近到远排。</div>';
+          ? '<div class="hint" style="margin:0 0 8px">按离「' + A.esc(state.station) + '」由近到远排；其中 ' + noGeo + ' 套发布时没标位置，排在了最后。</div>'
+          : '<div class="hint" style="margin:0 0 8px">按离「' + A.esc(state.station) + '」由近到远排。</div>';
+      } else if (state.place) {
+        tip = '<div class="hint" style="margin:0 0 8px">按「' + A.esc(state.place) + '」筛的是标题 / 小区名 / 描述里写了这个地名的房源；地名是片区不是站点，所以不按距离排。</div>';
       }
       $('listBox').innerHTML = tip + '<div class="list">' + list.map(card).join('') + '</div>';
       hydrateThumbs(list);
@@ -451,6 +554,7 @@
   renderCities();
   renderDistricts();
   renderRooms();
+  renderPublishers();
   renderPriceHint();
   renderSummary();
   A.tabs('find');

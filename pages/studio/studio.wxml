@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}<text class="studio-ver">v8 · 1126</text></text>
+    <text class="title">{{ui.title}}<text class="studio-ver">v9 · 1127</text></text>
     <text class="subtitle">{{ui.subtitle}}</text>
   </view>
 
@@ -128,10 +128,10 @@
 
     <view wx:if="{{vertical === 'rental'}}" class="card">
       <text class="section-title">⑤ 每个方向 100 条选题（{{ipTopicList.length}} 条）</text>
-      <text class="hint">点一条直接带入：方向、钩子、细分一起切换。同一方向固定这 100 条，方便排期不撞车。</text>
+      <text class="hint">点一条就直接出稿：方向、钩子、细分一起带入并生成文案，结果在页面下方，文案下面有「转成视频 →」。</text>
       <view class="lib-list">
         <block wx:for="{{ipTopicList}}" wx:key="id">
-          <view wx:if="{{ipLibFull || index < 20}}" class="lib-item" data-i="{{index}}" bindtap="pickLibraryTopic">
+          <view wx:if="{{ipLibFull || index < 20}}" class="lib-item {{ipPickedId === item.id ? 'picked' : ''}}" data-i="{{index}}" bindtap="pickLibraryTopic">
             <text class="lib-no">{{index + 1}}</text>
             <view class="lib-main">
               <text class="lib-theme">{{item.theme}}</text>
@@ -276,7 +276,7 @@
     <text>{{usageLine}}</text>
   </view>
 
-  <view wx:if="{{hasResult}}" class="result-head">
+  <view wx:if="{{hasResult}}" class="result-head" id="resultHead">
     <text class="result-title">生成结果（{{results.length}} 条）</text>
     <view class="result-actions">
       <text class="result-clear" bindtap="regenerate">换一批</text>

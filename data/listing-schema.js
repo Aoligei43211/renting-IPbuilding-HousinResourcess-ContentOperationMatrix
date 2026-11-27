@@ -4,17 +4,24 @@
 
 // 发布者身份（统一口径）：联系人分流只看 publisher_kind。
 // - person（个人房东）→ 咨询只由城市管理员 / 主管理员承接，不直接给个人联系方式
-// - org（中介/二房东/托管/装修代卖/法拍/资产拍卖）→ 咨询直达推送该链接的发布者
-// kind 决定分流；vertical 决定在哪个赛道展示；source_type 是给旧筛选器用的粗分类。
+// - org（中介/二房东/托管/装修代卖/法拍/开发商）→ 咨询直达推送该链接的发布者
+// kind 决定分流；verticals 决定在哪个赛道出现；source_type 是给旧筛选器用的粗分类。
+//
+// 2026-11-27 按用户口径重排：
+//   出租 = 中介 / 二房东 / 托管机构 / 房东直租
+//   出售 = 中介 / 装修代卖 / 资产法拍 / 开发商（另保留「房东直售」给个人卖房，否则个人业主没有出口）
+// 登录不要求选身份，只有发布房源时才定义（首页筛选里的身份只是筛别人发的房源）。
 const PUBLISHER_TYPES = [
-  { key: 'landlord', name: '房东直租', kind: 'person', vertical: 'rental', sourceType: 'landlord' },
-  { key: 'owner', name: '房东直售', kind: 'person', vertical: 'property', sourceType: 'owner' },
-  { key: 'subletter', name: '二房东', kind: 'org', vertical: 'both', sourceType: 'agent' },
-  { key: 'operator', name: '托管代运营公司', kind: 'org', vertical: 'both', sourceType: 'agent' },
-  { key: 'agent', name: '中介', kind: 'org', vertical: 'both', sourceType: 'agent' },
-  { key: 'renovation', name: '装修代卖', kind: 'org', vertical: 'property', sourceType: 'agent' },
-  { key: 'auction', name: '法拍', kind: 'org', vertical: 'property', sourceType: 'agent' },
-  { key: 'asset_auction', name: '资产拍卖', kind: 'org', vertical: 'property', sourceType: 'agent' },
+  { key: 'agent', name: '中介', kind: 'org', verticals: ['rental', 'property'], vertical: 'both', sourceType: 'agent' },
+  { key: 'subletter', name: '二房东', kind: 'org', verticals: ['rental'], vertical: 'rental', sourceType: 'agent' },
+  { key: 'operator', name: '托管机构', kind: 'org', verticals: ['rental'], vertical: 'rental', sourceType: 'agent' },
+  { key: 'landlord', name: '房东直租', kind: 'person', verticals: ['rental'], vertical: 'rental', sourceType: 'landlord' },
+  { key: 'renovation', name: '装修代卖', kind: 'org', verticals: ['property'], vertical: 'property', sourceType: 'agent' },
+  { key: 'auction', name: '资产法拍', kind: 'org', verticals: ['property'], vertical: 'property', sourceType: 'agent' },
+  { key: 'developer', name: '开发商', kind: 'org', verticals: ['property'], vertical: 'property', sourceType: 'agent' },
+  { key: 'owner', name: '房东直售', kind: 'person', verticals: ['property'], vertical: 'property', sourceType: 'owner' },
+  // 旧数据的 key：名称要能显示，但不再出现在发布 / 筛选选项里（hidden）。
+  { key: 'asset_auction', name: '资产法拍', kind: 'org', verticals: ['property'], vertical: 'property', sourceType: 'agent', hidden: true },
 ];
 
 // 真实性凭证类型（必填之一 + 编号）：发布即声明，管理员审核时才核验原件。
@@ -36,10 +43,25 @@ const AUDIT_STATUS = [
 
 function publisherTypesFor(vertical) {
   var v = vertical === 'property' ? 'property' : 'rental';
-  return PUBLISHER_TYPES.filter(function (t) { return t.vertical === v || t.vertical === 'both'; });
+  return PUBLISHER_TYPES.filter(function (t) {
+    return !t.hidden && (t.verticals || []).indexOf(v) >= 0;
+  });
 }
 function getPublisherType(key) {
-  return PUBLISHER_TYPES.find(function (t) { return t.key === key; }) || PUBLISHER_TYPES[0];
+  var k = String(key == null ? '' : key).trim();
+  var hit = PUBLISHER_TYPES.find(function (t) { return t.key === k; });
+  if (hit) return hit;
+  // 没填身份时按房东直租兜底（发布页一定会传，这里只保护历史数据与异常入参）
+  return PUBLISHER_TYPES.find(function (t) { return t.key === 'landlord'; });
+}
+
+// 展示用：空身份不显示任何字，未知身份显示「其他身份」，
+// 不要用 getPublisherType().name 兜底——那会把没填身份的房源显示成「中介」。
+function publisherName(key) {
+  var k = String(key == null ? '' : key).trim();
+  if (!k) return '';
+  var hit = PUBLISHER_TYPES.find(function (t) { return t.key === k; });
+  return hit ? hit.name : '其他身份';
 }
 function isOrgPublisher(key) { return getPublisherType(key).kind === 'org'; }
 
@@ -181,6 +203,7 @@ module.exports = {
   INQUIRY_INTENTS: INQUIRY_INTENTS,
   getVertical: getVertical,
   getPublisherType: getPublisherType,
+  publisherName: publisherName,
   publisherTypesFor: publisherTypesFor,
   isOrgPublisher: isOrgPublisher,
   getRequirementFields: getRequirementFields,

@@ -27,7 +27,9 @@ function publisherOf(listing) {
 }
 
 function publisherName(listing) {
-  return publisherOf(listing).name || '个人';
+  // 别用 publisherOf().name 兜底：getPublisherType('') 现在回落到「房东直租」，
+  // 会把没填身份的房源显示成房东直租，等于替用户编了个身份。
+  return SCHEMA.publisherName(publisherKey(listing)) || '身份未填';
 }
 
 function isOrg(listing) {

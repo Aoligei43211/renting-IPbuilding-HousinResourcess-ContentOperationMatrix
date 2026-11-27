@@ -38,15 +38,30 @@ Page({
 
   onLoad() {
     var cs = cities.listCities();
+    var types = SCHEMA.getVertical('rental').sourceTypes;
+    var idx = this.lastPublisherIndex('rental', types);
     this.setData({
       cities: cs,
       cityNames: cs.map(function (c) { return c.name; }),
       districtNames: ['全部区域'].concat(cities.getDistricts(cs[0].key)),
       facilityOptions: F.facilityOptions.map(function (n) { return { name: n, checked: false }; }),
-      sourceTypes: SCHEMA.getVertical('rental').sourceTypes,
-      publisherHint: this.publisherHintFor('rental', SCHEMA.getVertical('rental').sourceTypes[0].key),
+      sourceTypes: types,
+      sourceIndex: idx,
+      publisherHint: this.publisherHintFor('rental', types[idx].key),
     });
     this.loadCommunities();
+  },
+
+  // 身份「定义后一直沿用」：上次发过就默认选中上次那个，
+  // 但只在同一赛道里沿用（出租的选项和出售的选项不是一套）。
+  lastPublisherIndex(vertical, types) {
+    var last = '';
+    try { last = wx.getStorageSync('lastPublisherType') || ''; } catch (e) {}
+    if (!last) return 0;
+    for (var i = 0; i < types.length; i++) {
+      if (types[i].key === last) return i;
+    }
+    return 0;
   },
 
   // 发布准入以服务端 can_publish() 为准：未受邀账号这里给提示，数据库 RLS 会同时拒绝。
@@ -79,13 +94,15 @@ Page({
 
   switchVertical(e) {
     var v = e.currentTarget.dataset.v;
+    if (v === this.data.vertical) return;
     var types = SCHEMA.getVertical(v).sourceTypes;
+    var idx = this.lastPublisherIndex(v, types);
     this.setData({
       vertical: v,
       priceUnit: v === 'property' ? '万元' : '元/月',
       sourceTypes: types,
-      sourceIndex: 0,
-      publisherHint: this.publisherHintFor(v, types[0].key),
+      sourceIndex: idx,
+      publisherHint: this.publisherHintFor(v, types[idx].key),
     });
   },
 

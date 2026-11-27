@@ -22,7 +22,7 @@
       <div class="chips" id="verticalChips"></div>
 
       <div class="row">
-        <div class="label">发布身份</div>
+        <div class="label">发布身份（只需发布时选，选一次后一直沿用）</div>
         <div class="chips" id="publisherChips"></div>
         <p class="hint" id="publisherHint"></p>
       </div>
@@ -137,7 +137,9 @@
 
   var state = {
     vertical: 'rental',
-    publisherKey: 'landlord',
+    publisherKey: (function () {
+      try { return localStorage.getItem('hd_publisher') || 'landlord'; } catch (e) { return 'landlord'; }
+    })(),
     facilities: [],
     images: [],         // [{path, url}]
     geo: null           // {lat, lng}：只用于按地铁站距离排序，不展示
@@ -205,9 +207,17 @@
 
   function buildPublisherChips() {
     var all = S.PUBLISHER_TYPES || [];
-    var list = all.filter(function (p) { return p.vertical === state.vertical || p.vertical === 'both'; });
+    var list = all.filter(function (p) {
+      if (p.hidden) return false;
+      return (p.verticals || [p.vertical]).indexOf(state.vertical) >= 0;
+    });
     if (!list.length) list = all;
-    if (!list.some(function (p) { return p.key === state.publisherKey; })) state.publisherKey = (list[0] && list[0].key) || '';
+    var saved = '';
+    try { saved = localStorage.getItem('hd_publisher') || ''; } catch (e) {}
+    if (!list.some(function (p) { return p.key === state.publisherKey; })) {
+      var pick = list.filter(function (p) { return p.key === saved; })[0];
+      state.publisherKey = (pick && pick.key) || (list[0] && list[0].key) || '';
+    }
     $('publisherChips').innerHTML = list.map(function (p) {
       return '<button class="chip' + (state.publisherKey === p.key ? ' on' : '') + '" type="button" data-p="' + A.esc(p.key) + '">' + A.esc(p.name) + '</button>';
     }).join('');
@@ -471,6 +481,7 @@
     var b = e.target.closest('[data-p]');
     if (!b) return;
     state.publisherKey = b.getAttribute('data-p');
+    try { localStorage.setItem('hd_publisher', state.publisherKey); } catch (e) {}
     buildPublisherChips();
   });
   $('fCity').addEventListener('change', syncDistricts);

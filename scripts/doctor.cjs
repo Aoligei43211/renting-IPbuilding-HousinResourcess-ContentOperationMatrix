@@ -329,18 +329,65 @@ var filterGaps = [];
 var indexSrc = read('h5/public/index.html') || '';
 if (/map\.html/.test(indexSrc) || fs.existsSync(path.join(h5Public, 'map.html'))) filterGaps.push('地图找房入口/页面还在（H5 打不开）');
 if (/<div id="listBox" hidden>/.test(indexSrc) !== true) filterGaps.push('房源列表没有默认隐藏');
-if (indexSrc.indexOf('spotModeChips') < 0) filterGaps.push('区域栏没有地铁站/地名两种筛选');
+// 2026-11-27 改成交互：区 → 地名、线路 → 站点，两级都收起点开才展开
+if (indexSrc.indexOf('districtChips') < 0 || indexSrc.indexOf('placeChips') < 0) {
+  filterGaps.push('区域没有做成「区 → 地名」二级');
+}
+if (indexSrc.indexOf('lineChips') < 0 || indexSrc.indexOf('stationChips') < 0) {
+  filterGaps.push('没有「线路 → 站点」二级筛选');
+}
+if (!/id="placeChips"[^>]*hidden/.test(indexSrc)) filterGaps.push('二级地名没有默认收起（没点区就铺出来了）');
+if (!/id="stationChips"[^>]*hidden/.test(indexSrc)) filterGaps.push('二级站点没有默认收起（没点线路就展开了）');
+if (indexSrc.indexOf('publisherChips') < 0) filterGaps.push('发布者身份没有进找房筛选');
 if (indexSrc.indexOf('priceMin') < 0 || indexSrc.indexOf('priceMax') < 0) filterGaps.push('预算没有改成价格填写');
 if (indexSrc.indexOf('btnSearch') < 0) filterGaps.push('缺「查看符合条件的房源」按钮');
 var placesLib = {};
 try { placesLib = require(path.join(root, 'data', 'places.js')); } catch (e) { filterGaps.push('data/places.js 加载失败'); }
-if (placesLib.forDistrict && placesLib.forDistrict('重庆', '江北').stations.indexOf('观音桥') < 0) {
-  filterGaps.push('重庆江北的站名数据缺观音桥');
+if (placesLib.districtsOf && placesLib.districtsOf('重庆').length !== 9) {
+  filterGaps.push('重庆应为 9 个区，实际 ' + placesLib.districtsOf('重庆').length);
+}
+if (placesLib.linesOf && placesLib.linesOf('重庆').length !== 14) {
+  filterGaps.push('重庆轨道线路应为 14 条，实际 ' + placesLib.linesOf('重庆').length);
+}
+if (placesLib.stationsOfLine && placesLib.stationsOfLine('重庆', '3号线').indexOf('观音桥') < 0) {
+  filterGaps.push('3 号线缺观音桥');
+}
+if (placesLib.allPlaces && placesLib.allPlaces('重庆').some(function (n) { return /街道$/.test(n); })) {
+  filterGaps.push('地名还留着「街道」二字');
 }
 if ((read('h5/public/hd-core.js') || '').indexOf('观音桥') < 0) filterGaps.push('H5 产物没打进 places（先跑 npm run build:h5）');
 if (/map\.html/.test(read('h5/public/me.html') || '')) filterGaps.push('我的页还挂着地图找房');
-if (!filterGaps.length) pass('H5 找房：先筛选后出房源', '区域 + 地铁/地名 + 价格区间，地图入口已撤');
+if (!filterGaps.length) pass('H5 找房：先筛选后出房源', '区→地名 / 线路→站点二级 + 身份 + 价格区间，地图入口已撤');
 else fail('H5 筛选缺件', filterGaps.join('；'));
+
+// 2026-11-27 本轮的四条交互（都是用户明确要求过的，回退一条就等于白改）：
+//   1) 身份：出租 4 类 / 出售 4 类，且登录不要求选身份，只有发布时才定义；
+//   2) IP 选题库点一条就直接出稿，不用再跳到另一个 tab 点按钮；
+//   3) 文案下方直接「做成视频」，且按钮真的能取到文案（曾经拿错作用域变量，点了报错）；
+//   4) 我的：入口分组 + 管理组折叠，功能一个不删。
+var uxGaps = [];
+var schemaLib = {};
+try { schemaLib = require(path.join(root, 'data', 'listing-schema.js')); } catch (e) { uxGaps.push('listing-schema 加载失败'); }
+if (schemaLib.publisherTypesFor) {
+  var rentNames = schemaLib.publisherTypesFor('rental').map(function (t) { return t.name; }).join('/');
+  var propNames = schemaLib.publisherTypesFor('property').map(function (t) { return t.name; }).join('/');
+  if (rentNames !== '中介/二房东/托管机构/房东直租') uxGaps.push('出租身份应为 中介/二房东/托管机构/房东直租，实际 ' + rentNames);
+  if (propNames.indexOf('中介') < 0 || propNames.indexOf('装修代卖') < 0 ||
+      propNames.indexOf('资产法拍') < 0 || propNames.indexOf('开发商') < 0) {
+    uxGaps.push('出售身份缺项：' + propNames);
+  }
+}
+var studioSrc = read('h5/public/studio.html') || '';
+if (studioSrc.indexOf("topicList').addEventListener") < 0) uxGaps.push('H5 选题库没有点击处理');
+if (!/run\(\{ mode: 'topic'/.test(studioSrc)) uxGaps.push('H5 选题库点一条不会直接出稿');
+if (studioSrc.indexOf('__lastResults') < 0) uxGaps.push('H5「做成视频」取不到当前文案（作用域 bug 又回来了）');
+var studioJs = read('pages/studio/studio.js') || '';
+if (!/pickLibraryTopic[\s\S]{0,600}generateIP/.test(studioJs)) uxGaps.push('小程序选题库点一条不会直接出稿');
+var meSrc = read('h5/public/me.html') || '';
+if (meSrc.indexOf('hub-group') < 0 || meSrc.indexOf('hub-fold') < 0) uxGaps.push('我的入口没有分组/折叠');
+if (meSrc.indexOf("growth.html#points") >= 0) uxGaps.push('积分加减还挂着一个和「邀请与积分」重复的入口');
+if (!uxGaps.length) pass('本轮交互：身份 / 选题直出 / 直达视频 / 入口合并', '出租 4 类 · 出售 5 类 · 库里点一条即出稿 · 我的分 4 组');
+else fail('本轮交互缺件', uxGaps.join('；'));
 
 // 按地铁站距离排序（2026-11-26）：站名筛选本身是文本匹配，排序要真坐标。
 // 缺任何一环都不算做完：没有坐标算不出距离、有坐标不排序等于白算、

@@ -132,8 +132,15 @@ check('托管→联系本人', lp.contactOwnerCode(L('operator', '深圳', 'wx_o
 check('装修代卖→联系本人', lp.contactOwnerCode(L('renovation', '杭州', 'wx_r1')) === 'wx_r1');
 check('法拍→联系本人', lp.contactOwnerCode(L('auction', '南京', 'wx_f1')) === 'wx_f1');
 check('机构 route=publisher', lp.contactRoute(L('agent', '北京', 'wx_a1')) === 'publisher');
-check('售房四类扩展齐全', ['renovation', 'auction', 'asset_auction', 'agent'].every(function (k) {
+// 2026-11-27 口径：出售 = 中介 / 装修代卖 / 资产法拍 / 开发商（房东直售留给个人业主）。
+// asset_auction 是旧数据 key，已 hidden，不再出现在选项里，但名称要还能显示。
+check('售房四类扩展齐全', ['renovation', 'auction', 'developer', 'agent', 'owner'].every(function (k) {
   return LS.publisherTypesFor('property').some(function (x) { return x.key === k; });
+}));
+check('旧身份 asset_auction 不再出现在选项里', !LS.publisherTypesFor('property').some(function (x) { return x.key === 'asset_auction'; }));
+check('旧身份 asset_auction 仍能显示名称', LS.publisherName('asset_auction') === '资产法拍');
+check('出租四类齐全', ['agent', 'subletter', 'operator', 'landlord'].every(function (k) {
+  return LS.publisherTypesFor('rental').some(function (x) { return x.key === k; });
 }));
 check('未核验房源不公开', !lp.isPubliclyVisible({ status: 'published', audit_status: 'pending' }));
 check('已核验在架才公开', lp.isPubliclyVisible(L('agent', '北京', 'wx_a1')));

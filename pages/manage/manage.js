@@ -292,7 +292,7 @@ Page({
           title: l.title || '未命名房源',
           community: [l.community_name, l.district, l.city].filter(Boolean).join(' · '),
           priceText: l.price ? (l.price + (l.price_unit || '')) : '面议',
-          publisherName: SCHEMA.getPublisherType(l.publisher_type || l.source_type || '').name || '个人',
+          publisherName: SCHEMA.publisherName(l.publisher_type || l.source_type) || '未填身份',
           evidenceName: ev ? ev.name : (l.evidence_type || '未填'),
           pledged: !!l.truth_pledged,
         };

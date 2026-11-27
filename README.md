@@ -12,7 +12,7 @@
 | 技术栈  | 原生微信小程序 + WorkBuddy Cloud SDK + PostgreSQL/PostgREST + Node ≥ 18（零第三方依赖） |
 | 应用卡  | `.wbapp_9gvSFicXUHFoHLcXrdbcBY.genie`                                    |
 | 页面数  | 13（`app.json`）                                                           |
-| 自测   | 抖音 52/52 · 多平台 30/30 · 视频 71/71 · 运维 26/26 · 路由 9/9，**共 188 项全绿** |
+| 自测   | 抖音 55/55 · 多平台 30/30 · 视频 71/71 · 运维 26/26 · 路由 9/9，**共 191 项全绿** |
 | 真机验收 | ✅ 2026-11-23 用户真机全过（14 条端到端 + 抓包 + 6 条专项）；个人主体提审拦截项（定位声明）已走路 B 根治 |
 | 最近提交 | `9854735` feat: B 降级提审版 + 积分消耗 + 视频服务发布 |
 | 维护状态 | 单人开发中，**现招募协作开发者**，本文档即协作手册 |
@@ -82,7 +82,7 @@ npm install          # 只有一个依赖：@tencent-ai/workbuddy-cloud-sdk
 ```bash
 npm test                # 五套校验 + SQL 台账 + 文档一致性（推荐，CI 同一入口）
 
-node server/douyin/selftest.js    # 52/52  合规 / 分流 / 隐私边界 / 回复引擎
+node server/douyin/selftest.js    # 55/55  合规 / 分流 / 隐私边界 / 回复引擎
 node server/social/selftest.js    # 30/30  三平台适配器 / 会话 / 原子去重
 node server/video/selftest.js     # 71/71  分镜 / 封面 / 报价 / 预算护栏 / 鉴权
 node server/ops/selftest.js       # 26/26  日志脱敏 / 健康检查 / 优雅退出 / 运维脚本
@@ -363,7 +363,7 @@ hedong/
 | 上线前预检（Node/页面文件/WXML 绑定/.env 占位/端口/数据目录/ffmpeg/SQL 台账） | `scripts/doctor.cjs` | ✅ |
 | 一键打包存档（含 `.git` 历史与 `.workbuddy/memory`，覆盖资料库快照） | `scripts/pack-archive.cjs` `npm run archive` | ✅ 每次改动后跑 |
 | 外部健康拨测（支持 `--wait`、`--ready`、`--json`，可进监控） | `scripts/healthcheck.cjs` | ✅ |
-| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（188 项 + SQL 10 + 文档 76 + 预检 52）；Gitee 流水线已开启 |
+| CI 统一入口（五套校验 + SQL 台账 + 文档一致性 + 预检） | `scripts/ci.sh` + `.workflow/ci.yml` + `.github/workflows/ci.yml` | ✅ 本地实测全绿（191 项 + SQL 8 + 文档 76 + 预检 74）；Gitee 流水线已开启 |
 | 推送前自动校验（不依赖平台） | `.githooks/pre-push` | ✅ `npm run hooks:install` 启用，推 main 失败即阻断 |
 | SQL 迁移台账与危险语句校验（禁止无 WHERE 的 DELETE 等） | `server/db/README.md` `scripts/sql-manifest.cjs` | ✅ |
 | 页面路由静态校验（跳转目标必须已注册、switchTab 与 tabBar 一致性） | `scripts/check-routes.cjs` | ✅ 9 项，已接入 `npm test` |
@@ -458,7 +458,7 @@ hedong/
 | # | 问题 | 影响 | 建议动作 |
 |---|---|---|---|
 | P0-1 | **云端表结构/RLS/RPC 不在 Git**，只有可重放的迁移脚本 | 换环境/灾备要重放 SQL；脚本被人改坏无法 diff 审计 | ✅ 台账 + `sql-manifest` 校验；✅ 2026-11-22 **已在生产执行并回填执行记录**（`server/db/README.md`） |
-| P0-2 | **无 CI**：188 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
+| P0-2 | **无 CI**：191 项校验仍可能被跳过 | 回归靠自觉，协作时极易漏跑 | ✅ `npm test` 单一入口 + `scripts/ci.sh` + 双平台流水线；✅ **Gitee 流水线开关已开启**（2026-11-22）；✅ `.githooks/pre-push` 推 main 失败即阻断；开法与排错见 [`docs/CI.md`](docs/CI.md) |
 | P0-3 | **无部署与运维**：三个服务手工起、无监控、无健康检查巡检 | 上线即裸奔，出问题靠人肉发现 | ✅ 已加结构化日志、`/healthz`+`/readyz`+`/metrics`、优雅退出、`npm run dev`、`npm run health`、`npm run doctor`；**待**接进程守护（PM2/systemd）与告警通道 |
 | P0-4 | `package.json` 仍是脚手架默认（name 是临时目录名、`test` 报错） | 协作方不知道从哪跑测试 | ✅ 已修：正式包名 + `npm test` / `test:*` / `start:*` / `doctor` / `health` / `dev` |
 | P0-5 | ~~小程序真机未系统验证~~ | — | ✅ **2026-11-23 真机全过**（14 条端到端 + 抓包 + 6 条专项，见 [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md)）。白屏（云 SDK 改本地 vendor）、80082（去 WechatSI）、80058（desc 缩字）、定位（走路 B 改手动选城市）、体验权限（加成员）五个真机坑逐个根治；`appid` 已换真实号 |

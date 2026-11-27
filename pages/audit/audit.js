@@ -118,7 +118,7 @@ Page({
         raw: l,
         cityText: (l.city || '') + (l.district ? ' · ' + l.district : ''),
         verticalName: l.vertical === 'property' ? '买房' : '租房',
-        publisherName: SCHEMA.getPublisherType(l.publisher_type || '').name || '个人',
+        publisherName: SCHEMA.publisherName(l.publisher_type) || '未填身份',
         auditName: audit === 'approved' ? '已核验' : audit === 'rejected' ? '已驳回' : '待核验',
         statusName: l.status === 'published' ? '在架' : '已下架',
         termText: SCHEMA.termLabelFromMonths && l.vertical !== 'property'

@@ -103,6 +103,7 @@ Page({
     ipHooks: [],
     ipTopicList: [],
     ipLibFull: false,
+    ipPickedId: '',
     ipModels: [],
     ipTopics: [],
     ipDirectionKey: 'story',
@@ -416,8 +417,9 @@ Page({
     });
   },
 
-  // 点选题库里的一条：方向、钩子、细分一起带入，少让用户自己拼
-  pickLibraryTopic(event) {
+  // 点选题库里的一条：方向、钩子、细分一起带入，并且**就地出稿**。
+  // 之前只带入不生成，用户还要自己滚回去点按钮，等于白点一下。
+  async pickLibraryTopic(event) {
     const i = Number(event.currentTarget.dataset.i);
     const t = this.data.ipTopicList[i];
     if (!t) return;
@@ -425,8 +427,15 @@ Page({
       ipDirectionKey: t.dir,
       ipHookKey: t.boom,
       ipSubtopic: t.theme + '｜' + t.axis,
+      ipPickedId: t.id,
     });
-    wx.showToast({ title: '已带入选题', icon: 'success' });
+    await this.generateIP();
+    // 结果在页面下方：生成完直接滚过去，不用用户找
+    try {
+      wx.pageScrollTo({ selector: '#resultHead', duration: 300 });
+    } catch (e) {
+      wx.pageScrollTo({ scrollTop: 9999, duration: 300 });
+    }
   },
 
   toggleLibFull() {

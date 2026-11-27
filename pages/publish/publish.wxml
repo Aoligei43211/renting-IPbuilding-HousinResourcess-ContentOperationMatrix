@@ -2,7 +2,7 @@
   <view class="pub-head">
     <view class="pub-title-row">
       <text class="pub-title">把房源发到具体小区</text>
-      <text class="pub-ver">v10 · 1126</text>
+      <text class="pub-ver">v11 · 1127</text>
     </view>
     <text class="pub-sub">图片 / 视频 / 文字 / 语音都挂到小区上；发布前自动过合规自检</text>
   </view>
@@ -20,6 +20,7 @@
     <picker mode="selector" range="{{sourceTypes}}" range-key="name" value="{{sourceIndex}}" bindchange="onSource">
       <view class="picker-box">发布身份：{{sourceTypes[sourceIndex].name}} ▾</view>
     </picker>
+    <text class="hint">只需发布时选一次，之后一直沿用；出租是「中介 / 二房东 / 托管机构 / 房东直租」，出售是「中介 / 装修代卖 / 资产法拍 / 开发商 / 房东直售」。</text>
     <text class="hint">{{publisherHint}}</text>
   </view>
 

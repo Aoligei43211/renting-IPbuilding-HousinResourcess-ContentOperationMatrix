@@ -448,6 +448,7 @@
 /* 每个方向 100 条选题：一条一行，编号 + 事件 + 主角 + 钩子 */
 .lib-list { margin-top: 12rpx; }
 .lib-item { display: flex; align-items: flex-start; gap: 14rpx; padding: 18rpx 0; border-bottom: 1rpx solid #eef1f4; }
+.lib-item.picked { background: #eef4ff; border-radius: 12rpx; padding-left: 12rpx; padding-right: 12rpx; }
 .lib-no { width: 44rpx; flex: none; color: #9aa0a8; font-size: 22rpx; padding-top: 4rpx; }
 .lib-main { flex: 1; min-width: 0; }
 .lib-theme { display: block; font-size: 26rpx; line-height: 1.5; color: #1f2329; }

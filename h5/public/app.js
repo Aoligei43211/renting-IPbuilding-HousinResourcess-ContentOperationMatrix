@@ -105,19 +105,28 @@
   // 合租/整租、价格、关键词在客户端过滤（价格单位不统一，服务端比不了）。
   function listListings(query) {
     var p = query || {};
+    // 区域口径：选「两江新区」时要连历史值「江北 / 渝北」一起查，
+    // 所以多值不交给 PostgREST（in.() 在不同网关版本上行为不一致），改前端过滤，
+    // 单值仍然走 eq，省一次全量拉取。
+    var dv = (p.districts && p.districts.length) ? p.districts
+      : (p.district ? [p.district] : []);
     var base = q({
       select: PUBLIC_COLUMNS,
       status: 'eq.published',
       'audit_status': 'eq.approved',
       vertical: p.vertical ? 'eq.' + p.vertical : '',
       city: p.city ? 'eq.' + p.city : '',
-      district: p.district ? 'eq.' + p.district : '',
+      district: dv.length === 1 ? 'eq.' + dv[0] : '',
+      'publisher_type': p.publisherType ? 'eq.' + p.publisherType : '',
       'source_type': p.sourceType ? 'eq.' + p.sourceType : '',
       order: 'created_at.desc',
       limit: '100'
     });
     return request('listings?' + base).then(function (rows) {
       var list = rows || [];
+      if (dv.length > 1) {
+        list = list.filter(function (l) { return dv.indexOf(l.district) >= 0; });
+      }
       if (p.rentType === '合租' || p.rentType === '整租') {
         list = list.filter(function (l) {
           var isShared = SHARED_ROOMS.indexOf(l.rooms) >= 0;

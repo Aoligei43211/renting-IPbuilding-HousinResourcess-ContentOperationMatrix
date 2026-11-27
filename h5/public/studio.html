@@ -74,6 +74,7 @@
   }
   .titem { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; margin-top: 8px; cursor: pointer; }
   .titem:active { border-color: var(--blue); }
+  .titem.on { border-color: var(--blue); background: #f2f7ff; }
   .tno { width: 24px; flex: none; color: var(--ink-3); font-size: 12px; padding-top: 2px; }
   .tmain { min-width: 0; flex: 1; }
   .ttitle { font-size: 14.5px; line-height: 1.45; }
@@ -158,7 +159,7 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v4 · 本地内核</div>
+    <div class="badge" id="badge">v5 · 本地内核</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -232,7 +233,8 @@
     </div>
 
     <div id="topicList"></div>
-    <p class="tip">点任意一条，会自动填进「选题出稿」，再点生成文案。</p>
+    <div class="status" id="statusLib"></div>
+    <p class="tip">点任意一条就直接出稿，不用再点按钮；生成后自动滚到结果，每条文案下面都有「做成视频」。</p>
   </div>
 
   <div id="skeletonBox"></div>
@@ -509,16 +511,22 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  // 选中一条 → 填进「选题出稿」并切回去。用户少打一遍字，才会真的用起来。
+  // 选中一条 = 直接出稿。用户点了库里的一条，期待的是看到文案，
+  // 不是把字填进另一个输入框再让他自己点一次生成。
   $('topicList').addEventListener('click', function (e) {
     var it = e.target.closest('.titem');
     if (!it) return;
     var t = libTopics[Number(it.getAttribute('data-i'))];
     if (!t) return;
+    Array.prototype.forEach.call($('topicList').querySelectorAll('.titem'), function (x) {
+      x.classList.toggle('on', x === it);
+    });
     $('topic').value = t.title;
+    setStatus('statusLib', '已选「' + t.title + '」，出稿中…');
     var tabBtn = document.querySelector('.tabs button[data-tab="topic"]');
     if (tabBtn) tabBtn.click();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    run({ mode: 'topic', topic: t.title });
+    setStatus('statusLib', '已出稿，结果在页面下方（带「做成视频」）', 'ok');
   });
 
   renderLib();
@@ -737,7 +745,7 @@
     var vbtn = e.target.closest('button[data-video]');
     if (vbtn) {
       var vi = Number(vbtn.getAttribute('data-video'));
-      var vr = results[vi];
+      var vr = (window.__lastResults || [])[vi];
       if (vr) {
         try { sessionStorage.setItem('hd_video_text', vr.text); } catch (err) {}
         location.href = './video.html';
