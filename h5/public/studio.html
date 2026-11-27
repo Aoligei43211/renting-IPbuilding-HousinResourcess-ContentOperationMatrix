@@ -232,7 +232,7 @@
       <div class="status" id="libStatus"></div>
     </div>
 
-    <div class="card" style="margin-top:12px">
+    <div class="card" style="margin-top:12px" id="modelCard">
       <p class="label">结构模型（点一个就按它写）</p>
       <div class="chips" id="modelChips"></div>
       <div id="modelBox" class="hint" style="margin-top:10px"></div>
@@ -534,7 +534,10 @@
     lib.dir = b.getAttribute('data-dir');
     lib.model = '';   // 换方向就回到「跟随方向」，避免还挂着上一个方向的模型
     renderLib();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // 原来只刷数据不位移，用户点「尬段子 / 递温度」看着像没反应。
+    // 滚到模型卡：方向换了、模型五/六跟着换，一眼能看见。
+    var card = $('modelCard');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   $('modelChips').addEventListener('click', function (e) {
