@@ -65,17 +65,28 @@ node scripts/cost-report.cjs --in-price 2 --out-price 8
 | 档位 | 谁收费 | 在哪充 / 怎么付 | 余额归零会怎样 |
 |---|---|---|---|
 | 零算力 | 没人收费 | 不用管 | 永远可用，飞行模式也能出稿 |
-| 云端增强（H5 同源代理） | 你自己的模型厂商 | DeepSeek：`platform.deepseek.com` → 充值（支付宝/微信）；月之暗面：`platform.moonshot.cn`；阿里百炼、火山方舟同理。充完把 Key 填进 `h5/.env` 的 `LLM_API_KEY`，重启服务 | `/api/llm` 返回 502（上游 402 额度不足），页面提示切回零算力 |
+| 云端增强（H5 同源代理） | 你自己的模型厂商 | DeepSeek：`platform.deepseek.com` 注册+实名 → API keys 创建 Key → 左侧充值（支付宝/微信）；月之暗面：`platform.moonshot.cn`；阿里百炼、火山方舟同理。充完把 Key 填进 `h5/.env` 的 `LLM_API_KEY`，重启服务 | `/api/llm` 返回 502（上游 402 额度不足），页面提示切回零算力 |
 | 云端增强（浏览器直填 Key） | 同上 | 同上；Key 只存本机 `localStorage` | 同上，报「额度不足」 |
 | 小程序云端增强 / 视频蒸馏 | WorkBuddy 云服务的免密钥模型配额（不填 Key） | 由平台按账号/云空间的配额控制，不是按次付费给厂商；额度用尽时在 WorkBuddy 控制台查看或提额 | 返回配额错误，工作台提示稍后再试 |
 
 `h5/.env` 三行就能换厂商，不绑死一家：
 
 ```
-LLM_BASE_URL=https://api.deepseek.com/v1
-LLM_MODEL=deepseek-chat
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-flash
 LLM_API_KEY=sk-xxxx
 ```
+
+**模型名坑**（2026-11-27 核对官方定价页）：`deepseek-chat` / `deepseek-reasoner` 已于 2026-07-24 停用，旧名调用会报模型不存在；当前用 `deepseek-flash`（V4.1-Flash）或 `deepseek-v4-pro`。DeepSeek 思考模式默认打开，推理 token 按输出价计费，项目代码已显式传 `thinking: {type:'disabled'}` 关闭它，温度参数也随之生效。
+
+**DeepSeek 官方价目**（人民币 / 百万 token，2026-11-27 查）：
+
+| 模型 | 输入·缓存命中 空闲/高峰 | 输入·未命中 空闲/高峰 | 输出 空闲/高峰 |
+|---|---|---|---|
+| `deepseek-flash` | 0.02 / 0.04 元 | 1 / 2 元 | 4 / 8 元 |
+| `deepseek-v4-pro` | 0.15 / 0.30 元 | 4.5 / 9 元 | 13.5 / 27 元 |
+
+高峰 = 北京时间工作日 9:00–12:00、14:00–18:00（法定节假日除外），其余时段空闲，空闲价是高峰的一半。把上面的用量表折进去：一次四平台文案（1.7k token）走 flash 约 **¥0.004（空闲）/ ¥0.008（高峰）**，抽帧蒸馏（8.4k token）约 ¥0.011 / ¥0.022；同样量走 pro 约 ¥0.015 / ¥0.029。厂商可能调价，以官方价格页为准。
 
 **不要**把 Key 写进 `public-config.js` 或任何 `public/` 下的文件——那些是浏览器可见的。
 

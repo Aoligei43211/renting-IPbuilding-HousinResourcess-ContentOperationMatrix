@@ -27,9 +27,11 @@ var promptLib = require('./public/prompt.js');
 
 var PORT = Number(process.env.PORT || 8080);
 var PUBLIC_DIR = path.join(__dirname, 'public');
-var BASE_URL = (process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1').replace(/\/+$/, '');
+// 2026-11-27：官方 base_url 是 https://api.deepseek.com；模型名已由 deepseek-chat 改为 deepseek-flash
+// （deepseek-chat 于 2026-07-24 停用），思考模式默认打开且推理 token 按输出价计费，这里显式关闭以省钱。
+var BASE_URL = (process.env.LLM_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
 var API_KEY = process.env.LLM_API_KEY || '';
-var MODEL = process.env.LLM_MODEL || 'deepseek-chat';
+var MODEL = process.env.LLM_MODEL || 'deepseek-flash';
 var MAX_BODY = 256 * 1024;
 
 var MIME = {
@@ -179,6 +181,7 @@ async function handleLLM(req, res) {
       },
       body: JSON.stringify({
         model: MODEL,
+        thinking: { type: 'disabled' }, // 非思考模式性价比更高；其他厂商的兼容接口会忽略该字段
         temperature: 0.8,
         messages: [
           { role: 'system', content: '你是房产/租房行业的短视频文案编辑，只输出 JSON。' },

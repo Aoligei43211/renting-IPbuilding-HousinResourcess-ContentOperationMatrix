@@ -159,7 +159,7 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v5 · 本地内核</div>
+    <div class="badge" id="badge">v6 · 1127</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -251,18 +251,19 @@
   <p>云端增强 = 调用一个「OpenAI 兼容」的大模型接口，按 token 计费，钱付给模型厂商，不经过本平台。</p>
   <div class="row">
     <p class="label">接口地址（OpenAI 兼容）</p>
-    <input id="cfgBase" type="text" placeholder="https://api.deepseek.com/v1" />
+    <input id="cfgBase" type="text" placeholder="https://api.deepseek.com" />
   </div>
   <div class="row">
     <p class="label">模型名</p>
-    <input id="cfgModel" type="text" placeholder="deepseek-chat" />
+    <input id="cfgModel" type="text" placeholder="deepseek-flash" />
   </div>
   <div class="row">
     <p class="label">API Key</p>
     <input id="cfgKey" type="password" placeholder="sk-..." />
   </div>
   <p class="hint" style="margin:10px 0 0;line-height:1.85">
-    充值在模型厂商自己的控制台：DeepSeek → platform.deepseek.com「充值」；月之暗面 → platform.moonshot.cn；阿里百炼 / 火山方舟同理。<br>
+    充值在模型厂商自己的控制台：DeepSeek → platform.deepseek.com（手机号注册 + 实名认证 → API keys 创建 Key → 左侧「充值」支付宝/微信）；月之暗面 → platform.moonshot.cn；阿里百炼 / 火山方舟同理。<br>
+    模型名填 <code>deepseek-flash</code>（当前 V4.1-Flash）；<code>deepseek-chat</code> 已于 2026-07-24 停用，填了会报「模型不存在」。<br>
     只填这里的话 Key 存在本机浏览器；要让所有人共用一把 Key，就配服务端 <code>h5/.env</code> 的 <code>LLM_API_KEY</code>（Key 不出服务器）。<br>
     这四项只影响「云端增强」，零算力模式永远免费、断网可用。
   </p>
@@ -689,7 +690,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
       body: JSON.stringify({
-        model: cfg.model || 'deepseek-chat',
+        model: cfg.model || 'deepseek-flash',
+        thinking: { type: 'disabled' }, // 关掉默认思考模式，推理 token 不按输出价计费
         messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
         temperature: 0.8
       })

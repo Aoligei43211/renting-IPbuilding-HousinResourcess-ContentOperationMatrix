@@ -999,6 +999,18 @@ var pubCfg = read('public-config.js');
 if (/endpoint:\s*'https:\/\//.test(pubCfg)) pass('云服务 endpoint 为 HTTPS');
 else warn('云服务 endpoint 非 HTTPS', '真机 request 会直接被微信拦截');
 
+// ---------- 6.6 云端增强模型名（2026-11-27）----------
+// DeepSeek 官方 2026-07-24 停用 deepseek-chat / deepseek-reasoner；
+// 默认值或文档留旧名，用户照着配会报「模型不存在」。
+var llmFiles = ['h5/server.js', 'h5/public/studio.html', 'h5/.env.example', 'h5/README.md', 'docs/COST.md'];
+var staleModel = llmFiles.filter(function (f) {
+  return /LLM_MODEL\s*=\s*deepseek-chat|LLM_MODEL\s*\|\|\s*'deepseek-chat'|cfg\.model\s*\|\|\s*'deepseek-chat'|placeholder="deepseek-chat"/.test(read(f));
+});
+var freshModel = /LLM_MODEL\s*\|\|\s*'deepseek-flash'/.test(read('h5/server.js')) &&
+  /cfg\.model\s*\|\|\s*'deepseek-flash'/.test(read('h5/public/studio.html'));
+if (!staleModel.length && freshModel) pass('云端增强默认模型为 deepseek-flash', 'deepseek-chat 已停用；服务端、设置面板与文档口径一致');
+else fail('云端增强模型名口径错误', '旧名残留：' + (staleModel.join(', ') || '无') + '；新默认齐全：' + freshModel);
+
 // ---------- 7. 可选能力 ----------
 var ff = cp.spawnSync('ffmpeg', ['-version'], { timeout: 3000, encoding: 'utf8' });
 if (!ff.error && ff.status === 0) pass('ffmpeg 可用（可直出 mp4）');

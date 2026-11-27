@@ -97,14 +97,34 @@ npm run start:h5      # http://localhost:8080
 复制 `h5/.env.example` 为 `h5/.env`，填三项后重启：
 
 ```
-LLM_BASE_URL=https://api.deepseek.com/v1
-LLM_MODEL=deepseek-chat
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-flash
 LLM_API_KEY=sk-xxxx
 ```
 
-**钱付给谁、在哪充**：云端增强不经过平台，也不收平台币，它就是你自己的模型厂商 API Key，按 token 计费。
-DeepSeek 在 `platform.deepseek.com` → 充值（支付宝/微信）；月之暗面 `platform.moonshot.cn`；阿里百炼、火山方舟同理。
+**模型名必须写 `deepseek-flash`**：官方已于 2026-07-24 停用 `deepseek-chat` / `deepseek-reasoner`，填旧名会报「模型不存在」。当前可选 `deepseek-flash`（V4.1-Flash，便宜）和 `deepseek-v4-pro`（贵，复杂推理才用）。代码已显式关闭默认思考模式——思考推理 token 按输出价计费，出文案没必要。
+
+### DeepSeek 注册 → 充值 → 能出稿（约 3 分钟）
+
+1. 打开 **https://platform.deepseek.com** 注册/登录。注意 `chat.deepseek.com` 的网页版账号与开放平台**不通用**，网页聊天免费、不用充值；只有 API 才计费。
+2. 「个人中心 → 实名认证」完成个人认证（不实名不能充值和创建 Key）。
+3. 左侧 **API keys** → 创建 API Key（名称随意，如 `hedong-h5`），复制 `sk-` 开头的完整字符串——**只显示这一次**。
+4. 左侧 **充值** → 选金额（档位以页面为准），支付宝/微信支付；也支持对公汇款。充值余额与赠送余额并存时先扣赠送余额，余额为零接口返回 402，**不会自动续费**。
+5. 填 Key：服务端在 `h5/.env` 的 `LLM_API_KEY` 填完重启 `node server.js`（全站共用一把 Key，Key 不出服务器）；或文案工作台点「云端增强」→ 设置面板填接口地址 `https://api.deepseek.com`、模型名 `deepseek-flash`、API Key，保存即用（只存本机浏览器）。
+6. 验证：生成一条文案，成功时结果上方显示本次 token 用量。报错对照：`401` = Key 错/复制不全；`402` = 余额不足；`模型不存在` = 模型名填了旧名；`501` = 服务端没配 Key。
+
+**钱付给谁**：云端增强不经过平台，也不收平台币，它就是你自己的模型厂商 API Key，按 token 计费。
 `LLM_BASE_URL` 换成哪家，就去哪家控制台充 —— 平台侧没有「充值算力」这个入口，也不需要。
+
+### DeepSeek 当前价格（官方 2026-11-27，人民币 / 百万 token）
+
+| 模型 | 输入·缓存命中（空闲 / 高峰） | 输入·未命中（空闲 / 高峰） | 输出（空闲 / 高峰） |
+|---|---|---|---|
+| `deepseek-flash` | ¥0.02 / ¥0.04 | ¥1 / ¥2 | ¥4 / ¥8 |
+| `deepseek-v4-pro` | ¥0.15 / ¥0.30 | ¥4.5 / ¥9 | ¥13.5 / ¥27 |
+
+高峰 = 北京时间**工作日 9:00–12:00、14:00–18:00**（不含法定节假日），其余时段（含周末、节假日全天）为空闲，空闲价是高峰的一半。
+本工作台一次四平台出稿约 1.7k token（输入 0.9k + 输出 0.8k）：flash 空闲约 **¥0.004/条**、高峰约 ¥0.008/条；100 条约 ¥0.4–0.8。同样量走 pro 约 ¥0.015/条。详细用量见 `docs/COST.md`。价格由厂商调整，以控制台/官方价格页为准。
 
 不填也能用——`/api/llm` 会返回 501，页面提示「先用零算力模式」，不影响出稿。
 
@@ -200,7 +220,7 @@ h5/
 
 两个**看起来像**写死、其实不是的地方，别误改：
 
-- `server.js` 里 `LLM_BASE_URL` 默认 `https://api.deepseek.com/v1`——只是默认值，`h5/.env` 或环境变量可覆盖；不填 key 时 `/api/llm` 返回 501，页面自动只用零算力模式。
+- `server.js` 里 `LLM_BASE_URL` 默认 `https://api.deepseek.com`、`LLM_MODEL` 默认 `deepseek-flash`——只是默认值，`h5/.env` 或环境变量可覆盖；不填 key 时 `/api/llm` 返回 501，页面自动只用零算力模式。
 - `h5/package.json` 的 `"build": "node ../scripts/build-h5.cjs"`——**只给本地开发用**，指向工程根目录。发布沙箱只跑 `npm start`，不会碰它；但如果把 `h5/` 单独拷出去，这条脚本会失效，改模板请在工程根目录跑 `npm run build:h5`。
 
 ## 发布网页会改掉小程序预览的目录（每次发布后必看）
