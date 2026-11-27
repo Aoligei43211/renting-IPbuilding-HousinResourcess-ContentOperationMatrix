@@ -175,8 +175,8 @@ async function main() {
     const row = Object.assign({}, r);
     if (ownerId) {
       row.owner_id = ownerId;
-      const oldPrefix = 'runtime/shared/' + (meta.uid || '') + '/';
-      const newPrefix = 'runtime/shared/' + ownerId + '/';
+      const oldPrefix = 'shared/' + (meta.uid || '') + '/';
+      const newPrefix = 'shared/' + ownerId + '/';
       row.images = row.images.map((p) => p.replace(oldPrefix, newPrefix));
     }
     try {
@@ -185,7 +185,9 @@ async function main() {
           const local = path.join(IMG_DIR, path.basename(p));
           if (!fs.existsSync(local)) continue;
           const body = fs.readFileSync(local);
-          await request(OBJ + p, 'POST', body, Object.assign({}, auth, {
+          // REST 上传 URL 要带 bucket 段 runtime/，但存进房源的 path 不能带（SDK 签名只认 shared/...）
+          const uploadPath = p.indexOf('runtime/') === 0 ? p : 'runtime/' + p;
+          await request(OBJ + uploadPath, 'POST', body, Object.assign({}, auth, {
             'Content-Type': 'image/jpeg', 'x-upsert': 'false',
             'Content-Length': String(body.length),
           }));

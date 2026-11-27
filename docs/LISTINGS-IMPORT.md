@@ -9,7 +9,7 @@
 | 房源数据（323 套） | `data/imported-listings/chenli-2026-11-27.json` | 含 `meta` / `stations`（80 条小区→站名）/ `listings`（323 条完整字段） |
 | 一键上架脚本 | `scripts/import-listings.cjs` | 幂等、自动审核上架、支持换账号 |
 | 本地压缩图（256MB） | `C:\Users\Administrator\WorkBuddy\_local-assets\chenli-imgs-2026-11-27\` | **不入 Git、不入存档**；只有重传图片时才用 |
-| 云端原图 | `runtime/shared/<uid>/listings/image/chenli_<序号>_<n>.jpg` | 2135 张已上传，路径写进数据包的 `images` 字段 |
+| 云端原图 | `shared/<uid>/listings/image/chenli_<序号>_<n>.jpg` | 2135 张已上传，路径写进数据包的 `images` 字段。**必须是 `shared/` 开头，不能带 `runtime/`**——SDK 签名接口只认 `shared/...`，写成 `runtime/shared/...` 会导致列表和详情全部「无图」（2026-11-27 踩过并已修复） |
 
 标题格式：`<小区>·<房间>｜近<线路><站>站`，站名直接写进标题，搜站名即可筛到（H5 的 `near` 按标题匹配）。
 身份口径：`出租 · 托管机构`（`vertical=rental`、`publisher_type=operator`、`publisher_kind=org`）。

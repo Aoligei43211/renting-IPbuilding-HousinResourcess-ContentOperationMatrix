@@ -342,6 +342,16 @@
       .then(function (r) { return r || []; });
   }
 
+  // 管理员看全部房源（含已上架/已下架），按状态筛选，用来核验与改内容
+  function adminListings(status) {
+    var qs = { select: '*', order: 'updated_at.desc', limit: '200' };
+    if (status === 'pending') qs.audit_status = 'eq.pending';
+    else if (status === 'approved') qs.audit_status = 'eq.approved';
+    else if (status === 'online') { qs.status = 'eq.published'; qs.audit_status = 'eq.approved'; }
+    else if (status === 'offline') qs.status = 'eq.offline';
+    return request('listings?' + q(qs)).then(function (r) { return r || []; });
+  }
+
   function auditListing(id, pass, note) {
     var u = currentUser() || {};
     var body = {
@@ -541,6 +551,7 @@
 
   function fmtPrice(l) {
     if (!l) return '';
+    if (l.price === null || l.price === undefined || l.price === '') return '面议';
     var p = Number(l.price);
     if (!isFinite(p)) return '面议';
     var unit = l.price_unit || (l.vertical === 'property' ? '万元' : '元/月');
@@ -622,6 +633,7 @@
     updateListing: updateListing,
     deleteListing: deleteListing,
     pendingListings: pendingListings,
+    adminListings: adminListings,
     auditListing: auditListing,
     myPoints: myPoints,
     myLedger: myLedger,

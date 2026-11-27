@@ -135,6 +135,11 @@
   var A = window.HDApi, S = (window.HD && HD.schema) || {}, F = S.LISTING_FIELDS || {};
   var $ = function (id) { return document.getElementById(id); };
 
+  // 编辑模式：?edit=<id> 时回填原房源，提交走 updateListing（改内容自动回待审核）
+  var editId = (function () {
+    var m = location.search.match(/[?&]edit=(\d+)/);
+    return m ? m[1] : '';
+  })();
   var state = {
     vertical: 'rental',
     publisherKey: (function () {
@@ -315,8 +320,11 @@
     var city = $('fCity').value;
     if (!city) throw new Error('请选择城市');
     if (!title) throw new Error('请填写标题');
-    if (!price || !/^\d+(\.\d+)?$/.test(price)) throw new Error('价格请填数字');
-    if (!area || !/^\d+(\.\d+)?$/.test(area)) throw new Error('面积请填数字');
+    // 编辑已有房源允许留空（批量导入的批次价格/面积缺失，显示「面议」）；新发布仍要求填数字
+    if (price && !/^\d+(\.\d+)?$/.test(price)) throw new Error('价格请填数字');
+    if (area && !/^\d+(\.\d+)?$/.test(area)) throw new Error('面积请填数字');
+    if (!editId && !price) throw new Error('价格请填数字');
+    if (!editId && !area) throw new Error('面积请填数字');
     if (!$('fPledge').checked) throw new Error('请先勾选真实性承诺');
 
     var payload = {
@@ -331,9 +339,9 @@
       lat: state.geo ? state.geo.lat : null,
       lng: state.geo ? state.geo.lng : null,
       title: title,
-      price: Number(price),
+      price: price === '' ? null : Number(price),
       price_unit: rental ? '元/月' : '万元',
-      area: Number(area),
+      area: area === '' ? null : Number(area),
       area_type: $('fAreaType').value,
       rooms: $('fRooms').value,
       floor: $('fFloor').value.trim(),
@@ -351,6 +359,50 @@
     };
     if (payload.evidence_type === 'verify_code') payload.verify_code = payload.evidence_no;
     return payload;
+  }
+
+  // 编辑模式回填：把已有房源字段填回表单（含图片签名、身份、坐标）
+  async function loadForEdit() {
+    if (!editId) return;
+    var l;
+    try { l = await A.getListing(editId); }
+    catch (e) { setStatus('加载房源失败：' + (e.message || ''), 'err'); return; }
+    if (!l) return setStatus('房源不存在', 'err');
+    state.vertical = l.vertical === 'property' ? 'property' : 'rental';
+    state.publisherKey = l.publisher_type || state.publisherKey;
+    state.facilities = A.parseJsonArray(l.facilities).filter(Boolean);
+    state.geo = (l.lat != null && l.lng != null) ? { lat: Number(l.lat), lng: Number(l.lng) } : null;
+    buildVerticalChips();
+    buildPublisherChips();
+    Array.prototype.forEach.call($('facilityChips').querySelectorAll('[data-fac]'), function (b) {
+      b.classList.toggle('on', state.facilities.indexOf(b.getAttribute('data-fac')) >= 0);
+    });
+    $('fCity').value = l.city || '';
+    syncDistricts();
+    $('fDistrict').value = l.district || '';
+    $('fCommunity').value = l.community_name || '';
+    $('fTitle').value = l.title || '';
+    $('fPrice').value = l.price == null ? '' : l.price;
+    $('fArea').value = l.area == null ? '' : l.area;
+    $('fFloor').value = l.floor || '';
+    $('fDesc').value = l.description || '';
+    $('fEvidenceNo').value = l.evidence_no || '';
+    $('fEvidenceType').value = l.evidence_type || '';
+    $('fPriceValid').value = l.price_valid_until || '';
+    var selSet = function (id, v) { var el = $(id); if (v && el.querySelector('option[value="' + v + '"]')) el.value = v; };
+    selSet('fAreaType', l.area_type); selSet('fRooms', l.rooms);
+    selSet('fOrientation', l.orientation); selSet('fDecoration', l.decoration);
+    selSet('fMoveIn', l.move_in);
+    // 图片：路径回填 + 换签名链接才能显示
+    var paths = A.parseJsonArray(l.images);
+    if (paths.length) {
+      var map = await A.signedUrls(paths.slice(0, 6));
+      state.images = paths.slice(0, 6).map(function (p) { return { path: p, url: map[p] || '' }; });
+      renderThumbs();
+    }
+    $('btnSubmit').textContent = '保存修改，重新核验';
+    $('btnGeoClear').hidden = !state.geo;
+    setStatus('编辑模式：保存后内容变更会自动回到待审核，管理员重新核验通过才会再次上架。', 'ok');
   }
 
   $('btnSubmit').onclick = async function () {
@@ -420,8 +472,15 @@
         audit_status: 'pending',
         audit_note: ''
       };
-      await A.createListing(row);
-      setStatus('已提交，等待管理员审核。审核通过后才会上架，可在「我的房源」里看进度。', 'ok');
+      if (editId) {
+        // 编辑：不带 status/audit_status，服务端内容变更会自动回退待审核（防低价引流）
+        delete row.status; delete row.audit_status; delete row.audit_note;
+        await A.updateListing(editId, row);
+        setStatus('已保存，内容变更后自动回到待审核，管理员核验通过才会再次上架。', 'ok');
+      } else {
+        await A.createListing(row);
+        setStatus('已提交，等待管理员审核。审核通过后才会上架，可在「我的房源」里看进度。', 'ok');
+      }
       setTimeout(function () { location.href = './manage.html'; }, 1200);
     } catch (e) {
       btn.disabled = false;
@@ -452,10 +511,15 @@
     var allowed = await A.canPublish();
     $('form').hidden = !allowed;
     if (allowed) {
-      $('gate').innerHTML = '<div class="card" style="background:var(--blue-soft);border:1px solid var(--blue)">' +
-        '<b>提交后进入审核</b>' +
-        '<p class="hint" style="margin:6px 0 0">管理员核对真实性后上架。审核期间房源不对外展示；通过后你可以在「我的房源」里上下架、改价。</p>' +
-        '</div>';
+      $('gate').innerHTML = editId
+        ? '<div class="card" style="background:var(--blue-soft);border:1px solid var(--blue)">' +
+          '<b>编辑已有房源</b>' +
+          '<p class="hint" style="margin:6px 0 0">保存后内容变更会自动回到待审核，管理员重新核验通过才会再次上架。</p></div>'
+        : '<div class="card" style="background:var(--blue-soft);border:1px solid var(--blue)">' +
+          '<b>提交后进入审核</b>' +
+          '<p class="hint" style="margin:6px 0 0">管理员核对真实性后上架。审核期间房源不对外展示；通过后你可以在「我的房源」里上下架、改价。</p>' +
+          '</div>';
+      if (editId) await loadForEdit();
       return;
     }
     $('gate').innerHTML = '<div class="card gate">' +

@@ -45,6 +45,7 @@
   }
 
   function money(l) {
+    if (l.price === null || l.price === undefined || l.price === '') return '面议';
     var p = Number(l.price);
     if (!isFinite(p)) return '面议';
     return p + (l.price_unit || (l.vertical === 'property' ? '万元' : '元/月'));
@@ -71,6 +72,9 @@
     $('list').innerHTML = rows.map(function (l) {
       var st = stateOf(l);
       var acts = [];
+      // 详情/编辑：卡片本身不可点，显式给入口（看完整内容+图片、改字段）
+      acts.push('<a class="btn" href="./detail.html?id=' + l.id + '">查看详情</a>');
+      acts.push('<a class="btn" href="./publish.html?edit=' + l.id + '">编辑</a>');
       if (st.key === 'rejected') acts.push('<button class="btn" data-act="resubmit" data-id="' + l.id + '">改完重新提交</button>');
       // 只有审核通过的房源才能自己上架 / 下架；待审核的按钮直接不给，避免点了报错
       if (st.key === 'on') acts.push('<button class="btn" data-act="off" data-id="' + l.id + '">下架</button>');

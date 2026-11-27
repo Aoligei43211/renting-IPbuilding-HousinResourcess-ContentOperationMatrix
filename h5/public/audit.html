@@ -15,6 +15,7 @@
   </header>
 
   <div id="gate"></div>
+  <div class="chips" id="filters"></div>
   <div class="list" id="list"></div>
   <div class="status" id="status"></div>
 </div>
@@ -31,6 +32,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var rows = [];
   var profile = null;
+  var filter = 'pending';
 
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
   A.tabs('me');
@@ -38,13 +40,20 @@
   function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
 
   function money(l) {
+    if (l.price === null || l.price === undefined || l.price === '') return '面议';
     var p = Number(l.price);
     return isFinite(p) ? p + (l.price_unit || '') : '面议';
   }
 
   function render() {
+    $('filters').innerHTML = [
+      { k: 'pending', n: '待核验' }, { k: 'online', n: '已上架' },
+      { k: 'approved', n: '已通过' }, { k: 'offline', n: '已下架' }, { k: 'all', n: '全部' }
+    ].map(function (f) {
+      return '<button class="chip' + (filter === f.k ? ' on' : '') + '" data-f="' + f.k + '">' + f.n + '</button>';
+    }).join('');
     if (!rows.length) {
-      $('list').innerHTML = '<div class="empty">没有待核验的房源。<br>新发布的房源会先出现在这里。</div>';
+      $('list').innerHTML = '<div class="empty">这个状态下没有房源。<br>切换上面的筛选看看，或等新房源发布。</div>';
       return;
     }
     $('list').innerHTML = rows.map(function (l) {
@@ -65,8 +74,11 @@
         (imgs.length ? '<div class="thumbs" data-imgs="' + A.esc(imgs.join('|')) + '">' +
           imgs.map(function () { return '<div class="thumb"></div>'; }).join('') + '</div>' : '') +
         '<div class="btn-row" style="margin-top:2px">' +
-          '<button class="btn" data-act="pass" data-id="' + l.id + '">通过并上架</button>' +
-          '<button class="btn danger" data-act="reject" data-id="' + l.id + '">驳回</button>' +
+          '<a class="btn" href="./detail.html?id=' + l.id + '">查看详情</a>' +
+          '<a class="btn" href="./publish.html?edit=' + l.id + '">编辑</a>' +
+          (l.audit_status === 'pending' ?
+            '<button class="btn" data-act="pass" data-id="' + l.id + '">通过并上架</button>' +
+            '<button class="btn danger" data-act="reject" data-id="' + l.id + '">驳回</button>' : '') +
         '</div>' +
       '</div>';
     }).join('');
@@ -88,12 +100,19 @@
 
   async function load() {
     try {
-      rows = await A.pendingListings();
+      rows = await A.adminListings(filter);
       render();
     } catch (e) {
       setStatus('加载失败：' + (e.message || ''), 'err');
     }
   }
+
+  $('filters').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-f]');
+    if (!b) return;
+    filter = b.getAttribute('data-f');
+    load();
+  });
 
   $('list').addEventListener('click', async function (e) {
     var b = e.target.closest('[data-act]');

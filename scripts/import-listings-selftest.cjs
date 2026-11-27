@@ -35,9 +35,11 @@ ck('标题全带「近 X 号线 XX 站」', noStation.length === 0, noStation.le
 const noImage = rows.filter(function (r) { return !Array.isArray(r.images) || !r.images.length; });
 ck('每套都有云端图片路径', noImage.length === 0, noImage.length + ' 条缺图');
 const badPath = rows.filter(function (r) {
-  return (r.images || []).some(function (p) { return p.indexOf('runtime/shared/' + meta.uid + '/listings/image/') !== 0; });
+  return (r.images || []).some(function (p) { return p.indexOf('shared/' + meta.uid + '/listings/image/') !== 0; });
 });
-ck('图片路径统一在当前账号下', badPath.length === 0, badPath.length + ' 条路径异常');
+ck('图片路径是 shared/<uid>/（SDK 签名可识别）', badPath.length === 0, badPath.length + ' 条路径异常');
+const withRuntime = JSON.stringify(rows).indexOf('runtime/shared/');
+ck('图片路径不带 runtime/ 前缀（否则签名失败无图）', withRuntime < 0);
 
 const wrongIdentity = rows.filter(function (r) {
   return r.vertical !== 'rental' || r.publisher_type !== 'operator' || r.publisher_kind !== 'org';
@@ -57,6 +59,25 @@ ck('上架脚本支持 dry-run', src.indexOf('--dry-run') >= 0);
 ck('上架脚本按首张图片名幂等', src.indexOf('existing.has(key)') >= 0 && src.indexOf('chenli_(\\d+_\\d+)\\.jpg') >= 0);
 ck('上架脚本会审核上架', src.indexOf("audit_status: 'approved'") >= 0);
 ck('上架脚本带 Origin 头', src.indexOf("'Origin': ORIGIN") >= 0 || src.indexOf('Origin: ORIGIN') >= 0);
+
+// ---- H5 展示/编辑链路（用户 11-27 报的三个问题，防回归）----
+function readFile(rel) {
+  try { return fs.readFileSync(path.join(root, rel), 'utf8'); } catch (e) { return ''; }
+}
+var manageSrc = readFile('h5/public/manage.html');
+var auditSrc = readFile('h5/public/audit.html');
+var publishSrc = readFile('h5/public/publish.html');
+var indexSrc = readFile('h5/public/index.html');
+var appSrc = readFile('h5/public/app.js');
+ck('我的房源有「查看详情」入口', manageSrc.indexOf('detail.html?id=') >= 0);
+ck('我的房源有「编辑」入口', manageSrc.indexOf('publish.html?edit=') >= 0);
+ck('后台核验页可按状态筛选房源', auditSrc.indexOf('adminListings(filter)') >= 0 && auditSrc.indexOf("k: 'online'") >= 0);
+ck('后台在架房源也有详情/编辑入口', auditSrc.indexOf('detail.html?id=') >= 0 && auditSrc.indexOf('publish.html?edit=') >= 0);
+ck('发布页支持 ?edit= 编辑模式', publishSrc.indexOf("edit=(\\d+)") >= 0 && publishSrc.indexOf('A.updateListing(editId') >= 0);
+ck('编辑模式价格/面积可留空（面议）', publishSrc.indexOf("!editId && !price") >= 0);
+ck('价格为空显示「面议」而非 0元', appSrc.indexOf("l.price === null || l.price === undefined || l.price === ''") >= 0);
+ck('列表首图走签名链接', indexSrc.indexOf('data-cover') >= 0 && indexSrc.indexOf('A.signedUrls') >= 0);
+ck('管理员可查全部房源的 API 存在', appSrc.indexOf('function adminListings') >= 0);
 
 console.log('PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail ? 1 : 0);

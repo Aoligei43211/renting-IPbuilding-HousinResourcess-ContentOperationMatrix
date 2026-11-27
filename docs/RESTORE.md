@@ -105,6 +105,16 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 - **本地压缩图**（256MB）移到 `C:\Users\Administrator\WorkBuddy\_local-assets\chenli-imgs-2026-11-27\`，不入 Git / 存档（pack-archive 会打包项目内文件，放项目外避免体积爆炸）。云端原图已在，正常上架不需要本地图。
 - **自检接入 `npm test`**：`scripts/import-listings-selftest.cjs` 16 项（数量/meta/幂等键/站名/图片路径/身份口径/价格留空/脚本逻辑）。
 
+#### 2026-11-27 晚补 3：H5 管理员三个问题修复
+
+用户用管理员身份打开 H5 报三个问题，均已修 + 已覆盖发布（链接不变）：
+
+- **搜到的房源点开无图**：根因是导入的图片路径写成 `runtime/shared/...`，而 SDK `createSignedUrls` 要求路径以 `shared/` 开头（`v()` 校验会抛错 → `signedUrls` 返回空 → 显示「无图」）。已把数据包与云端 323 条房源的 images 字段批量替换为 `shared/...`（云端对象真实路径本就是 `shared/...`，只改字段不动文件）。SQL 注入 owner 身份：`do $$ begin perform set_config('request.jwt.claim.sub','<owner_uid>',true); update ...; end $$`，否则 `lst_is_admin()` 为 false 被闸门拦。
+- **「我的房源」打不开内容/改不了**：`manage.html` 卡片原本只有下架/改价/删除，没有详情/编辑入口。加了「查看详情」（跳 `detail.html?id=`）和「编辑」（跳 `publish.html?edit=`）。`publish.html` 新增 `?edit=` 回填模式，提交走 `updateListing`，价格/面积可留空（批量房显示「面议」）。
+- **后台看不到在架房源**：`audit.html` 原来只查 `pendingListings()`，这批房源已直接 approved 所以空白。新增 `A.adminListings(status)` + 状态筛选（待核验/已上架/已通过/已下架/全部），每条都带详情/编辑入口，待审核才显示通过/驳回。
+- **顺带修「0元/月」**：`fmtPrice` / manage / audit 的 `money()` 把 `Number(null)=0` 当价格，显示「0元/月」；改为 null/空 → 「面议」。
+- 自检从 16 项扩到 26 项（新增 H5 展示/编辑链路断言）。npm test 全绿、doctor 74 passed。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。
