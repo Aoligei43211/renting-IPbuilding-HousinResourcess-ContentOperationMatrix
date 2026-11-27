@@ -123,6 +123,15 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 - **防回退**：doctor 新增断言「云端增强默认模型为 deepseek-flash」，扫描 5 处口径。npm test 全绿、doctor **75 passed / 0 failed**。
 - **线上 H5 注意**：本轮改了 `h5/public/studio.html`，需重新发布才会让线上设置面板显示新提示；未发布前用零算力或手动填 `deepseek-flash` 不受影响。
 
+#### 2026-11-27 晚补 5：H5 编辑被门禁拦 + 图片空白（两个根因）
+
+用户反馈：管理员身份打开 H5，房源详情仍无图；「我的房源」和「房源核验」点编辑都进不去，发布页显示「当前账号不能发布」。线上页面已确认是修复版（编辑入口、签名代码都在），所以不是漏发布，而是两个独立的根因：
+
+1. **登录态恢复竞态（前端）**：`h5/public/app.js` 的 `authToken()` 只读 `HDAuth.getState().signedIn` 和 `getToken()`；页面刚打开时 SDK 还在异步恢复会话，此时两者都是空 —— 已登录管理员被 `canPublish()` 判为 false，图片签名 `createSignedUrls` 也静默失败返回空 map。页面后来显示「已登录」时，门禁与签名早已执行完。修复：`authToken()` 与 `signedUrls()` 先 `await HDAuth.ready`（只等一次、防递归），再做判定/签名。doctor 新增断言「H5 鉴权与图片签名等待登录态就绪」。
+2. **无档案账号被准入拒绝（云端）**：`auth.users` 里手机号 `13167921819` 有账号，但 `public.profiles` 没有对应行；脚本 13 的 `can_publish()` 要求 `profiles` 存在且 active，于是这类账号即使登录也不能发布/编辑。新增脚本 14 `server/db/2026-11-27-can-publish-any-login.sql`：**已生产执行**，`can_publish()` 改为「登录且未被显式停用」（无档案视为新用户），审核上架闸门 `listings_publish_gate` 完全不动。
+
+验证：`npm test` 全绿、doctor **76 passed / 0 failed**。注意本轮改了 `h5/public/app.js`，**必须重新发布 H5** 才能让线上生效；云端脚本 14 已即时生效。云端存储里的 2135 张 `chenli_*.jpg` 实际存在、路径与数据库一致（此前已核实），无需重传图片。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。

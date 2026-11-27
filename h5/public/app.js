@@ -30,8 +30,14 @@
   var tokenCache = { value: '', at: 0 };
   var TOKEN_TTL = 60000;
 
-  function authToken(force) {
+  function authToken(force, waited) {
     if (!global.HDAuth) return Promise.resolve('');
+    // 页面刚打开时 SDK 还在异步恢复会话：此时 signedIn=false、getToken() 拿不到令牌。
+    // 曾因此把「已登录的管理员」误判为不能发布/不能编辑，图片签名也静默失败。
+    // 必须先等 ready（只等一次，避免递归），再做权限判定和签名。
+    if (!waited && global.HDAuth.ready) return Promise.resolve(global.HDAuth.ready)
+      .catch(function () {})
+      .then(function () { return authToken(force, true); });
     var st = global.HDAuth.getState();
     if (!st || !st.signedIn) { tokenCache = { value: '', at: 0 }; return Promise.resolve(''); }
     if (!force && tokenCache.value && Date.now() - tokenCache.at < TOKEN_TTL) {
@@ -500,6 +506,10 @@
   // ---------- 图片：上传与签名链接 ----------
   // 存储桶是私有的，路径不能直接当 URL 用；展示前必须换签名链接（默认 1 小时）。
   async function signedUrls(paths, ttl) {
+    // 与 authToken 同理：会话没恢复完就签名，SDK 没带令牌会静默失败，图片全空。
+    if (global.HDAuth && global.HDAuth.ready) {
+      try { await global.HDAuth.ready; } catch (e) { /* 恢复失败时仍按未登录处理 */ }
+    }
     var c = global.HDAuth && global.HDAuth.getCloud ? global.HDAuth.getCloud() : null;
     var list = (paths || []).filter(Boolean);
     if (!c || !list.length) return {};

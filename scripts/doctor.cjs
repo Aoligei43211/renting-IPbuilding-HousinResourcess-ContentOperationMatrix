@@ -1011,6 +1011,15 @@ var freshModel = /LLM_MODEL\s*\|\|\s*'deepseek-flash'/.test(read('h5/server.js')
 if (!staleModel.length && freshModel) pass('云端增强默认模型为 deepseek-flash', 'deepseek-chat 已停用；服务端、设置面板与文档口径一致');
 else fail('云端增强模型名口径错误', '旧名残留：' + (staleModel.join(', ') || '无') + '；新默认齐全：' + freshModel);
 
+// ---------- 6.7 H5 登录态竞态（2026-11-27 线上故障）----------
+// 页面刚打开时 SDK 还在恢复会话，直接读 signedIn/getToken 会拿到空值，
+// 导致已登录管理员被判「不能发布」、图片签名静默失败。必须先等 HDAuth.ready。
+var h5App = read('h5/public/app.js');
+var waitsReady = /function authToken\(force, waited\)[\s\S]{0,260}HDAuth\.ready/.test(h5App) &&
+  /async function signedUrls[\s\S]{0,260}HDAuth\.ready/.test(h5App);
+if (waitsReady) pass('H5 鉴权与图片签名等待登录态就绪', 'authToken / signedUrls 先 await HDAuth.ready，避免已登录账号被误判与图片空白');
+else fail('H5 存在登录态竞态', 'authToken / signedUrls 未等 HDAuth.ready，已登录用户可能不能编辑、看不到图片');
+
 // ---------- 7. 可选能力 ----------
 var ff = cp.spawnSync('ffmpeg', ['-version'], { timeout: 3000, encoding: 'utf8' });
 if (!ff.error && ff.status === 0) pass('ffmpeg 可用（可直出 mp4）');
