@@ -115,6 +115,14 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 - **顺带修「0元/月」**：`fmtPrice` / manage / audit 的 `money()` 把 `Number(null)=0` 当价格，显示「0元/月」；改为 null/空 → 「面议」。
 - 自检从 16 项扩到 26 项（新增 H5 展示/编辑链路断言）。npm test 全绿、doctor 74 passed。
 
+#### 2026-11-27 晚补 4：云端增强模型名与 DeepSeek 充值说明
+
+- **旧模型名已失效**：DeepSeek 官方 `deepseek-chat` / `deepseek-reasoner` 于 2026-07-24 停用，项目里 `server.js` 默认值、`studio.html` 设置面板 placeholder / 兜底、`.env.example`、README 与 COST 文档原本还写旧名，照配会报「模型不存在」。已统一改为 `deepseek-flash`（V4.1-Flash），接口地址按官方改为 `https://api.deepseek.com`。
+- **默认关闭思考模式**：DeepSeek 思考模式默认打开、推理 token 按输出价计费；服务端代理与浏览器直连都显式传 `thinking: {type:'disabled'}`，temperature 也随之生效。其他厂商兼容接口会忽略该字段。
+- **文档补齐**：`h5/README.md` 新增 DeepSeek 注册 → 实名 → 创建 Key → 充值（支付宝/微信）→ 填 Key → 验证的 6 步操作和报错对照（401/402/501/模型不存在）；`docs/COST.md` 补官方价目表（flash 空闲输入未命中 ¥1 / 输出 ¥4 每百万 token，高峰翻倍）与按真实用量的折算（四平台一次约 ¥0.004）。
+- **防回退**：doctor 新增断言「云端增强默认模型为 deepseek-flash」，扫描 5 处口径。npm test 全绿、doctor **75 passed / 0 failed**。
+- **线上 H5 注意**：本轮改了 `h5/public/studio.html`，需重新发布才会让线上设置面板显示新提示；未发布前用零算力或手动填 `deepseek-flash` 不受影响。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。
