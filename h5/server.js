@@ -162,7 +162,8 @@ async function handleLLM(req, res) {
       topic: body.topic,
       sourceText: body.sourceText,
       platforms: body.platforms,
-      style: body.style
+      style: body.style,
+      persona: body.persona || null
     });
   } catch (e) {
     return sendJson(res, 400, { error: '参数不完整：' + e.message });

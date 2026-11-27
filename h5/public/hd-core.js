@@ -149,6 +149,34 @@ const SKELETONS = [
     ],
   },
   {
+    key: 'number',
+    name: '数字反差式',
+    essence: '第一句就把数字和结论砸出来，留住划走的人',
+    hooks: [
+      { s: '看了 {num} 套，{pain} 这一条就筛掉一半。', t: ['douyin', 'kuaishou'] },
+      { s: '{num} 套看下来，结论先给你：先别急着交定金。', t: ['douyin', 'sph'] },
+      { s: '{num} 个坑，只有第 3 个会让你多掏一个月房租。', t: ['xhs', 'sph'] },
+      { s: '我按 {num} 条标准筛了一遍，{pain} 是第一条。', t: ['xhs'] },
+    ],
+    bodies: [
+      [
+        '第一套，{pain}，当场就排除了。',
+        '第二套看着不错，{tips1}这一项没问清楚，我不敢让你签。',
+        '剩下的那套，{sell}；缺点也摆在明面上，{tips2}要提前确认。',
+      ],
+      [
+        '{num} 套里，最容易踩的是{pain}。',
+        '房东说得再好，{doc}上没写的，都不算数。',
+        '所以我的顺序是：先看{moveIn}，再问{tips3}，最后才谈价格。',
+      ],
+      [
+        '为什么最后只推荐一套？因为{audience}真正要的，就那几样。',
+        '通勤、采光、{tips1}，三样缺一样，住进去就别扭。',
+        '剩下的差别，都在价格里，不在房子上。',
+      ],
+    ],
+  },
+  {
     key: 'list',
     name: '数字清单式',
     essence: '用具体数字增强可信度',
@@ -380,11 +408,13 @@ const SEGMENTS = {
 };
 
 // 平台装饰：同一个骨架在不同平台要长得不一样
+// maxChars：平台口播/阅读的实际舒适上限。抖音、快手按「一条口播念完」控，
+// 小红书按长图文控，视频号居中。超上限由 local-copy 的 trimTo 按整句裁剪，不硬切字。
 const PLATFORM_STYLE = {
-  xhs: { emoji: ['✅', '💡', '⚠️', '📌'], split: false, tags: 5, extraTag: '#干货分享' },
-  douyin: { emoji: [], split: true, tags: 3, extraTag: '#涨知识' },
-  sph: { emoji: [], split: false, tags: 3, extraTag: '#生活感悟' },
-  kuaishou: { emoji: [], split: true, tags: 3, extraTag: '#实在人' },
+  xhs: { emoji: ['✅', '💡', '⚠️', '📌'], split: false, tags: 5, extraTag: '#干货分享', maxChars: 900 },
+  douyin: { emoji: [], split: true, tags: 3, extraTag: '#涨知识', maxChars: 220 },
+  sph: { emoji: [], split: false, tags: 3, extraTag: '#生活感悟', maxChars: 600 },
+  kuaishou: { emoji: [], split: true, tags: 3, extraTag: '#实在人', maxChars: 200 },
 };
 
 // 合规软化表：命中硬红线时先替换再重扫，避免整条被兜底话术覆盖
@@ -433,6 +463,7 @@ const SOFTEN = [
 
 // 本地骨架识别关键词（蒸馏用，替代模型判断）
 const SKELETON_SIGNALS = [
+  { key: 'number', label: '数字反差式', words: ['只有', '结论', '剩下', '筛'], regex: /\d+\s*(套|个坑|条|步)/, weight: 2.4 },
   { key: 'list', label: '数字清单式', words: ['条', '点', '步', '清单', '总结', '第一', '第二', '第三'], regex: /\d/, weight: 1.6 },
   { key: 'avoid', label: '避坑警告式', words: ['别', '千万', '不要', '避坑', '坑', '后悔', '注意', '警惕'], weight: 2 },
   { key: 'contrast', label: '对比反差式', words: ['对比', '以前', '现在', '反而', '却', '差别', '不同', 'vs'], weight: 1.7 },
@@ -954,6 +985,60 @@ const DAILY_RHYTHM = [
   '所有视频结尾软性引导，主页挂留资入口',
 ];
 
+// ============ 六、人设三件套（固定开场 / 固定收尾 / 互动指令）============
+// IP 靠「重复」被记住。100 条内容如果每条的结尾都不一样，观众记不住你是谁。
+// 这三段不塞进正文（正文由骨架生成、受合规约束），而是作为「口播提示」附在结果卡上，可一键复制。
+const PERSONA = {
+  rental: {
+    openers: [
+      '在重庆做租房这些年，我只讲亲眼见过的事。',
+      '别急着签，先听我说完这一句。',
+      '这条可能会让同行不舒服，但对你可能有用。',
+      '我不是最便宜的那个，但我不想让你踩坑。',
+    ],
+    closers: [
+      '房子是租来的，日子不是。',
+      '便宜有便宜的原因，贵有贵的道理，先搞清楚再签。',
+      '合同签之前多问一句，退租时少吵一架。',
+    ],
+    interactions: [
+      '你所在的小区，评论区打个名字，我下条就拍。',
+      '想看哪个片区，评论区说，我按票数排。',
+      '拿不准的，把户型发在评论区，我帮你看看。',
+    ],
+  },
+  property: {
+    openers: [
+      '在重庆看房这些年，我从不劝人「赶紧买」。',
+      '这条不吹盘，只讲我实地看到的东西。',
+      '买房这件事，先想清楚你要住几年。',
+      '我不推荐最贵的，只推荐最适合你的。',
+    ],
+    closers: [
+      '房子是拿来住的，不是拿来赌的。',
+      '预算、通勤、学区，三样想清楚两样再下手。',
+      '看三次再决定：白天看采光，晚上看噪音，雨天看渗水。',
+    ],
+    interactions: [
+      '想看哪个板块的实拍，评论区说，我下周去。',
+      '把你的预算和通勤点打出来，我帮你缩范围。',
+      '这条对你有用，转给正在看房的那个人。',
+    ],
+  },
+};
+
+// ============ 七、周排期结构（哪天发哪类）============
+// 100 条选题躺在库里不产生价值，排到日历上才产生价值。
+const WEEK_RHYTHM = [
+  { day: '周一', focus: 'knowledge', why: '工作日开头，干货收藏率最高' },
+  { day: '周二', focus: 'process', why: '晒过程建立专业信任' },
+  { day: '周三', focus: 'story', why: '故事最容易涨粉' },
+  { day: '周四', focus: 'product', why: '说产品承接私信' },
+  { day: '周五', focus: 'fun', why: '周末前放松，完播率高' },
+  { day: '周六', focus: 'warmth', why: '周末情绪内容容易被转发' },
+  { day: '周日', focus: 'knowledge', why: '答疑复盘，为下周蓄水' },
+];
+
 module.exports = {
   CONTENT_DIRECTIONS,
   HOOKS,
@@ -961,6 +1046,8 @@ module.exports = {
   TOPIC_BANK,
   GROWTH_PHASES,
   DAILY_RHYTHM,
+  PERSONA,
+  WEEK_RHYTHM,
 };
 
   };
@@ -1621,6 +1708,10 @@ function shortTopic(topic) {
   // 只要出现"怎么/如何/怎样/咋"，后面基本都是疑问部分，直接截掉
   s = s.replace(/(怎么|如何|怎样|咋).*$/, '');
   s = s.replace(/(有哪些|是什么|什么意思|要注意什么|注意什么|要注意|有哪些坑|的坑)$/g, '');
+  // "能租到什么 / 能买到啥 / 能住哪些" 这类问句尾巴，直接摘掉，
+  // 否则会拼出「3 套1500 在两江新区能租到什么看下来」这种病句。
+  s = s.replace(/能(租|买|住|找)到?(什么|啥|哪些)(样|的)?/g, '');
+  s = s.replace(/能(租|买|住)得?起(吗|么)?/g, '');
   s = s.replace(/[？?！!。，,、；;\s]+$/, '');
   s = s.replace(/的$/, '').trim();
   return s || String(topic || '').trim();
@@ -1742,6 +1833,23 @@ function platformName(vertical, key) {
   return (tone && tone.name) || key;
 }
 
+// 超上限时按「整句」裁，绝不切半个字（切字会出病句，念出来就露馅）
+function trimTo(text, max) {
+  if (!max || text.length <= max) return text;
+  var out = '';
+  var buf = '';
+  for (var i = 0; i < text.length; i++) {
+    buf += text[i];
+    if ('。！？\n'.indexOf(text[i]) >= 0) {
+      if ((out + buf).length > max) return out.trim();
+      out += buf;
+      buf = '';
+    }
+  }
+  if ((out + buf).length <= max) return (out + buf).trim();
+  return out.trim();
+}
+
 // ===== 平台装饰：同一骨架在小红书/抖音/视频号/快手要长得不一样 =====
 function decorate(p) {
   const st = T.PLATFORM_STYLE[p.platformKey] || T.PLATFORM_STYLE.xhs;
@@ -1753,19 +1861,31 @@ function decorate(p) {
   if ((p.platformKey === 'douyin' || p.platformKey === 'kuaishou') && segs.length > 2) {
     segs = segs.slice(0, segs.length - 1);
   }
-  const bodyText = st.emoji.length
-    ? segs.map(function (s, i) { return st.emoji[i % st.emoji.length] + ' ' + s; }).join('\n\n')
-    : segs.join('\n\n');
-
-  let text = head + '\n\n' + bodyText + '\n\n' + p.cta;
-  if (st.split) {
-    // 口播节奏：句号断行
-    text = text.replace(/。/g, '。\n').replace(/\n{3,}/g, '\n\n');
-  }
-  text = text.replace(/[ \t]+\n/g, '\n').trim();
 
   const tags = pickMany(p.rng, T.LANGS[p.vertical].tags, st.tags).concat([st.extraTag]).join(' ');
-  return text + '\n\n' + tags;
+  const tail = '\n\n' + tags;
+  // 标签是平台分发要用的，不能砍；先给它留位置，剩下的才是正文预算
+  const room = st.maxChars ? Math.max(60, st.maxChars - tail.length) : 0;
+
+  function build(list) {
+    const bodyText = st.emoji.length
+      ? list.map(function (s, i) { return st.emoji[i % st.emoji.length] + ' ' + s; }).join('\n\n')
+      : list.join('\n\n');
+    let t = head + '\n\n' + bodyText + '\n\n' + p.cta;
+    if (st.split) t = t.replace(/。/g, '。\n');
+    return t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  let text = build(segs);
+  if (room && text.length > room) {
+    // 逐段砍正文，钩子和结尾引导一定保留（引导是唯一能带来互动的一句）
+    let cur = segs.slice();
+    while (cur.length > 1 && build(cur).length > room) cur = cur.slice(0, cur.length - 1);
+    text = build(cur);
+    if (text.length > room) text = trimTo(text, room);
+    text = text.replace(/。\n$/, '。');
+  }
+  return text + tail;
 }
 
 function composeOne(p) {
@@ -1773,7 +1893,7 @@ function composeOne(p) {
   const rng = p.rng;
   const sk = skeletonByKey(p.skeletonKey);
   const vars = Object.assign({}, p.vars);
-  if (sk.key === 'list') vars.num = 3;
+  if (sk.key === 'list' || sk.key === 'number') vars.num = 3 + Math.floor(rng() * 7);
 
   // 钩子已经用过这个痛点，正文就换一个；只在"相关痛点"里换，避免跑题
   const relPool = (p.vars._painsRel && p.vars._painsRel.length) ? p.vars._painsRel : (p.vars._pains || []);
@@ -1800,6 +1920,27 @@ function safeCompose(p) {
   return '';
 }
 
+// ===== 人设三件套：固定开场 / 固定收尾 / 互动指令 =====
+// IP 靠重复被记住。这三句不硬塞进正文（正文由骨架生成、受合规约束），
+// 作为「口播提示」附在结果下方，可单独复制、也可整段贴进提词器。
+function personaPack(vertical, seed) {
+  const key = vertical === 'property' ? 'property' : 'rental';
+  const all = (IP_RENTAL && IP_RENTAL.PERSONA) || null;
+  const ps = all && all[key];
+  if (!ps) return null;
+  const rng = makeRng(hashSeed('persona|' + (seed != null ? String(seed) : String(Date.now()))));
+  return {
+    opener: pick(rng, ps.openers),
+    closer: pick(rng, ps.closers),
+    interaction: pick(rng, ps.interactions),
+    pool: {
+      openers: ps.openers.slice(),
+      closers: ps.closers.slice(),
+      interactions: ps.interactions.slice()
+    }
+  };
+}
+
 // ===== ① 选题 + 热点 → 多平台文案 =====
 function generateFromTopic(params) {
   const vertical = params.vertical === 'property' ? 'property' : 'rental';
@@ -1811,7 +1952,11 @@ function generateFromTopic(params) {
   const hot = (params.hotKeywords || []).map(String).filter(function (w) {
     return w && softenText(w) === w;
   });
-  const seed = hashSeed(topic + '|' + hot.join(',') + '|' + Date.now() + '|' + Math.random());
+  // seed：传了就用传的（同一选题 + 同一 seed 必出同一稿，可复现、可 A/B）；
+  // 没传才用时间+随机（每次都不一样）。原来无条件随机，好稿再也回不来。
+  const seed = params.seed != null
+    ? hashSeed('v' + String(params.seed) + '|' + topic)
+    : hashSeed(topic + '|' + hot.join(',') + '|' + Date.now() + '|' + Math.random());
   const rng = makeRng(seed);
 
   const styleKey = skeletonKeyFromLabel(params.style);
@@ -1832,7 +1977,13 @@ function generateFromTopic(params) {
     if (hot.length && key !== 'douyin' && key !== 'kuaishou') {
       finalText = '最近「' + hot[0] + '」这个话题，被问了很多次。\n\n' + text;
     }
-    results.push({ platformKey: key, platformName: platformName(vertical, key), text: finalText });
+    results.push({
+      platformKey: key,
+      platformName: platformName(vertical, key),
+      text: finalText,
+      chars: finalText.length,
+      maxChars: (T.PLATFORM_STYLE[key] || {}).maxChars || 0
+    });
   });
 
   if (!results.length) throw new Error('本地引擎未能生成合规文案，请换个选题再试');
@@ -1991,6 +2142,8 @@ function generateFrameworkBatch(params) {
 module.exports = {
   ENGINE: 'local-zero-token',
   generateFromTopic: generateFromTopic,
+  personaPack: personaPack,
+  trimTo: trimTo,
   distillFromText: distillFromText,
   distillFromVideo: distillFromVideoDesc,
   generateFrameworkBatch: generateFrameworkBatch,
@@ -3474,12 +3627,15 @@ module.exports = {
 // 每方向 100 条选题（人物 IP 的「拍什么」清单）
 //
 // 与 data/ip-framework.js 的分工：
-//   ip-framework.js  → 方法论（6 大方向、8 大钩子、4 大模型、5 组垂直选题、90 天节奏）
-//   ip-topics.js     → 素材（每个方向 10 个「事件母题」× 10 个「主角」= 100 条具体选题）
+//   ip-framework.js  → 方法论（6 大方向、8 大钩子、6 大模型、5 组垂直选题、90 天节奏）
+//   ip-topics.js     → 素材（每个方向 3 个「重庆本地母题」+ 7 个「通用户型母题」，各 × 10 个主角 = 100 条）
 // 不重复定义方向/模型/钩子，一律从 framework 取，避免两套口径漂移。
 //
 // 组合规则：事件（themes）× 主角（axes），确定性展开，不随机 —— 同一方向每次都是同样 100 条，
 // 方便排期，也避免「昨天刷到过今天又刷到」。
+//
+// 2026-11-27 调整：每个方向前 30 条换成带重庆板块 / 地铁站 / 价格带的本地题。
+// 行业通用题拍不出私信，租房号的转化来自「这个片区多少钱」；本地题排在前面，先拍先见效。
 
 const fw = require('./ip-framework.js');
 
@@ -3503,6 +3659,42 @@ const DIR_BOOM = {
   warmth: ['crowd', 'nostalgia', 'hormone'],
 };
 
+// ============ 重庆本地母题（3 条 × 10 主角 = 每方向 30 条本地题）============
+// 只用真实板块 / 地铁站 / 线路，价格写成问句不写成承诺；不点具体小区名，避免变成房源广告。
+const LOCAL_THEMES = {
+  story: [
+    '观音桥那套老房，房东留着一张 1998 年的水电单',
+    '在光电园上班的姑娘，最后把家安在了蔡家',
+    '照母山带看第 11 套，客户在阳台站了很久',
+  ],
+  process: [
+    '从红旗河沟到鱼洞，一天跑了 6 个小区',
+    '帮客户在礼嘉谈价，来回改了 5 版',
+    '两江新区这套房，我拍了 200 张照片才敢上架',
+  ],
+  product: [
+    '1500 在两江新区能租到什么',
+    '光电园步行 15 分钟，这套房贵在哪',
+    '大学城这套合租，我为什么劝你别急着签',
+  ],
+  knowledge: [
+    '在重庆租房，先搞懂环线和 3 号线的差别',
+    '江北和渝北合并后，租房该看哪几个片区',
+    '重庆的「一室一厅」和「单配」差在哪',
+  ],
+  fun: [
+    '带客户爬完十八梯的坡，他说再考虑一下',
+    '重庆的坡，是租房的第一道门槛',
+    '看房第一句「有电梯吗」，我的回答让他沉默了',
+  ],
+  warmth: [
+    '退租那天，嬢嬢塞给我一袋涪陵榨菜',
+    '解放碑加班到十点的姑娘，每次都给我带一杯咖啡',
+    '房东说「你这个娃儿实在」，房租三年没涨',
+  ],
+};
+
+// ============ 通用母题（7 条 × 10 主角 = 每方向 70 条）============
 const THEMES = {
   story: {
     themes: [
@@ -3513,9 +3705,6 @@ const THEMES = {
       '房东阿姨交钥匙时说的那句话',
       '那个说「随便看看」的人租了三年',
       '我自己租房被坑的那一次',
-      '退租时他把房子打扫得比来时干净',
-      '从销售转租赁的第一年，我亏了两万',
-      '凌晨一个电话，说房子漏水了',
     ],
     axes: [
       '一个预算 1500 的应届生',
@@ -3539,9 +3728,6 @@ const THEMES = {
       '交付那天，我把每个插座都试了一遍',
       '凌晨处理漏水，从报修到关阀',
       '退租验房，我拍了一百多张照片',
-      '把一个隔断间恢复成原样的全过程',
-      '帮客户砍价，我先做了张对比表',
-      '新小区踩盘，我走了三公里',
     ],
     axes: [
       '遇到一个特别较真的客户',
@@ -3565,9 +3751,6 @@ const THEMES = {
       '它贵的那两百块，花在哪了',
       '这套房不好卖，但我还是接了',
       '一套房三种租法，差价在哪',
-      '我把服务拆成四步来卖',
-      '为什么我不接这种房',
-      '我这个人能帮你做什么',
     ],
     axes: [
       '在光电园上班的单身女生',
@@ -3591,9 +3774,6 @@ const THEMES = {
       '押金能不能退，看这三条',
       '同一个小区，为什么价格差 800',
       '租房前先查这一件事，能省几千',
-      '中介报价的套路，一次讲透',
-      '搬家前一周该做的五件事',
-      '怎么用一句话问出房子的真实情况',
     ],
     axes: [
       '第一次租房的人',
@@ -3617,9 +3797,6 @@ const THEMES = {
       '中介的嘴，骗人的鬼（自嘲版）',
       '看房时遇到的奇葩室友',
       '我用重庆话给客户讲户型',
-      '客户砍价的十种方式',
-      '那些年我发错的房源照片',
-      '交房当天最离谱的事',
     ],
     axes: [
       '碰上一个大爷',
@@ -3643,9 +3820,6 @@ const THEMES = {
       '搬走那天，室友给我留了张纸条',
       '我帮一个客户垫了押金',
       '那对情侣分手后，房子我一个人收的',
-      '客户把钥匙留给我，说交给你我放心',
-      '我爸至今不知道我做什么工作',
-      '一个客户每年过年都给我发消息',
     ],
     axes: [
       '一个刚失恋的姑娘',
@@ -3681,14 +3855,27 @@ function getDirection(key) {
   return null;
 }
 
-// 10 事件 × 10 主角 = 100 条。title 用「事件｜主角」，界面上分行展示。
+// 3 条本地母题在前 + 7 条通用母题 = 10 母题 × 10 主角 = 100 条。
+// title 用「事件｜主角」，界面上分行展示。
+function themesOf(dirKey) {
+  var local = (LOCAL_THEMES[dirKey] || []).map(function (t) {
+    return { text: t, local: true };
+  });
+  var cfg = THEMES[dirKey];
+  var common = ((cfg && cfg.themes) || []).map(function (t) {
+    return { text: t, local: false };
+  });
+  return local.concat(common);
+}
+
 function topicsOf(dirKey) {
   var d = getDirection(dirKey);
   var cfg = THEMES[dirKey];
   if (!d || !cfg) return [];
   var booms = DIR_BOOM[dirKey] || ['cost'];
+  var themes = themesOf(dirKey);
   var out = [];
-  for (var t = 0; t < cfg.themes.length; t++) {
+  for (var t = 0; t < themes.length; t++) {
     for (var a = 0; a < cfg.axes.length; a++) {
       out.push({
         id: dirKey + '-' + (t + 1) + '-' + (a + 1),
@@ -3696,9 +3883,10 @@ function topicsOf(dirKey) {
         dirName: d.name,
         model: DIR_MODEL[dirKey],
         boom: booms[a % booms.length],
-        title: cfg.themes[t] + '｜' + cfg.axes[a],
-        theme: cfg.themes[t],
+        title: themes[t].text + '｜' + cfg.axes[a],
+        theme: themes[t].text,
         axis: cfg.axes[a],
+        local: themes[t].local,
       });
     }
   }
@@ -3739,18 +3927,45 @@ function briefOf(topic) {
   ].filter(Boolean).join('\n');
 }
 
+// ============ 周排期：把 100 条按「哪天发哪类」摊成 4 周 ============
+// 节奏比数量重要。固定周结构后，选题库不再是「躺着的 100 条」，而是「这周该发什么」。
+function planOf(dirKey, weeks) {
+  var n = Math.max(1, Math.min(8, Number(weeks) || 4));
+  var rhythm = fw.WEEK_RHYTHM || [];
+  var pool = topicsOf(dirKey).filter(function (t) { return t.local; })
+    .concat(topicsOf(dirKey).filter(function (t) { return !t.local; }));
+  var out = [];
+  var cursor = 0;
+  for (var w = 0; w < n; w++) {
+    for (var r = 0; r < rhythm.length; r++) {
+      if (cursor >= pool.length) break;
+      out.push({
+        week: w + 1,
+        day: rhythm[r].day,
+        why: rhythm[r].why,
+        topic: pool[cursor],
+      });
+      cursor++;
+    }
+  }
+  return out;
+}
+
 module.exports = {
   DIRECTIONS: fw.CONTENT_DIRECTIONS,
   BOOM_TYPES: fw.HOOKS,
   MODELS: fw.MODELS,
   TOPIC_SETS: fw.TOPIC_BANK,
+  LOCAL_THEMES: LOCAL_THEMES,
   listDirections: listDirections,
   getDirection: getDirection,
+  themesOf: themesOf,
   topicsOf: topicsOf,
   getBoom: getBoom,
   getModel: getModel,
   getTopicSet: getTopicSet,
   briefOf: briefOf,
+  planOf: planOf,
 };
 
   };

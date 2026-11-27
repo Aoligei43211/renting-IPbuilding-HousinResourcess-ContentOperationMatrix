@@ -1,12 +1,15 @@
 // 每方向 100 条选题（人物 IP 的「拍什么」清单）
 //
 // 与 data/ip-framework.js 的分工：
-//   ip-framework.js  → 方法论（6 大方向、8 大钩子、4 大模型、5 组垂直选题、90 天节奏）
-//   ip-topics.js     → 素材（每个方向 10 个「事件母题」× 10 个「主角」= 100 条具体选题）
+//   ip-framework.js  → 方法论（6 大方向、8 大钩子、6 大模型、5 组垂直选题、90 天节奏）
+//   ip-topics.js     → 素材（每个方向 3 个「重庆本地母题」+ 7 个「通用户型母题」，各 × 10 个主角 = 100 条）
 // 不重复定义方向/模型/钩子，一律从 framework 取，避免两套口径漂移。
 //
 // 组合规则：事件（themes）× 主角（axes），确定性展开，不随机 —— 同一方向每次都是同样 100 条，
 // 方便排期，也避免「昨天刷到过今天又刷到」。
+//
+// 2026-11-27 调整：每个方向前 30 条换成带重庆板块 / 地铁站 / 价格带的本地题。
+// 行业通用题拍不出私信，租房号的转化来自「这个片区多少钱」；本地题排在前面，先拍先见效。
 
 const fw = require('./ip-framework.js');
 
@@ -30,6 +33,42 @@ const DIR_BOOM = {
   warmth: ['crowd', 'nostalgia', 'hormone'],
 };
 
+// ============ 重庆本地母题（3 条 × 10 主角 = 每方向 30 条本地题）============
+// 只用真实板块 / 地铁站 / 线路，价格写成问句不写成承诺；不点具体小区名，避免变成房源广告。
+const LOCAL_THEMES = {
+  story: [
+    '观音桥那套老房，房东留着一张 1998 年的水电单',
+    '在光电园上班的姑娘，最后把家安在了蔡家',
+    '照母山带看第 11 套，客户在阳台站了很久',
+  ],
+  process: [
+    '从红旗河沟到鱼洞，一天跑了 6 个小区',
+    '帮客户在礼嘉谈价，来回改了 5 版',
+    '两江新区这套房，我拍了 200 张照片才敢上架',
+  ],
+  product: [
+    '1500 在两江新区能租到什么',
+    '光电园步行 15 分钟，这套房贵在哪',
+    '大学城这套合租，我为什么劝你别急着签',
+  ],
+  knowledge: [
+    '在重庆租房，先搞懂环线和 3 号线的差别',
+    '江北和渝北合并后，租房该看哪几个片区',
+    '重庆的「一室一厅」和「单配」差在哪',
+  ],
+  fun: [
+    '带客户爬完十八梯的坡，他说再考虑一下',
+    '重庆的坡，是租房的第一道门槛',
+    '看房第一句「有电梯吗」，我的回答让他沉默了',
+  ],
+  warmth: [
+    '退租那天，嬢嬢塞给我一袋涪陵榨菜',
+    '解放碑加班到十点的姑娘，每次都给我带一杯咖啡',
+    '房东说「你这个娃儿实在」，房租三年没涨',
+  ],
+};
+
+// ============ 通用母题（7 条 × 10 主角 = 每方向 70 条）============
 const THEMES = {
   story: {
     themes: [
@@ -40,9 +79,6 @@ const THEMES = {
       '房东阿姨交钥匙时说的那句话',
       '那个说「随便看看」的人租了三年',
       '我自己租房被坑的那一次',
-      '退租时他把房子打扫得比来时干净',
-      '从销售转租赁的第一年，我亏了两万',
-      '凌晨一个电话，说房子漏水了',
     ],
     axes: [
       '一个预算 1500 的应届生',
@@ -66,9 +102,6 @@ const THEMES = {
       '交付那天，我把每个插座都试了一遍',
       '凌晨处理漏水，从报修到关阀',
       '退租验房，我拍了一百多张照片',
-      '把一个隔断间恢复成原样的全过程',
-      '帮客户砍价，我先做了张对比表',
-      '新小区踩盘，我走了三公里',
     ],
     axes: [
       '遇到一个特别较真的客户',
@@ -92,9 +125,6 @@ const THEMES = {
       '它贵的那两百块，花在哪了',
       '这套房不好卖，但我还是接了',
       '一套房三种租法，差价在哪',
-      '我把服务拆成四步来卖',
-      '为什么我不接这种房',
-      '我这个人能帮你做什么',
     ],
     axes: [
       '在光电园上班的单身女生',
@@ -118,9 +148,6 @@ const THEMES = {
       '押金能不能退，看这三条',
       '同一个小区，为什么价格差 800',
       '租房前先查这一件事，能省几千',
-      '中介报价的套路，一次讲透',
-      '搬家前一周该做的五件事',
-      '怎么用一句话问出房子的真实情况',
     ],
     axes: [
       '第一次租房的人',
@@ -144,9 +171,6 @@ const THEMES = {
       '中介的嘴，骗人的鬼（自嘲版）',
       '看房时遇到的奇葩室友',
       '我用重庆话给客户讲户型',
-      '客户砍价的十种方式',
-      '那些年我发错的房源照片',
-      '交房当天最离谱的事',
     ],
     axes: [
       '碰上一个大爷',
@@ -170,9 +194,6 @@ const THEMES = {
       '搬走那天，室友给我留了张纸条',
       '我帮一个客户垫了押金',
       '那对情侣分手后，房子我一个人收的',
-      '客户把钥匙留给我，说交给你我放心',
-      '我爸至今不知道我做什么工作',
-      '一个客户每年过年都给我发消息',
     ],
     axes: [
       '一个刚失恋的姑娘',
@@ -208,14 +229,27 @@ function getDirection(key) {
   return null;
 }
 
-// 10 事件 × 10 主角 = 100 条。title 用「事件｜主角」，界面上分行展示。
+// 3 条本地母题在前 + 7 条通用母题 = 10 母题 × 10 主角 = 100 条。
+// title 用「事件｜主角」，界面上分行展示。
+function themesOf(dirKey) {
+  var local = (LOCAL_THEMES[dirKey] || []).map(function (t) {
+    return { text: t, local: true };
+  });
+  var cfg = THEMES[dirKey];
+  var common = ((cfg && cfg.themes) || []).map(function (t) {
+    return { text: t, local: false };
+  });
+  return local.concat(common);
+}
+
 function topicsOf(dirKey) {
   var d = getDirection(dirKey);
   var cfg = THEMES[dirKey];
   if (!d || !cfg) return [];
   var booms = DIR_BOOM[dirKey] || ['cost'];
+  var themes = themesOf(dirKey);
   var out = [];
-  for (var t = 0; t < cfg.themes.length; t++) {
+  for (var t = 0; t < themes.length; t++) {
     for (var a = 0; a < cfg.axes.length; a++) {
       out.push({
         id: dirKey + '-' + (t + 1) + '-' + (a + 1),
@@ -223,9 +257,10 @@ function topicsOf(dirKey) {
         dirName: d.name,
         model: DIR_MODEL[dirKey],
         boom: booms[a % booms.length],
-        title: cfg.themes[t] + '｜' + cfg.axes[a],
-        theme: cfg.themes[t],
+        title: themes[t].text + '｜' + cfg.axes[a],
+        theme: themes[t].text,
         axis: cfg.axes[a],
+        local: themes[t].local,
       });
     }
   }
@@ -266,16 +301,43 @@ function briefOf(topic) {
   ].filter(Boolean).join('\n');
 }
 
+// ============ 周排期：把 100 条按「哪天发哪类」摊成 4 周 ============
+// 节奏比数量重要。固定周结构后，选题库不再是「躺着的 100 条」，而是「这周该发什么」。
+function planOf(dirKey, weeks) {
+  var n = Math.max(1, Math.min(8, Number(weeks) || 4));
+  var rhythm = fw.WEEK_RHYTHM || [];
+  var pool = topicsOf(dirKey).filter(function (t) { return t.local; })
+    .concat(topicsOf(dirKey).filter(function (t) { return !t.local; }));
+  var out = [];
+  var cursor = 0;
+  for (var w = 0; w < n; w++) {
+    for (var r = 0; r < rhythm.length; r++) {
+      if (cursor >= pool.length) break;
+      out.push({
+        week: w + 1,
+        day: rhythm[r].day,
+        why: rhythm[r].why,
+        topic: pool[cursor],
+      });
+      cursor++;
+    }
+  }
+  return out;
+}
+
 module.exports = {
   DIRECTIONS: fw.CONTENT_DIRECTIONS,
   BOOM_TYPES: fw.HOOKS,
   MODELS: fw.MODELS,
   TOPIC_SETS: fw.TOPIC_BANK,
+  LOCAL_THEMES: LOCAL_THEMES,
   listDirections: listDirections,
   getDirection: getDirection,
+  themesOf: themesOf,
   topicsOf: topicsOf,
   getBoom: getBoom,
   getModel: getModel,
   getTopicSet: getTopicSet,
   briefOf: briefOf,
+  planOf: planOf,
 };

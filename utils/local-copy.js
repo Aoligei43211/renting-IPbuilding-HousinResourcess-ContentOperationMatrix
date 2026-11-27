@@ -121,6 +121,10 @@ function shortTopic(topic) {
   // 只要出现"怎么/如何/怎样/咋"，后面基本都是疑问部分，直接截掉
   s = s.replace(/(怎么|如何|怎样|咋).*$/, '');
   s = s.replace(/(有哪些|是什么|什么意思|要注意什么|注意什么|要注意|有哪些坑|的坑)$/g, '');
+  // "能租到什么 / 能买到啥 / 能住哪些" 这类问句尾巴，直接摘掉，
+  // 否则会拼出「3 套1500 在两江新区能租到什么看下来」这种病句。
+  s = s.replace(/能(租|买|住|找)到?(什么|啥|哪些)(样|的)?/g, '');
+  s = s.replace(/能(租|买|住)得?起(吗|么)?/g, '');
   s = s.replace(/[？?！!。，,、；;\s]+$/, '');
   s = s.replace(/的$/, '').trim();
   return s || String(topic || '').trim();
@@ -242,6 +246,23 @@ function platformName(vertical, key) {
   return (tone && tone.name) || key;
 }
 
+// 超上限时按「整句」裁，绝不切半个字（切字会出病句，念出来就露馅）
+function trimTo(text, max) {
+  if (!max || text.length <= max) return text;
+  var out = '';
+  var buf = '';
+  for (var i = 0; i < text.length; i++) {
+    buf += text[i];
+    if ('。！？\n'.indexOf(text[i]) >= 0) {
+      if ((out + buf).length > max) return out.trim();
+      out += buf;
+      buf = '';
+    }
+  }
+  if ((out + buf).length <= max) return (out + buf).trim();
+  return out.trim();
+}
+
 // ===== 平台装饰：同一骨架在小红书/抖音/视频号/快手要长得不一样 =====
 function decorate(p) {
   const st = T.PLATFORM_STYLE[p.platformKey] || T.PLATFORM_STYLE.xhs;
@@ -253,19 +274,31 @@ function decorate(p) {
   if ((p.platformKey === 'douyin' || p.platformKey === 'kuaishou') && segs.length > 2) {
     segs = segs.slice(0, segs.length - 1);
   }
-  const bodyText = st.emoji.length
-    ? segs.map(function (s, i) { return st.emoji[i % st.emoji.length] + ' ' + s; }).join('\n\n')
-    : segs.join('\n\n');
-
-  let text = head + '\n\n' + bodyText + '\n\n' + p.cta;
-  if (st.split) {
-    // 口播节奏：句号断行
-    text = text.replace(/。/g, '。\n').replace(/\n{3,}/g, '\n\n');
-  }
-  text = text.replace(/[ \t]+\n/g, '\n').trim();
 
   const tags = pickMany(p.rng, T.LANGS[p.vertical].tags, st.tags).concat([st.extraTag]).join(' ');
-  return text + '\n\n' + tags;
+  const tail = '\n\n' + tags;
+  // 标签是平台分发要用的，不能砍；先给它留位置，剩下的才是正文预算
+  const room = st.maxChars ? Math.max(60, st.maxChars - tail.length) : 0;
+
+  function build(list) {
+    const bodyText = st.emoji.length
+      ? list.map(function (s, i) { return st.emoji[i % st.emoji.length] + ' ' + s; }).join('\n\n')
+      : list.join('\n\n');
+    let t = head + '\n\n' + bodyText + '\n\n' + p.cta;
+    if (st.split) t = t.replace(/。/g, '。\n');
+    return t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  let text = build(segs);
+  if (room && text.length > room) {
+    // 逐段砍正文，钩子和结尾引导一定保留（引导是唯一能带来互动的一句）
+    let cur = segs.slice();
+    while (cur.length > 1 && build(cur).length > room) cur = cur.slice(0, cur.length - 1);
+    text = build(cur);
+    if (text.length > room) text = trimTo(text, room);
+    text = text.replace(/。\n$/, '。');
+  }
+  return text + tail;
 }
 
 function composeOne(p) {
@@ -273,7 +306,7 @@ function composeOne(p) {
   const rng = p.rng;
   const sk = skeletonByKey(p.skeletonKey);
   const vars = Object.assign({}, p.vars);
-  if (sk.key === 'list') vars.num = 3;
+  if (sk.key === 'list' || sk.key === 'number') vars.num = 3 + Math.floor(rng() * 7);
 
   // 钩子已经用过这个痛点，正文就换一个；只在"相关痛点"里换，避免跑题
   const relPool = (p.vars._painsRel && p.vars._painsRel.length) ? p.vars._painsRel : (p.vars._pains || []);
@@ -300,6 +333,27 @@ function safeCompose(p) {
   return '';
 }
 
+// ===== 人设三件套：固定开场 / 固定收尾 / 互动指令 =====
+// IP 靠重复被记住。这三句不硬塞进正文（正文由骨架生成、受合规约束），
+// 作为「口播提示」附在结果下方，可单独复制、也可整段贴进提词器。
+function personaPack(vertical, seed) {
+  const key = vertical === 'property' ? 'property' : 'rental';
+  const all = (IP_RENTAL && IP_RENTAL.PERSONA) || null;
+  const ps = all && all[key];
+  if (!ps) return null;
+  const rng = makeRng(hashSeed('persona|' + (seed != null ? String(seed) : String(Date.now()))));
+  return {
+    opener: pick(rng, ps.openers),
+    closer: pick(rng, ps.closers),
+    interaction: pick(rng, ps.interactions),
+    pool: {
+      openers: ps.openers.slice(),
+      closers: ps.closers.slice(),
+      interactions: ps.interactions.slice()
+    }
+  };
+}
+
 // ===== ① 选题 + 热点 → 多平台文案 =====
 function generateFromTopic(params) {
   const vertical = params.vertical === 'property' ? 'property' : 'rental';
@@ -311,7 +365,11 @@ function generateFromTopic(params) {
   const hot = (params.hotKeywords || []).map(String).filter(function (w) {
     return w && softenText(w) === w;
   });
-  const seed = hashSeed(topic + '|' + hot.join(',') + '|' + Date.now() + '|' + Math.random());
+  // seed：传了就用传的（同一选题 + 同一 seed 必出同一稿，可复现、可 A/B）；
+  // 没传才用时间+随机（每次都不一样）。原来无条件随机，好稿再也回不来。
+  const seed = params.seed != null
+    ? hashSeed('v' + String(params.seed) + '|' + topic)
+    : hashSeed(topic + '|' + hot.join(',') + '|' + Date.now() + '|' + Math.random());
   const rng = makeRng(seed);
 
   const styleKey = skeletonKeyFromLabel(params.style);
@@ -332,7 +390,13 @@ function generateFromTopic(params) {
     if (hot.length && key !== 'douyin' && key !== 'kuaishou') {
       finalText = '最近「' + hot[0] + '」这个话题，被问了很多次。\n\n' + text;
     }
-    results.push({ platformKey: key, platformName: platformName(vertical, key), text: finalText });
+    results.push({
+      platformKey: key,
+      platformName: platformName(vertical, key),
+      text: finalText,
+      chars: finalText.length,
+      maxChars: (T.PLATFORM_STYLE[key] || {}).maxChars || 0
+    });
   });
 
   if (!results.length) throw new Error('本地引擎未能生成合规文案，请换个选题再试');
@@ -491,6 +555,8 @@ function generateFrameworkBatch(params) {
 module.exports = {
   ENGINE: 'local-zero-token',
   generateFromTopic: generateFromTopic,
+  personaPack: personaPack,
+  trimTo: trimTo,
   distillFromText: distillFromText,
   distillFromVideo: distillFromVideoDesc,
   generateFrameworkBatch: generateFrameworkBatch,

@@ -93,6 +93,40 @@
   }
   .subbtn:active { border-color: var(--blue); }
   .subbtn.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+
+  /* 结果工具条：再来一版 / 复制全部 / 导出 */
+  .rbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap; background: #fff; border: 1px solid var(--line);
+    border-radius: 12px; padding: 9px 11px; margin: 12px 0 0;
+  }
+  .rinfo { font-size: 12px; color: var(--ink-3); flex: 1 1 160px; }
+  .racts { display: flex; gap: 6px; }
+  .racts button {
+    font-family: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink-2); cursor: pointer;
+  }
+  .racts button:active { border-color: var(--blue); color: var(--blue); }
+
+  /* 合规词在正文里直接标出来，省得自己去正文里找 */
+  .out-body mark { background: #fff1d6; color: #8a5300; border-radius: 3px; padding: 0 2px; }
+
+  .persona { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; }
+  .persona .pt { font-size: 12px; color: var(--ink-3); margin: 0 0 8px; }
+  .persona .pline { display: flex; gap: 8px; font-size: 14px; line-height: 1.65; margin-top: 6px; }
+  .persona .pk { flex: none; font-size: 11px; color: var(--blue); background: var(--blue-soft); border-radius: 5px; padding: 2px 6px; height: 20px; }
+  .persona .pv { flex: 1; }
+
+  /* 选题列表：本地题 / 已拍 两个角标 */
+  .tag { font-size: 10.5px; padding: 1px 5px; border-radius: 4px; margin-left: 5px; vertical-align: 1px; }
+  .tag.local { color: #b3500a; background: #fff2e8; }
+  .tag.done { color: var(--green); background: #e8f7f1; }
+  .titem.done .ttitle { color: var(--ink-3); }
+
+  /* 排期表 */
+  .plan-row { display: flex; gap: 8px; font-size: 13px; line-height: 1.55; padding: 7px 0; border-top: 1px solid var(--line); }
+  .plan-row .pw { flex: none; width: 62px; color: var(--ink-3); font-size: 12px; }
+  .plan-row .pt2 { flex: 1; }
   .chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 600; }
 
   .row { margin-top: 14px; }
@@ -169,7 +203,7 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v7 · 1127</div>
+    <div class="badge" id="badge">v8 · 1127</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -223,12 +257,14 @@
     </div>
   </div>
 
-  <div id="panelLibrary" style="display:none">
+    <div id="panelLibrary" style="display:none">
     <div class="card">
       <p class="label">内容方向（每个方向 100 条选题）</p>
       <div class="chips" id="dirChips"></div>
       <p class="label" style="margin-top:14px">爆款类型</p>
       <div class="chips" id="boomChips"></div>
+      <p class="label" style="margin-top:14px">只看</p>
+      <div class="chips" id="libFilter"></div>
       <div class="status" id="libStatus"></div>
     </div>
 
@@ -243,13 +279,30 @@
       <div id="setBox"></div>
     </div>
 
+    <div class="card" style="margin-top:12px" id="planCard">
+      <p class="label">周排期（按方向节奏摊开，可导出给剪辑）</p>
+      <div class="chips" id="weekChips"></div>
+      <button class="primary" id="btnPlan" style="margin-top:10px">生成排期</button>
+      <div id="planBox"></div>
+    </div>
+
     <div id="topicList"></div>
     <div class="status" id="statusLib"></div>
     <p class="tip">点任意一条就直接出稿，不用再点按钮；生成后自动滚到结果，每条文案下面都有「做成视频」。</p>
   </div>
 
+  <div id="resultBar" class="rbar" style="display:none">
+    <div class="rinfo" id="rInfo"></div>
+    <div class="racts">
+      <button type="button" data-act="regen">再来一版</button>
+      <button type="button" data-act="copyall">复制全部</button>
+      <button type="button" data-act="export">导出 txt</button>
+    </div>
+  </div>
+  <div id="personaBox"></div>
   <div id="skeletonBox"></div>
   <div class="results" id="results"></div>
+  <div class="card" id="historyBox" style="display:none;margin-top:12px"></div>
 
   <p class="tip" id="footerTip">
     零算力模式全部在手机本地完成，不发一次网络请求。
@@ -356,6 +409,48 @@
   var CORE = window.HDCopyCore;
   var PLATFORMS = window.HDPrompt.PLATFORMS;
   var CFG_KEY = 'hd_copy_cfg_v1';
+  var RECENT_KEY = 'hd_studio_recent_v1';   // 最近 20 次出稿（刷新不丢）
+  var SHOT_KEY = 'hd_studio_shot_v1';       // 已拍过的选题（出过稿就算）
+  var STAT_KEY = 'hd_studio_stat_v1';       // 本地使用统计（哪个方向真在用）
+
+  function lsGet(k, def) {
+    try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; }
+    catch (e) { return def; }
+  }
+  function lsSet(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+
+  var shots = lsGet(SHOT_KEY, {});
+  var stats = lsGet(STAT_KEY, { total: 0, byDir: {} });
+
+  function markShot(id) {
+    if (!id) return;
+    shots[id] = Date.now();
+    lsSet(SHOT_KEY, shots);
+  }
+  function bumpStat(dirKey) {
+    stats.total = (stats.total || 0) + 1;
+    stats.byDir = stats.byDir || {};
+    stats.byDir[dirKey] = (stats.byDir[dirKey] || 0) + 1;
+    lsSet(STAT_KEY, stats);
+  }
+
+  // 下载：手机浏览器也能用，不依赖任何库
+  function download(name, text, mime) {
+    try {
+      var blob = new Blob([text], { type: (mime || 'text/plain') + ';charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    } catch (e) {
+      setStatus('statusTopic', '当前浏览器不支持直接下载，请用「复制全部」', 'err');
+    }
+  }
 
   var state = {
     engine: 'local',
@@ -449,8 +544,9 @@
   // 6 个方向 × 100 条选题、8 大爆款类型、6 大结构模型、5 组垂类清单。
   // 这里只做展示与筛选，纯本地，不发请求。
   var IP = (window.HD && HD.ip) || null;
-  var lib = { dir: 'story', boom: '', model: '' };
+  var lib = { dir: 'story', boom: '', model: '', filter: '' };
   var libTopics = [];
+  var libWeeks = 4;
   var BOOM_NAME = {};
   // 结构模型 → 零算力骨架（出稿时用，保证「点哪个模型就按哪个写」）
   var MODEL_SKELETON = {
@@ -486,6 +582,13 @@
           esc(b.essence) + '">' + esc(b.name) + '</button>';
       }).join('');
 
+    var shotCount = Object.keys(shots).length;
+    $('libFilter').innerHTML =
+      '<button class="chip' + (lib.filter === '' ? ' on' : '') + '" data-filter="">全部</button>' +
+      '<button class="chip' + (lib.filter === 'local' ? ' on' : '') + '" data-filter="local">只看重庆本地</button>' +
+      '<button class="chip' + (lib.filter === 'undone' ? ' on' : '') + '" data-filter="undone">只看没拍过</button>' +
+      '<button class="chip" data-filter="clear">清空已拍（' + shotCount + '）</button>';
+
     var d = IP.getDirection(lib.dir);
     // 模型区：6 个都可点。不点就跟随当前方向（lib.model 为空＝跟随）。
     var mm = IP.getModel(lib.model || lib.dir) || (IP.MODELS && IP.MODELS[0]);
@@ -513,18 +616,33 @@
     }).join('');
 
     var all = IP.topicsOf(lib.dir);
-    libTopics = lib.boom ? all.filter(function (t) { return t.boom === lib.boom; }) : all;
-    $('libStatus').textContent = d.name + ' · ' + (d.subtypes || []).join(' / ') + '：共 ' + libTopics.length + ' 条' +
+    libTopics = all;
+    if (lib.boom) libTopics = libTopics.filter(function (t) { return t.boom === lib.boom; });
+    if (lib.filter === 'local') libTopics = libTopics.filter(function (t) { return t.local; });
+    if (lib.filter === 'undone') libTopics = libTopics.filter(function (t) { return !shots[t.id]; });
+
+    var localN = all.filter(function (t) { return t.local; }).length;
+    var shotN = all.filter(function (t) { return shots[t.id]; }).length;
+    $('libStatus').textContent = d.name + ' · 共 ' + libTopics.length + ' 条（本地 ' + localN + ' · 已拍 ' + shotN + '）' +
       (lib.boom ? '（已筛选「' + BOOM_NAME[lib.boom] + '」）' : '') +
-      (mm ? '｜模型：' + mm.name + (lib.model ? '（手动指定）' : '（跟随方向）') : '');
+      (mm ? '｜模型：' + mm.name + (lib.model ? '（手动指定）' : '（跟随方向）') : '') +
+      (stats.total ? '｜累计出稿 ' + stats.total + ' 条' : '');
 
     $('topicList').innerHTML = libTopics.map(function (t, i) {
-      return '<div class="titem" data-i="' + i + '">' +
+      var done = !!shots[t.id];
+      return '<div class="titem' + (done ? ' done' : '') + '" data-i="' + i + '">' +
         '<div class="tno">' + (i + 1) + '</div>' +
-        '<div class="tmain"><div class="ttitle">' + esc(t.theme) + '</div>' +
+        '<div class="tmain"><div class="ttitle">' + esc(t.theme) +
+        (t.local ? '<span class="tag local">渝</span>' : '') +
+        (done ? '<span class="tag done">已拍</span>' : '') +
+        '</div>' +
         '<div class="tsub">' + esc(t.axis) + '</div></div>' +
         '<div class="tboom">' + esc(BOOM_NAME[t.boom] || '') + '</div>' +
         '</div>';
+    }).join('');
+
+    $('weekChips').innerHTML = [1, 2, 4, 8].map(function (w) {
+      return '<button class="chip' + (libWeeks === w ? ' on' : '') + '" data-week="' + w + '">' + w + ' 周</button>';
     }).join('');
   }
 
@@ -586,8 +704,66 @@
     setStatus('statusLib', '已选「' + t.title + '」，出稿中…');
     var tabBtn = document.querySelector('.tabs button[data-tab="topic"]');
     if (tabBtn) tabBtn.click();
-    run({ mode: 'topic', topic: t.title, model: lib.model || lib.dir });
+    run({ mode: 'topic', topic: t.title, model: lib.model || lib.dir, topicId: t.id, dir: t.dir, isLocal: t.local });
+    // 出过稿就算「已拍」：100 条里哪条做过，不用再靠记性
+    markShot(t.id);
+    bumpStat(t.dir);
+    it.classList.add('done');
+    var ttl = it.querySelector('.ttitle');
+    if (ttl && !ttl.querySelector('.tag.done')) ttl.insertAdjacentHTML('beforeend', '<span class="tag done">已拍</span>');
     setStatus('statusLib', '已出稿，结果在页面下方（带「做成视频」）', 'ok');
+  });
+
+  $('libFilter').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-filter]');
+    if (!b) return;
+    var f = b.getAttribute('data-filter');
+    if (f === 'clear') {
+      if (!window.confirm('清空「已拍」标记？只清本机记录，不影响任何文案。')) return;
+      shots = {};
+      lsSet(SHOT_KEY, shots);
+      renderLib();
+      return;
+    }
+    lib.filter = f;
+    renderLib();
+  });
+
+  $('weekChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-week]');
+    if (!b) return;
+    libWeeks = Number(b.getAttribute('data-week')) || 4;
+    renderLib();
+  });
+
+  function exportPlan(rows) {
+    var head = '周次,星期,方向,选题,主角,类型,这天为什么发这条\n';
+    var body = rows.map(function (r) {
+      var t = r.topic;
+      var cells = ['第' + r.week + '周', r.day, t.dirName, t.theme, t.axis, t.local ? '本地' : '通用', r.why];
+      return cells.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(',');
+    }).join('\n');
+    // BOM：不加的话 Excel 打开中文是乱码
+    download('河东-选题排期-' + lib.dir + '-' + libWeeks + '周.csv', '\ufeff' + head + body, 'text/csv');
+  }
+
+  $('btnPlan').addEventListener('click', function () {
+    if (!IP) return;
+    var rows = IP.planOf(lib.dir, libWeeks);
+    var d = IP.getDirection(lib.dir);
+    $('planBox').innerHTML =
+      '<div class="plan-row" style="border-top:0"><div class="pw">合计</div><div class="pt2"><b>' +
+      esc(d ? d.name : '') + ' · ' + libWeeks + ' 周 ' + rows.length + ' 条</b><br>' +
+      '<span style="font-size:12px;color:#9aa0a8">本地题优先排，先拍能带来私信的那几条</span></div></div>' +
+      rows.map(function (r) {
+        return '<div class="plan-row"><div class="pw">第' + r.week + '周<br>' + esc(r.day) + '</div>' +
+          '<div class="pt2">' + esc(r.topic.theme) + '｜' + esc(r.topic.axis) +
+          (r.topic.local ? '<span class="tag local">渝</span>' : '') +
+          '<br><span style="font-size:12px;color:#9aa0a8">' + esc(r.why) + '</span></div></div>';
+      }).join('') +
+      '<button class="primary" id="btnPlanCsv" style="margin-top:10px">导出 CSV（给剪辑）</button>';
+    var csvBtn = $('btnPlanCsv');
+    if (csvBtn) csvBtn.onclick = function () { exportPlan(rows); };
   });
 
   renderLib();
@@ -656,6 +832,7 @@
 
   function run(job) {
     if (state.busy) return;
+    if (job.seed == null) job.seed = 0;
     setBusy(true);
     setStatus(job.mode === 'topic' ? 'statusTopic' : 'statusRemix', '');
 
@@ -664,7 +841,7 @@
       try {
         var out = state.engine === 'local' ? localRun(job) : null;
         if (out) {
-          render(out.results, out.skeleton);
+          render(out.results, out.skeleton, job);
           var tag = '';
           if (job.setName) tag = '「' + job.setName + ' · ' + job.topic + '」';
           else if (job.model && IP) {
@@ -697,7 +874,8 @@
           vertical: state.vertical,
           topic: job.topic,
           platformKeys: state.platforms,
-          style: styleOf(job)
+          style: styleOf(job),
+          seed: job.seed || 0
         })
       };
     }
@@ -718,15 +896,34 @@
       if (cfg.key && cfg.base) return postDirect(job);
       throw new Error('云端未配置：点右上角「云端增强」会弹出设置，填接口地址和 Key；或先用零算力模式');
     }).then(function (results) {
-      render(results, '');
+      render(results, '', job);
       var id = job.mode === 'topic' ? 'statusTopic' : 'statusRemix';
       setStatus(id, '完成 · ' + results.length + ' 条 · 云端模式', 'ok');
       setBusy(false);
     }).catch(function (err) {
+      // 云端挂了不该让用户干等：直接回落零算力出稿，同时把原因说清楚。
+      // 余额不足、Key 过期、网络不通都走这条路，用户至少拿到了能用的文案。
+      try {
+        var out = localRun(job);
+        if (out && out.results && out.results.length) {
+          render(out.results, out.skeleton, job);
+          var id2 = job.mode === 'topic' ? 'statusTopic' : 'statusRemix';
+          setStatus(id2, '云端失败（' + ((err && err.message) || '原因未知') + '），已自动用零算力出稿', 'err');
+          setBusy(false);
+          return;
+        }
+      } catch (e2) {}
       var id = job.mode === 'topic' ? 'statusTopic' : 'statusRemix';
       setStatus(id, (err && err.message) || '云端失败，可切回零算力模式', 'err');
       setBusy(false);
     });
+  }
+
+  function personaOf(job) {
+    try {
+      var p = CORE.copy.personaPack(state.vertical, job ? job.seed : 0);
+      return p ? { opener: p.opener, closer: p.closer, interaction: p.interaction } : null;
+    } catch (e) { return null; }
   }
 
   function postProxy(job) {
@@ -741,7 +938,8 @@
           topic: job.topic || '',
           sourceText: job.sourceText || '',
           platforms: state.platforms,
-          style: state.style
+          style: state.style,
+          persona: personaOf(job)
         })
       });
     }).then(readJson);
@@ -756,7 +954,8 @@
       topic: job.topic || '',
       sourceText: job.sourceText || '',
       platforms: state.platforms,
-      style: state.style
+      style: state.style,
+      persona: personaOf(job)
     });
     return fetch(base + '/chat/completions', {
       method: 'POST',
@@ -784,7 +983,75 @@
   }
 
   // ---------- 渲染 ----------
-  function render(results, skeleton) {
+  function highlight(text, words) {
+    var s = esc(text);
+    (words || []).forEach(function (w) {
+      var ew = esc(w);
+      if (!ew || ew.length < 2) return;
+      s = s.split(ew).join('<mark>' + ew + '</mark>');
+    });
+    return s;
+  }
+
+  function saveRecent(job, results) {
+    var list = lsGet(RECENT_KEY, []);
+    list.unshift({
+      at: Date.now(),
+      job: { mode: job.mode, topic: job.topic || '', seed: job.seed || 0, model: job.model || '', setName: job.setName || '' },
+      results: results.map(function (r) {
+        return { platformKey: r.platformKey, platformName: r.platformName, text: r.text, chars: r.chars, maxChars: r.maxChars };
+      })
+    });
+    lsSet(RECENT_KEY, list.slice(0, 20));
+  }
+
+  function timeAgo(t) {
+    var d = Date.now() - t;
+    if (d < 60000) return '刚刚';
+    if (d < 3600000) return Math.floor(d / 60000) + ' 分钟前';
+    if (d < 86400000) return Math.floor(d / 3600000) + ' 小时前';
+    return Math.floor(d / 86400000) + ' 天前';
+  }
+
+  function renderHistory() {
+    var list = lsGet(RECENT_KEY, []);
+    var box = $('historyBox');
+    if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.style.display = '';
+    box.innerHTML = '<p class="label">最近的稿（存在这台手机上，刷新不丢）</p>' +
+      list.slice(0, 8).map(function (it, i) {
+        var topic = (it.job && it.job.topic) || '未命名';
+        return '<div class="plan-row"><div class="pw">' + esc(timeAgo(it.at)) + '</div>' +
+          '<div class="pt2">' + esc(topic.slice(0, 24)) +
+          '<br><span style="font-size:12px;color:#9aa0a8">' + it.results.length + ' 条 · 第 ' +
+          (((it.job && it.job.seed) || 0) + 1) + ' 版</span></div>' +
+          '<button type="button" class="subbtn" data-restore="' + i + '">恢复</button></div>';
+      }).join('') +
+      '<button class="primary" id="btnClearRecent" style="margin-top:8px">清空记录</button>';
+    var c = $('btnClearRecent');
+    if (c) c.onclick = function () {
+      if (!window.confirm('清空本机的最近记录？已拍标记不受影响。')) return;
+      lsSet(RECENT_KEY, []);
+      renderHistory();
+    };
+  }
+
+  var personaSeed = 1;
+  function renderPersona(job) {
+    var box = $('personaBox');
+    if (!CORE.copy.personaPack) { box.innerHTML = ''; return; }
+    var pack = CORE.copy.personaPack(state.vertical, job ? (job.seed || 0) + personaSeed : personaSeed);
+    if (!pack) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="persona"><p class="pt">人设三件套（固定用，观众才记得住你）</p>' +
+      '<div class="pline"><span class="pk">开场</span><span class="pv">' + esc(pack.opener) + '</span></div>' +
+      '<div class="pline"><span class="pk">收尾</span><span class="pv">' + esc(pack.closer) + '</span></div>' +
+      '<div class="pline"><span class="pk">互动</span><span class="pv">' + esc(pack.interaction) + '</span></div>' +
+      '<button type="button" class="subbtn" id="btnPersona" style="margin-top:10px">换一组</button></div>';
+    var b = $('btnPersona');
+    if (b) b.onclick = function () { personaSeed++; renderPersona(window.__lastJob); };
+  }
+
+  function render(results, skeleton, job) {
     var box = $('skeletonBox');
     box.innerHTML = skeleton ? '<div class="skeleton">' + esc(skeleton) + '</div>' : '';
 
@@ -798,12 +1065,15 @@
           });
         }
       } catch (e) {}
-      var meta = countChars(r.text) + ' 字' + (risk.length ? ' · ⚠ ' + risk.slice(0, 2).join('、') : '');
+      var cap = r.maxChars || 0;
+      var over = cap && r.text.length > cap;
+      var meta = countChars(r.text) + ' 字' + (cap ? ' / 上限 ' + cap : '') + (over ? ' · ⚠ 超长' : '') +
+        (risk.length ? ' · ⚠ ' + risk.slice(0, 2).join('、') : '');
       return [
         '<div class="out">',
         '<div class="out-head"><span class="name">' + esc(r.platformName) + '</span>',
-        '<span class="meta' + (risk.length ? ' risk' : '') + '">' + esc(meta) + '</span></div>',
-        '<div class="out-body">' + esc(r.text) + '</div>',
+        '<span class="meta' + (risk.length || over ? ' risk' : '') + '">' + esc(meta) + '</span></div>',
+        '<div class="out-body">' + highlight(r.text, risk) + '</div>',
         '<div class="out-foot">',
         '<button data-copy="' + i + '">复制文案</button>',
         '<button data-video="' + i + '">做成视频</button>',
@@ -812,6 +1082,15 @@
     }).join('');
 
     window.__lastResults = results;
+    window.__lastJob = job || null;
+
+    $('resultBar').style.display = results.length ? '' : 'none';
+    $('rInfo').textContent = (job && job.topic ? '选题：' + job.topic.slice(0, 20) + ' · ' : '') +
+      results.length + ' 条 · 第 ' + (((job && job.seed) || 0) + 1) + ' 版（同版可复现）';
+
+    renderPersona(job);
+    if (job && job.mode === 'topic') saveRecent(job, results);
+    renderHistory();
     $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -857,6 +1136,54 @@
   }
 
   function countChars(t) { return String(t || '').replace(/\s/g, '').length; }
+
+  // ---------- 结果工具条：再来一版 / 复制全部 / 导出 ----------
+  // 「再来一版」不是重新随机，而是 seed+1：每一版都能回到，方便对比挑一条拍。
+  $('resultBar').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-act]');
+    if (!b) return;
+    var act = b.getAttribute('data-act');
+    var list = window.__lastResults || [];
+    var job = window.__lastJob;
+
+    if (act === 'regen') {
+      if (!job || !list.length) return;
+      job.seed = (job.seed || 0) + 1;
+      run(job);
+      return;
+    }
+    if (act === 'copyall') {
+      copyText(list.map(function (r) { return '【' + r.platformName + '】\n' + r.text; })
+        .join('\n\n———\n\n')).then(function () {
+        b.textContent = '已复制';
+        setTimeout(function () { b.textContent = '复制全部'; }, 1600);
+      });
+      return;
+    }
+    if (act === 'export') {
+      var body = (job && job.topic ? '选题：' + job.topic + '\n\n' : '') + list.map(function (r) {
+        return '【' + r.platformName + '】(' + (r.chars || r.text.length) + ' 字)\n' + r.text;
+      }).join('\n\n———\n\n');
+      download('河东文案-' + (job && job.topic ? job.topic.slice(0, 12) : '导出') +
+        '-第' + ((job && job.seed) || 0) + '版.txt', body);
+      return;
+    }
+  });
+
+  $('historyBox').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-restore]');
+    if (!b) return;
+    var list = lsGet(RECENT_KEY, []);
+    var it = list[Number(b.getAttribute('data-restore'))];
+    if (!it) return;
+    var job = it.job || { mode: 'topic', topic: '', seed: 0 };
+    if (job.topic) $('topic').value = job.topic;
+    var tabBtn = document.querySelector('.tabs button[data-tab="topic"]');
+    if (tabBtn) tabBtn.click();
+    render(it.results, '', job);
+  });
+
+  renderHistory();
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -905,7 +1232,7 @@
 
   // 版本徽标常量：之前这里硬写 'v1 · 本地内核'，把 HTML 里的版本号覆盖掉了，
   // 真机上根本看不出跑的是哪一版，排查等于瞎猜。
-  var BADGE = 'v7 · 1127';
+  var BADGE = 'v8 · 1127';
   shellOnline().then(function (online) {
     state.cloudReady = online;
     $('badge').textContent = online ? BADGE + ' · 云端已接' : BADGE + ' · 本地内核';

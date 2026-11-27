@@ -122,6 +122,34 @@ const SKELETONS = [
     ],
   },
   {
+    key: 'number',
+    name: '数字反差式',
+    essence: '第一句就把数字和结论砸出来，留住划走的人',
+    hooks: [
+      { s: '看了 {num} 套，{pain} 这一条就筛掉一半。', t: ['douyin', 'kuaishou'] },
+      { s: '{num} 套看下来，结论先给你：先别急着交定金。', t: ['douyin', 'sph'] },
+      { s: '{num} 个坑，只有第 3 个会让你多掏一个月房租。', t: ['xhs', 'sph'] },
+      { s: '我按 {num} 条标准筛了一遍，{pain} 是第一条。', t: ['xhs'] },
+    ],
+    bodies: [
+      [
+        '第一套，{pain}，当场就排除了。',
+        '第二套看着不错，{tips1}这一项没问清楚，我不敢让你签。',
+        '剩下的那套，{sell}；缺点也摆在明面上，{tips2}要提前确认。',
+      ],
+      [
+        '{num} 套里，最容易踩的是{pain}。',
+        '房东说得再好，{doc}上没写的，都不算数。',
+        '所以我的顺序是：先看{moveIn}，再问{tips3}，最后才谈价格。',
+      ],
+      [
+        '为什么最后只推荐一套？因为{audience}真正要的，就那几样。',
+        '通勤、采光、{tips1}，三样缺一样，住进去就别扭。',
+        '剩下的差别，都在价格里，不在房子上。',
+      ],
+    ],
+  },
+  {
     key: 'list',
     name: '数字清单式',
     essence: '用具体数字增强可信度',
@@ -353,11 +381,13 @@ const SEGMENTS = {
 };
 
 // 平台装饰：同一个骨架在不同平台要长得不一样
+// maxChars：平台口播/阅读的实际舒适上限。抖音、快手按「一条口播念完」控，
+// 小红书按长图文控，视频号居中。超上限由 local-copy 的 trimTo 按整句裁剪，不硬切字。
 const PLATFORM_STYLE = {
-  xhs: { emoji: ['✅', '💡', '⚠️', '📌'], split: false, tags: 5, extraTag: '#干货分享' },
-  douyin: { emoji: [], split: true, tags: 3, extraTag: '#涨知识' },
-  sph: { emoji: [], split: false, tags: 3, extraTag: '#生活感悟' },
-  kuaishou: { emoji: [], split: true, tags: 3, extraTag: '#实在人' },
+  xhs: { emoji: ['✅', '💡', '⚠️', '📌'], split: false, tags: 5, extraTag: '#干货分享', maxChars: 900 },
+  douyin: { emoji: [], split: true, tags: 3, extraTag: '#涨知识', maxChars: 220 },
+  sph: { emoji: [], split: false, tags: 3, extraTag: '#生活感悟', maxChars: 600 },
+  kuaishou: { emoji: [], split: true, tags: 3, extraTag: '#实在人', maxChars: 200 },
 };
 
 // 合规软化表：命中硬红线时先替换再重扫，避免整条被兜底话术覆盖
@@ -406,6 +436,7 @@ const SOFTEN = [
 
 // 本地骨架识别关键词（蒸馏用，替代模型判断）
 const SKELETON_SIGNALS = [
+  { key: 'number', label: '数字反差式', words: ['只有', '结论', '剩下', '筛'], regex: /\d+\s*(套|个坑|条|步)/, weight: 2.4 },
   { key: 'list', label: '数字清单式', words: ['条', '点', '步', '清单', '总结', '第一', '第二', '第三'], regex: /\d/, weight: 1.6 },
   { key: 'avoid', label: '避坑警告式', words: ['别', '千万', '不要', '避坑', '坑', '后悔', '注意', '警惕'], weight: 2 },
   { key: 'contrast', label: '对比反差式', words: ['对比', '以前', '现在', '反而', '却', '差别', '不同', 'vs'], weight: 1.7 },

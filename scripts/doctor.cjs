@@ -333,7 +333,24 @@ if (ipLib) {
       });
     });
     if (bad.length) ipGaps.push(bad.length + ' 个垂类子点出不了稿：' + bad.slice(0, 3).join('、'));
+
+    // 结论前置 + 平台字数上限 + 人设三件套：这三样是「拍出去能不能留住人」的硬约束
+    var tpl = null;
+    try { tpl = require(path.join(root, 'data', 'copy-templates.js')); } catch (e) { ipGaps.push('copy-templates 加载失败：' + e.message); }
+    if (tpl) {
+      var skNames = (tpl.SKELETONS || []).map(function (s) { return s.name; });
+      if (skNames.indexOf('数字反差式') < 0) ipGaps.push('缺少「数字反差式」骨架（结论前置靠它）');
+      ['douyin', 'kuaishou', 'xhs', 'sph'].forEach(function (k) {
+        var st = (tpl.PLATFORM_STYLE || {})[k];
+        if (!st || !st.maxChars) ipGaps.push('平台 ' + k + ' 没有字数上限');
+      });
+    }
+    if (typeof copyLib.personaPack !== 'function') ipGaps.push('缺少人设三件套生成（personaPack）');
   }
+  // 前端：结果留存、已拍标记、排期导出，一样都不能只是「写了函数没接上」
+  ['resultBar', 'hd_studio_recent_v1', 'hd_studio_shot_v1', 'planOf', 'btnPlan'].forEach(function (k) {
+    if (studioSrc.indexOf(k) < 0) ipGaps.push('H5 缺少 ' + k + '（结果留存 / 排期 / 已拍）');
+  });
 }
 if (!ipGaps.length) pass('文案台 IP 库可点可用', '6 方向 ↔ 6 模型一一对应；垂类清单全部可点且能出稿');
 else fail('文案台 IP 库断点', ipGaps.join('；'));
