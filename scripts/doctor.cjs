@@ -269,6 +269,36 @@ if (!/auditName/.test(h5AuditSrc) || !/状态：/.test(h5AuditSrc)) {
 if (!offlineGaps.length) pass('下架即回待核验', 'published→offline 触发器回 pending 并清留痕；存量 offline+approved 已补进队列；两端提示一致');
 else fail('下架房源漏出待核验队列', offlineGaps.join('；'));
 
+// 批量核验（2026-11-27）：后台要能一次通过/驳回/上下架多套。
+// 断言点：不用 in.()（网关支持不一致）、逐条 PATCH 且单条失败隔离、
+// 通过前按数据库 CHECK 口径预检、上架/下架仍受审核态约束。
+var batchFn = (/async function batchUpdateListings[\s\S]*?\n  }/.exec(h5AppSrc) || [''])[0];
+var h5AuditSrc2 = read('h5/public/audit.html') || '';
+var batchGaps = [];
+if (!batchFn) batchGaps.push('app.js 缺 batchUpdateListings 批量接口');
+else {
+  if (/id=in\./.test(batchFn)) batchGaps.push('批量用了 in.()（网关支持不一致）');
+  if (!/updateListing\(id, body\)/.test(batchFn)) batchGaps.push('批量没有逐条走 updateListing');
+  if (!/failed\.push/.test(batchFn)) batchGaps.push('单条失败没有隔离汇总');
+}
+if (!/batchUpdateListings:\s*batchUpdateListings/.test(h5AppSrc)) batchGaps.push('批量接口没挂到 HDApi');
+['pass', 'reject', 'off', 'on'].forEach(function (act) {
+  if (h5AuditSrc2.indexOf('data-batch="' + act + '"') < 0) batchGaps.push('批量操作缺 ' + act);
+});
+if (!/data-sel=/.test(h5AuditSrc2) || !/id="selAll"/.test(h5AuditSrc2)) batchGaps.push('核验列表没有勾选/全选');
+if (!/evidence_images/.test(h5AuditSrc2) || !/truth_pledged !== true/.test(h5AuditSrc2)) {
+  batchGaps.push('批量通过预检没按数据库 CHECK 口径（会误拦只传凭证图片的房源）');
+}
+if (!/audit_status:\s*'approved'[\s\S]{0,180}status:\s*'published'/.test(h5AuditSrc2)) {
+  batchGaps.push('批量通过没有同时写 approved + published');
+}
+if (!/l\.status !== 'offline' \|\| l\.audit_status !== 'approved'/.test(h5AuditSrc2)) {
+  batchGaps.push('批量上架没挡住未通过的房源');
+}
+if (!/AUDIT · v3 · 1127/.test(h5AuditSrc2)) batchGaps.push('核验页徽标没升到 v3');
+if (!batchGaps.length) pass('后台支持批量核验与上下架', '勾选/全选 + 通过/驳回/下架/上架；逐条 PATCH 失败隔离，预检与数据库 CHECK 同口径');
+else fail('批量核验缺件', batchGaps.join('；'));
+
 // 发布准入（2026-11-26 改成「谁都能发 + 审核通过才上架」）：
 // 入口不再卡邀请，但上架必须 approved —— 闸门从「能不能发」挪到「能不能公开」。
 var gateSql = read('server/db/2026-11-26-open-publish-moderation.sql') || '';

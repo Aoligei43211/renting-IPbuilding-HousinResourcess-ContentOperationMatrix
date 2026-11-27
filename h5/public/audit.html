@@ -10,12 +10,20 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>房源核验</b><span>AUDIT · v2 · 1127</span></div>
+    <div class="brand"><b>房源核验</b><span>AUDIT · v3 · 1127</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
   <div id="gate"></div>
   <div class="chips" id="filters"></div>
+  <div class="batchbar" id="batchbar" hidden>
+    <label><input type="checkbox" class="pickbox" id="selAll" /> 全选本页</label>
+    <span class="batch-count" id="batchCount">已选 0 套</span>
+    <button class="btn" type="button" data-batch="pass" title="只处理待核验且真实性齐全的房源">批量通过并上架</button>
+    <button class="btn danger" type="button" data-batch="reject" title="只处理待核验房源">批量驳回</button>
+    <button class="btn" type="button" data-batch="off" title="只处理在架房源，下架后自动回待核验">批量下架</button>
+    <button class="btn" type="button" data-batch="on" title="只处理已通过且已下架的房源">批量上架</button>
+  </div>
   <div class="list" id="list"></div>
   <div class="status" id="status"></div>
 </div>
@@ -33,6 +41,7 @@
   var rows = [];
   var profile = null;
   var filter = 'pending';
+  var selected = {};
 
   // 凭证 key → 中文名。库里存的是 verify_code 这类 key，直接显示等于给管理员看英文。
   var EV_NAMES = {};
@@ -55,6 +64,33 @@
     return isFinite(p) ? p + (l.price_unit || '') : '面议';
   }
 
+  // 与数据库 listings_approved_truth_chk 同一口径：approved 时必填，
+  // 凭证编号或凭证图片二选一即可（只查 evidence_no 会误拦「只传图片」的房源）。
+  function truthLacks(l) {
+    var lack = [];
+    if (l.truth_pledged !== true) lack.push('真实性承诺');
+    if (!String(l.evidence_type || '').trim()) lack.push('凭证类型');
+    var no = String(l.evidence_no || '').trim();
+    var imgs = String(l.evidence_images || '').trim();
+    if (!no && (!imgs || imgs === '[]')) lack.push('凭证编号或凭证图片');
+    if (!String(l.price_valid_until || '').trim()) lack.push('价格有效期');
+    if (!String(l.publisher_kind || '').trim()) lack.push('发布者身份');
+    return lack;
+  }
+
+  function selectedRows() {
+    return rows.filter(function (l) { return !!selected[String(l.id)]; });
+  }
+
+  function updateBatchBar() {
+    var total = rows.length;
+    var n = selectedRows().length;
+    $('batchbar').hidden = !total;
+    $('batchCount').textContent = '已选 ' + n + ' / ' + total + ' 套';
+    $('selAll').checked = total > 0 && n === total;
+    $('selAll').indeterminate = n > 0 && n < total;
+  }
+
   function render() {
     $('filters').innerHTML = [
       { k: 'pending', n: '待核验' }, { k: 'online', n: '已上架' },
@@ -64,6 +100,7 @@
     }).join('');
     if (!rows.length) {
       $('list').innerHTML = '<div class="empty">这个状态下没有房源。<br>切换上面的筛选看看，或等新房源发布。</div>';
+      updateBatchBar();
       return;
     }
     $('list').innerHTML = rows.map(function (l) {
@@ -74,6 +111,10 @@
         : l.audit_status === 'rejected' ? '已驳回' : '待核验';
       return '<div class="item" style="flex-direction:column;align-items:stretch;gap:6px">' +
         '<div style="display:flex;gap:10px">' +
+          '<label style="display:flex;align-items:flex-start;gap:5px;font-size:12px;color:var(--ink-2);cursor:pointer">' +
+            '<input type="checkbox" class="pickbox" data-sel="' + l.id + '"' +
+              (selected[String(l.id)] ? ' checked' : '') + ' /> 勾选' +
+          '</label>' +
           '<div class="item-main">' +
             '<div class="item-title">' + A.esc(l.title) + '</div>' +
             '<div class="item-sub">' + A.esc([l.city, l.district, l.community_name, l.building].filter(Boolean).join(' · ')) + '</div>' +
@@ -98,6 +139,7 @@
         '</div>' +
       '</div>';
     }).join('');
+    updateBatchBar();
     hydrateImages();
   }
 
@@ -115,10 +157,13 @@
   }
 
   async function load() {
+    selected = {};
     try {
       rows = await A.adminListings(filter);
       render();
     } catch (e) {
+      rows = [];
+      updateBatchBar();
       setStatus('加载失败：' + (e.message || ''), 'err');
     }
   }
@@ -128,6 +173,104 @@
     if (!b) return;
     filter = b.getAttribute('data-f');
     load();
+  });
+
+  $('selAll').addEventListener('change', function () {
+    var on = this.checked;
+    rows.forEach(function (l) {
+      if (on) selected[String(l.id)] = true;
+      else delete selected[String(l.id)];
+    });
+    updateBatchBar();
+  });
+
+  $('list').addEventListener('change', function (e) {
+    var cb = e.target.closest('[data-sel]');
+    if (!cb) return;
+    var id = String(cb.getAttribute('data-sel'));
+    if (cb.checked) selected[id] = true;
+    else delete selected[id];
+    updateBatchBar();
+  });
+
+  // 批量动作：先按状态/真实性筛掉不合规的行，再逐条 PATCH（网关对 in.() 支持不一致），
+  // 单条失败不影响其余。上架硬门槛仍由数据库触发器和 CHECK 约束把守。
+  $('batchbar').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-batch]');
+    if (!b) return;
+    var act = b.getAttribute('data-batch');
+    var picked = selectedRows();
+    if (!picked.length) return setStatus('请先勾选要操作的房源', 'err');
+
+    var note = '';
+    if (act === 'reject') {
+      note = prompt('批量驳回原因（会展示给发布者）', '凭证无法核验');
+      if (note === null) return;
+      note = String(note).trim() || '批量驳回';
+    }
+
+    var u = A.currentUser() || {};
+    var ids = [], body = null, skipped = [], okWord = '';
+    if (act === 'pass') {
+      picked.forEach(function (l) {
+        if (l.audit_status !== 'pending') { skipped.push('#' + l.id + '（非待核验）'); return; }
+        var lack = truthLacks(l);
+        if (lack.length) { skipped.push('#' + l.id + '（缺' + lack.join('、') + '）'); return; }
+        ids.push(l.id);
+      });
+      body = {
+        audit_status: 'approved', audit_note: '批量核验通过',
+        audited_by: u.id || '', audited_at: new Date().toISOString(),
+        status: 'published'
+      };
+      okWord = '已通过并上架';
+    } else if (act === 'reject') {
+      picked.forEach(function (l) {
+        if (l.audit_status !== 'pending') { skipped.push('#' + l.id + '（非待核验）'); return; }
+        ids.push(l.id);
+      });
+      body = { audit_status: 'rejected', audit_note: note, audited_by: u.id || '', audited_at: new Date().toISOString() };
+      okWord = '已驳回';
+    } else if (act === 'off') {
+      picked.forEach(function (l) {
+        if (l.status !== 'published') { skipped.push('#' + l.id + '（不在架）'); return; }
+        ids.push(l.id);
+      });
+      body = { status: 'offline' };
+      okWord = '已下架并回到待核验';
+    } else if (act === 'on') {
+      picked.forEach(function (l) {
+        if (l.status !== 'offline' || l.audit_status !== 'approved') {
+          skipped.push('#' + l.id + '（须已通过且已下架）'); return;
+        }
+        ids.push(l.id);
+      });
+      body = { status: 'published' };
+      okWord = '已上架';
+    }
+    if (!ids.length) {
+      return setStatus('没有符合条件的房源' + (skipped.length ? '：' + skipped.slice(0, 5).join('；') : '。已下架房源需先核验通过才能上架。'), 'err');
+    }
+
+    b.disabled = true;
+    setStatus('正在处理 ' + ids.length + ' 套…');
+    try {
+      var res = await A.batchUpdateListings(ids, body);
+      var msg = okWord + ' ' + res.ok.length + ' 套';
+      if (skipped.length) {
+        msg += '；跳过 ' + skipped.length + ' 套（' + skipped.slice(0, 3).join('、') + (skipped.length > 3 ? '…' : '') + '）';
+      }
+      if (res.failed.length) {
+        msg += '；失败 ' + res.failed.length + ' 套：' + res.failed.slice(0, 3).map(function (f) {
+          return '#' + f.id + ' ' + f.message;
+        }).join('；');
+      }
+      setStatus(msg, res.failed.length ? 'err' : 'ok');
+      await load();
+    } catch (err) {
+      b.disabled = false;
+      setStatus('批量操作失败：' + ((err && err.message) || ''), 'err');
+    }
   });
 
   $('list').addEventListener('click', async function (e) {
@@ -140,14 +283,11 @@
       note = prompt('驳回原因（会展示给发布者）', '凭证无法核验');
       if (note === null) return;
     }
-    // 数据库 listings_approved_truth_chk：凭证类型/编号/价格有效期缺一不可。
-    // 先在前端说清楚缺什么，别让人点了「通过」只看到一串英文约束名。
+    // 上架硬门槛在数据库 listings_approved_truth_chk；前端先说清缺什么，
+    // 别让管理员点了「通过」只看到一串英文约束名。
     if (act === 'pass') {
       var row = rows.filter(function (x) { return String(x.id) === String(id); })[0] || {};
-      var lack = [];
-      if (!row.evidence_type) lack.push('凭证类型');
-      if (!String(row.evidence_no || '').trim()) lack.push('凭证编号');
-      if (!String(row.price_valid_until || '').trim()) lack.push('价格有效期');
+      var lack = truthLacks(row);
       if (lack.length) {
         b.disabled = false;
         return setStatus('暂不能上架：还差 ' + lack.join('、') + '。点这条的「编辑」补齐后再通过（凭证齐全才允许上架，这是数据库硬性要求）。', 'err');
@@ -161,7 +301,7 @@
     } catch (err) {
       b.disabled = false;
       var msg = (err && err.message) || '';
-      if (/listings_approved_truth_chk/.test(msg)) msg = '凭证与价格有效期不齐，无法上架';
+      if (/listings_approved_truth_chk/.test(msg)) msg = '真实性承诺 / 凭证 / 价格有效期 / 发布者身份未填齐，无法上架';
       setStatus('操作失败：' + msg, 'err');
     }
   });

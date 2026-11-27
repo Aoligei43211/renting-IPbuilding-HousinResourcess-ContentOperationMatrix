@@ -266,6 +266,7 @@ npm run card:fix
 
 - 服务端（`server/db/2026-11-26-open-publish-moderation.sql`）：`can_publish()` 只要求「已登录且档案正常」，真正的闸门是 `listings_publish_gate` 触发器——非管理员把 `status` 改成 `published` 时，`audit_status` 必须是 `approved`，否则直接报错；改标题/价格/图片/描述会自动回 `pending` 并下线。
 - 下架回待核验（`server/db/2026-11-27-offline-back-to-audit.sql`，脚本 15）：`trg_listings_offline_review` 在 `published → offline` 时把 `audit_status` 退回 `pending` 并清空审核留痕，所以下架房源会同时出现在「我的房源 → 待核验」和后台「房源核验 → 待核验」。存量已下架但未回审核态的房源已在生产一次性补齐。
+- 后台批量核验（`v3 · 1127`）：核验页每条房源可勾选，支持全选本页后**批量通过并上架 / 批量驳回 / 批量下架 / 批量上架**。批量通过前按数据库 `listings_approved_truth_chk` 同口径预检（真实性承诺、凭证类型、编号或凭证图片、价格有效期、发布者身份），缺项的自动跳过并列出原因；批量上架只接受「已通过且已下架」的房源。底层走逐条 PATCH（网关对 `in.()` 支持不一致），单条失败不影响其余，页面汇总成功/跳过/失败数。
 - 前端只负责说清楚：发布页写明「审核通过才上架」，管理页在待审核状态下不给「上架」按钮（点了也会被服务端拒）。
 - 分享归因仍然保留：`?invite=` 照旧写 `referral_bindings`，只是不再拿它当发布门槛。
 

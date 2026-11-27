@@ -338,6 +338,31 @@
     return patch('listings', 'id=eq.' + encodeURIComponent(id), body);
   }
 
+  // 批量改同一组字段。网关对 PostgREST 的 in.() 支持不一致（区域筛选已踩过坑），
+  // 所以这里逐条 PATCH + 限量并发；单条失败不影响其余，页面可汇总成功/失败清单。
+  async function batchUpdateListings(ids, body) {
+    var list = (ids || []).map(function (x) { return String(x); })
+      .filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    var out = { ok: [], failed: [] };
+    var CHUNK = 6;
+    for (var i = 0; i < list.length; i += CHUNK) {
+      var chunk = list.slice(i, i + CHUNK);
+      var settled = await Promise.all(chunk.map(async function (id) {
+        try {
+          await updateListing(id, body);
+          return { id: id, ok: true };
+        } catch (e) {
+          return { id: id, ok: false, message: (e && e.message) || '更新失败' };
+        }
+      }));
+      settled.forEach(function (r) {
+        if (r.ok) out.ok.push(r.id);
+        else out.failed.push(r);
+      });
+    }
+    return out;
+  }
+
   function deleteListing(id) {
     return del('listings', 'id=eq.' + encodeURIComponent(id));
   }
@@ -719,6 +744,7 @@
     updateLead: updateLead,
     createListing: createListing,
     updateListing: updateListing,
+    batchUpdateListings: batchUpdateListings,
     deleteListing: deleteListing,
     pendingListings: pendingListings,
     adminListings: adminListings,
