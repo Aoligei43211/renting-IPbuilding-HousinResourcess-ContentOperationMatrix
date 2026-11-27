@@ -355,6 +355,20 @@ if (placesLib.stationsOfLine && placesLib.stationsOfLine('重庆', '3号线').in
 if (placesLib.allPlaces && placesLib.allPlaces('重庆').some(function (n) { return /街道$/.test(n); })) {
   filterGaps.push('地名还留着「街道」二字');
 }
+// 2026-11-27 用户确认：江北、渝北合并为「两江新区」，不能再单独冒出这两个区。
+if (placesLib.districtsOf) {
+  var cqDistricts = placesLib.districtsOf('重庆').join('/');
+  if (/江北|渝北/.test(cqDistricts)) filterGaps.push('重庆还有独立的江北/渝北区：' + cqDistricts);
+  var ljPlaces = (placesLib.placesOf ? placesLib.placesOf('重庆', '两江新区') : []).join('/');
+  if (ljPlaces.indexOf('观音桥') < 0) filterGaps.push('两江新区漏了原江北的地名（观音桥）');
+  if (ljPlaces.indexOf('回兴') < 0) filterGaps.push('两江新区漏了原渝北的地名（回兴）');
+}
+if (placesLib.districtValues) {
+  var dv = placesLib.districtValues('两江新区').join('/');
+  if (dv.indexOf('江北') < 0 || dv.indexOf('渝北') < 0) {
+    filterGaps.push('选两江新区时没带上老房源的江北/渝北（老房源会凭空消失）');
+  }
+}
 if ((read('h5/public/hd-core.js') || '').indexOf('观音桥') < 0) filterGaps.push('H5 产物没打进 places（先跑 npm run build:h5）');
 if (/map\.html/.test(read('h5/public/me.html') || '')) filterGaps.push('我的页还挂着地图找房');
 if (!filterGaps.length) pass('H5 找房：先筛选后出房源', '区→地名 / 线路→站点二级 + 身份 + 价格区间，地图入口已撤');
@@ -376,6 +390,11 @@ if (schemaLib.publisherTypesFor) {
       propNames.indexOf('资产法拍') < 0 || propNames.indexOf('开发商') < 0) {
     uxGaps.push('出售身份缺项：' + propNames);
   }
+  // 2026-11-27 用户确认「房东直售要保留」：个人业主卖房没有别的出口，
+  // 删掉它等于把个人房源挡在门外，所以单独立一条断言。
+  if (propNames.indexOf('房东直售') < 0) uxGaps.push('出售身份把「房东直售」删了（用户要求保留）');
+  var ownerType = (schemaLib.PUBLISHER_TYPES || []).filter(function (t) { return t.name === '房东直售'; })[0];
+  if (!ownerType || ownerType.hidden) uxGaps.push('「房东直售」被标成隐藏，发布页选不到');
 }
 var studioSrc = read('h5/public/studio.html') || '';
 if (studioSrc.indexOf("topicList').addEventListener") < 0) uxGaps.push('H5 选题库没有点击处理');
@@ -386,7 +405,7 @@ if (!/pickLibraryTopic[\s\S]{0,600}generateIP/.test(studioJs)) uxGaps.push('小�
 var meSrc = read('h5/public/me.html') || '';
 if (meSrc.indexOf('hub-group') < 0 || meSrc.indexOf('hub-fold') < 0) uxGaps.push('我的入口没有分组/折叠');
 if (meSrc.indexOf("growth.html#points") >= 0) uxGaps.push('积分加减还挂着一个和「邀请与积分」重复的入口');
-if (!uxGaps.length) pass('本轮交互：身份 / 选题直出 / 直达视频 / 入口合并', '出租 4 类 · 出售 5 类 · 库里点一条即出稿 · 我的分 4 组');
+if (!uxGaps.length) pass('本轮交互：身份 / 选题直出 / 直达视频 / 入口合并', '出租 4 类 · 出售 5 类（含房东直售）· 库里点一条即出稿 · 我的分 4 组');
 else fail('本轮交互缺件', uxGaps.join('；'));
 
 // 按地铁站距离排序（2026-11-26）：站名筛选本身是文本匹配，排序要真坐标。

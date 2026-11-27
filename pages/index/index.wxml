@@ -2,7 +2,7 @@
   <view class="chat-head">
     <view class="chat-title-row">
       <text class="chat-title">一句话，找到你需要的房子</text>
-      <text class="pub-ver">v11 · 1125</text>
+      <text class="pub-ver">v12 · 1127</text>
     </view>
     <text class="chat-sub">按预算、区域、户型（合租还是整租）、租期时间等条件筛选房源</text>
   </view>
