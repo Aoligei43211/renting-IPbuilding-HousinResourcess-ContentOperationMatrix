@@ -21,6 +21,7 @@
 | 12 | [`2026-11-26-publish-gate.sql`](./2026-11-26-publish-gate.sql) | 发布准入收紧：`can_publish()` 判定（owner/city_admin 或已绑定邀请人）+ 改写 `listings_owner_insert` 的 WITH CHECK 叠加该判定。陌生人注册后未受邀不得发布，前端只做提示 | 是 | 脚本 2 的 `listings` 与 `listings_owner_insert`、脚本 9 的 `referral_bindings`/`profiles.invited_by`、`app_role()` |
 | 13 | [`2026-11-26-open-publish-moderation.sql`](./2026-11-26-open-publish-moderation.sql) | **替换脚本 12 的口径**：`can_publish()` 改为「登录即可发」；插入策略回到本人 + 该判定；新增 `listings_publish_gate` 触发器（非管理员 approved 才可 published，改内容自动 pending + offline）；新增 `owner_points_lookup` / `owner_adjust_points`（主管理员按手机号加减积分） | 是 | 脚本 1 的触发器与 `listings`、脚本 9 的 `admin_adjust_points`/`points_*`、`auth.users.phone_number`、`app_role()` |
 | 14 | [`2026-11-27-can-publish-any-login.sql`](./2026-11-27-can-publish-any-login.sql) | H5 发布/编辑门禁修复：`can_publish()` 改为「登录且未被显式停用」即可，无 `profiles` 档案的手机号账号也能发布和编辑；审核上架闸门不变 | 是 | 脚本 13 的 `can_publish()` 与 `listings_owner_insert`、`listings_publish_gate` 闸门 |
+| 15 | [`2026-11-27-offline-back-to-audit.sql`](./2026-11-27-offline-back-to-audit.sql) | 下架即回待核验：新增 `listings_offline_to_pending()` / `trg_listings_offline_review`（published→offline 时 audit_status 回 pending、清空审核留痕，管理员同样受约束），并把存量 `offline+approved` 房源补进待核验队列；上架仍要走审核 | 是 | 脚本 1 的 BEFORE UPDATE 触发器链；脚本 13 的 `listings_publish_gate` |
 
 ## 云端环境（唯一一套）
 
@@ -61,6 +62,7 @@
 
 | 2026-11-26 | **生产（WorkBuddy 云服务）** | AI Agent | open-publish-moderation（脚本 13） | ✅ 通过 | 逐条提交：`can_publish()` 改为「登录即可」、`listings_owner_insert` 重建、`listings_publish_gate()` + `trg_listings_publish_gate`、`owner_points_lookup`、`owner_adjust_points`、REVOKE/GRANT。验证：`fns=4 / trg=3 / insert_check=((owner_id = auth.uid()) AND can_publish())`。业务口径：任何登录用户可提交，提交即 pending+offline，管理员审核通过才上架；改内容自动回待审核并下线；主管理员可按手机号加减积分（内部复用 `admin_adjust_points`） |
 | 2026-11-27 | **生产（WorkBuddy 云服务）** | AI Agent | can-publish-any-login（脚本 14） | ✅ 通过 | 线上故障：`auth.users` 有手机号 `13167921819` 账号但 `profiles` 无对应行，脚本 13 的 `can_publish()` 要求档案存在，导致已登录账号被 H5 发布页判「当前账号不能发布」，编辑入口也进不去。改为「登录且未被显式停用」（无档案视为新用户）。验证：`pg_get_functiondef` 已含 `NOT EXISTS (... status <> 'active')`；RLS 与审核闸门未动，`listings_publish_gate` 仍保证 approved 才 published |
+| 2026-11-27 | **生产（WorkBuddy 云服务）** | AI Agent | offline-back-to-audit（脚本 15） | ✅ 通过 | 线上故障：房源下架后只写了 `status=offline`，`audit_status` 仍是 `approved`，所以「我的房源 → 待核验」和后台「房源核验 → 待核验」都查不到。新增 `listings_offline_to_pending()` + `trg_listings_offline_review`（published→offline 回 pending、清审核留痕；管理员同样受约束）。逐条提交函数/触发器/COMMENT，存量迁移因 integrity 触发器会复原 `audit_note`，改用 DO + `SET LOCAL session_replication_role` 单事务绕过。验证：触发器链 `integrity_upd → offline_review → publish_gate` 4 个触发器齐；状态分布由 `offline+approved=2 / published+approved=321` 变为 `offline+pending=2 / published+approved=321`；两条备注均更新为「已下架，重新上架需核验」，`audited_by/at` 已清空 |
 
 > 记录规则：每次执行只**追加**一行，不删历史。行数应与脚本数 × 环境数一致。
 > ⏸ 表示脚本已入库但尚未在云端执行；执行后由执行人把状态改为 ✅ 并贴实际验证输出。

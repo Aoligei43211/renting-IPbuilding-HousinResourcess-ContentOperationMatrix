@@ -261,10 +261,11 @@ npm run card:fix
 | 角色 | 能做什么 |
 |---|---|
 | 任何登录用户 | 提交房源（不需要邀请码）。提交即 `audit_status=pending` + `status=offline`，不对外展示 |
-| 发布者本人 | 审核通过后自己上下架、改价；改价属于内容变更，自动回待审核并下线 |
-| 管理员 | 审核通过（上架）/ 驳回（留原因）；不受上面两条限制 |
+| 发布者本人 | 审核通过后自己上下架、改价；改价属于内容变更，自动回待审核并下线；**点下架也会回待核验，重新上架要管理员再审一次** |
+| 管理员 | 审核通过（上架）/ 驳回（留原因）；管理员下架同样回待核验，再点「通过并上架」即可恢复 |
 
 - 服务端（`server/db/2026-11-26-open-publish-moderation.sql`）：`can_publish()` 只要求「已登录且档案正常」，真正的闸门是 `listings_publish_gate` 触发器——非管理员把 `status` 改成 `published` 时，`audit_status` 必须是 `approved`，否则直接报错；改标题/价格/图片/描述会自动回 `pending` 并下线。
+- 下架回待核验（`server/db/2026-11-27-offline-back-to-audit.sql`，脚本 15）：`trg_listings_offline_review` 在 `published → offline` 时把 `audit_status` 退回 `pending` 并清空审核留痕，所以下架房源会同时出现在「我的房源 → 待核验」和后台「房源核验 → 待核验」。存量已下架但未回审核态的房源已在生产一次性补齐。
 - 前端只负责说清楚：发布页写明「审核通过才上架」，管理页在待审核状态下不给「上架」按钮（点了也会被服务端拒）。
 - 分享归因仍然保留：`?invite=` 照旧写 `referral_bindings`，只是不再拿它当发布门槛。
 

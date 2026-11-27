@@ -199,6 +199,20 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 验证：`npm test` 全绿、doctor **79 passed / 0 failed**（新增「真实性必载事项可填可不填」断言组：下拉 key/name、字段名对齐、缺项不拦、脏值清洗、审核页中文，并用真实 `scanListing` 跑「填齐必过 / 全空必缺」）；用页面里真实的 `fillSelect` + `fillEvidenceSelect` 在 node 里渲染，6 个中文选项 + 「暂不填写」，价格有效期默认「长期有效」。发布页徽标 `v13 · 1127`。
 
+### 2026-11-27 补丁：下架房源不进待核验
+
+用户反馈：在「我的房源」点「下架」后，去「待核验」找不到这套房；管理员后台「房源核验 → 待核验」也没有。
+
+**根因**：下架只写了 `status='offline'`，`audit_status` 仍是 `approved`；两端待核验列表都按 `audit_status='pending'` 查，自然查不到。实测库里 id 13 / 22 两套下的房源都是 `approved+offline`（不是查询缓存、不是 RLS）。
+
+**改法**
+- 新增脚本 15 `server/db/2026-11-27-offline-back-to-audit.sql`（**已生产执行**）：`listings_offline_to_pending()` + `trg_listings_offline_review`，任何角色操作 `published → offline` 都回 `pending` 并清空 `audited_by/audited_at`，备注写「已下架，重新上架需核验」；已 pending/rejected 的不覆盖，管理员点「通过并上架」（同一条 UPDATE 写 approved + published）也不会被打回。
+- 存量迁移用 DO + `SET LOCAL session_replication_role` 单事务绕过 `trg_listings_integrity_upd`（否则非管理员提交的 `audit_note` 会被复原成旧的「管理员核验通过」）。
+- H5「我的房源」：筛选项统一叫「待核验」，下架成功提示改为「已回到待核验，重新上架需管理员核验通过」，待核验卡片显示 `audit_note`；徽标 `v2 · 1127`。
+- H5 后台「房源核验」：卡片同时显示「在架/已下架 + 审核态 + 原因」，徽标 `v2 · 1127`。
+
+验证：生产库状态分布由 `offline+approved=2` 变为 `offline+pending=2`，两条备注与审核留痕已更新；触发器链 4 个全在。doctor 新增「下架即回待核验」断言组。上架仍需管理员核验，安全闸门没放松。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。

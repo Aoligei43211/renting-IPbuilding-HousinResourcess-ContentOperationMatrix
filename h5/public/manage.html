@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>我的房源</b><span>MANAGE</span></div>
+    <div class="brand"><b>我的房源</b><span>MANAGE · v2 · 1127</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -57,7 +57,7 @@
       return stateOf(l).key === filter;
     });
     $('filters').innerHTML = [
-      { k: 'all', n: '全部' }, { k: 'pending', n: '待审核' }, { k: 'on', n: '在架' },
+      { k: 'all', n: '全部' }, { k: 'pending', n: '待核验' }, { k: 'on', n: '在架' },
       { k: 'off', n: '已下架' }, { k: 'rejected', n: '已驳回' }
     ].map(function (f) {
       var c = all.filter(function (l) { return f.k === 'all' || stateOf(l).key === f.k; }).length;
@@ -91,7 +91,9 @@
           '<div style="text-align:right"><div class="item-price">' + A.esc(money(l)) + '</div>' +
             '<span class="pill ' + st.cls + '">' + st.name + '</span></div>' +
         '</div>' +
-        (st.key === 'pending' ? '<div class="hint">管理员审核通过后才会上架。审核期间房源不对外展示。</div>' : '') +
+        (st.key === 'pending' ? '<div class="hint">' +
+          (l.audit_note ? '原因：' + A.esc(l.audit_note) + '<br>' : '') +
+          '管理员核验通过后才会上架。核验期间房源不对外展示。</div>' : '') +
         (st.key === 'rejected' && l.audit_note ? '<div class="hint">驳回原因：' + A.esc(l.audit_note) + '</div>' : '') +
         '<div class="btn-row" style="margin-top:2px">' + acts.join('') + '</div>' +
       '</div>';
@@ -132,7 +134,7 @@
       } else if (act === 'off') {
         b.disabled = true;
         await A.updateListing(id, { status: 'offline' });
-        setStatus('已下架', 'ok');
+        setStatus('已下架，房源已回到「待核验」；重新上架需管理员核验通过', 'ok');
       } else if (act === 'resubmit') {
         b.disabled = true;
         await A.updateListing(id, { audit_status: 'pending', audit_note: '', status: 'offline' });

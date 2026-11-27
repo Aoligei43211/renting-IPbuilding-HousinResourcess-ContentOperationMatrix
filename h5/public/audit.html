@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>房源核验</b><span>AUDIT</span></div>
+    <div class="brand"><b>房源核验</b><span>AUDIT · v2 · 1127</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -68,6 +68,10 @@
     }
     $('list').innerHTML = rows.map(function (l) {
       var imgs = A.parseJsonArray(l.images).slice(0, 3);
+      // 下架房源会由数据库触发器退回待核验：这里把「在架/下架 + 审核态」同时显示，
+      // 免得管理员在待核验队列里看到一套已下架房源却不知道为什么。
+      var auditName = l.audit_status === 'approved' ? '已通过'
+        : l.audit_status === 'rejected' ? '已驳回' : '待核验';
       return '<div class="item" style="flex-direction:column;align-items:stretch;gap:6px">' +
         '<div style="display:flex;gap:10px">' +
           '<div class="item-main">' +
@@ -77,6 +81,8 @@
           '</div>' +
           '<div class="item-price">' + A.esc(money(l)) + '</div>' +
         '</div>' +
+        '<div class="item-sub">状态：' + A.esc(l.status === 'published' ? '在架' : '已下架') +
+          ' · ' + A.esc(auditName) + (l.audit_note ? ' · ' + A.esc(l.audit_note) : '') + '</div>' +
         '<div class="item-sub">凭证：' + A.esc(evName(l.evidence_type)) + ' ' + A.esc(l.evidence_no || '') +
           (l.verify_code ? ' · 核验码 ' + A.esc(l.verify_code) : '') + '</div>' +
         '<div class="item-sub">发布者 #' + A.esc(l.owner_id || '') + ' · ' + A.esc((l.created_at || '').slice(0, 16).replace('T', ' ')) + '</div>' +

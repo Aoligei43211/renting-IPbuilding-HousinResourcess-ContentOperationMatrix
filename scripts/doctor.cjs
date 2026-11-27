@@ -242,6 +242,33 @@ try {
 if (!truthGaps.length) pass('真实性必载事项可填可不填', '下拉中文、字段名对齐、缺项只提示不拦提交；上架仍由数据库约束把关');
 else fail('真实性必载事项缺件', truthGaps.join('；'));
 
+// 下架即回待核验（2026-11-27）：只写 status=offline 会让 audit_status 仍是 approved，
+// 两端按 audit_status='pending' 查的待核验列表就都看不到这套房。新触发器必须
+// published→offline 时回 pending，且两端提示/筛选口径一致。
+var offlineSql = read('server/db/2026-11-27-offline-back-to-audit.sql') || '';
+var h5ManageSrc = read('h5/public/manage.html') || '';
+var offlineGaps = [];
+if (!/^--\s*执行顺序:\s*15\s*$/m.test(offlineSql)) offlineGaps.push('脚本 15 缺执行顺序头');
+if (!/OLD\.status IS DISTINCT FROM 'published'/.test(offlineSql) ||
+    !/NEW\.status IS DISTINCT FROM 'offline'/.test(offlineSql)) {
+  offlineGaps.push('触发器没限定 published→offline，可能误伤改价/审核');
+}
+if (!/NEW\.audit_status\s*:=\s*'pending'/.test(offlineSql)) offlineGaps.push('下架没有退回 pending');
+if (!/BEFORE UPDATE ON public\.listings/.test(offlineSql) ||
+    !/trg_listings_offline_review/.test(offlineSql)) offlineGaps.push('触发器没绑到 listings BEFORE UPDATE');
+if (!/session_replication_role = replica/.test(offlineSql)) {
+  offlineGaps.push('存量迁移没绕过 integrity 触发器（备注会被复原成「管理员核验通过」）');
+}
+if (!/audit_status:\s*'eq\.pending'/.test(h5AppSrc)) offlineGaps.push('后台待核验筛选不再是 audit_status=pending');
+if (!/待核验/.test(h5ManageSrc) || !/已下架，房源已回到「待核验」/.test(h5ManageSrc)) {
+  offlineGaps.push('「我的房源」下架后没提示已回待核验');
+}
+if (!/auditName/.test(h5AuditSrc) || !/状态：/.test(h5AuditSrc)) {
+  offlineGaps.push('后台核验列表没同时显示「在架/已下架 + 审核态」');
+}
+if (!offlineGaps.length) pass('下架即回待核验', 'published→offline 触发器回 pending 并清留痕；存量 offline+approved 已补进队列；两端提示一致');
+else fail('下架房源漏出待核验队列', offlineGaps.join('；'));
+
 // 发布准入（2026-11-26 改成「谁都能发 + 审核通过才上架」）：
 // 入口不再卡邀请，但上架必须 approved —— 闸门从「能不能发」挪到「能不能公开」。
 var gateSql = read('server/db/2026-11-26-open-publish-moderation.sql') || '';
