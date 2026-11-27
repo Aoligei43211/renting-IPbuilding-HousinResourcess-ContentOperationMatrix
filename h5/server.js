@@ -45,7 +45,10 @@ var MIME = {
 };
 
 function send(res, code, type, body) {
-  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': type.indexOf('text/html') >= 0 ? 'no-store' : 'public, max-age=300' });
+  // HTML/JS/CSS 一律不缓存：改完直接刷新就能看到新版。
+  // 之前 JS 缓 5 分钟，用户「刷新了还是老样子」，排查时分不清是代码没修好还是命中了缓存。
+  var noStore = /text\/html|javascript|text\/css/.test(type);
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': noStore ? 'no-store' : 'public, max-age=300' });
   res.end(body);
 }
 

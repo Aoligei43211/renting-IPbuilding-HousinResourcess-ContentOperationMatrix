@@ -189,6 +189,26 @@ if (!/ensureSignedIn/.test(h5DetailSrc)) writeGaps.push('详情页留资提交�
 if (writeGaps.length) fail('H5 写操作缺登录身份', writeGaps.join('；'));
 else pass('H5 写操作都带登录身份', 'publishableKey + Bearer 双头，401 自动刷新重试一次');
 
+// 房源图片（私有存储）与编辑入口：线上两次「图片空白 / 编辑被拦」都是这两处断的。
+// 断言点：签名结果按顺序对齐（不依赖返回 path）+ 带 token 直取对象兜底 + 页面把失败原因显示出来；
+// 编辑页对「自己的房源」不再被 can_publish 拦住（RLS + 触发器仍然是真闸门）。
+var imgGaps = [];
+var h5PublishSrc = read('h5/public/publish.html') || '';
+if (!/createSignedUrls/.test(h5AppSrc)) imgGaps.push('app.js 没有签名调用');
+if (!/objectUrlOf/.test(h5AppSrc) || !/storage\/object\/runtime/.test(h5AppSrc)) {
+  imgGaps.push('签名失败没有「带 token 直取对象」兜底（线上仍会空图）');
+}
+if (!/missing\[i\]/.test(h5AppSrc)) imgGaps.push('签名结果没按请求顺序对齐（返回 path 带前缀就会全空）');
+if (!/imageError/.test(h5DetailSrc)) imgGaps.push('详情页没有把图片失败原因显示出来');
+if (!/imgRetry/.test(h5DetailSrc)) imgGaps.push('详情页没有「重试」');
+if (!/owner_id/.test(h5PublishSrc) || !/getListing/.test(h5PublishSrc)) {
+  imgGaps.push('编辑页没有按 owner_id 放行自己的房源');
+}
+if (!/canPublishError/.test(h5PublishSrc)) imgGaps.push('编辑页没显示准入失败原因');
+if (!/id="ver"/.test(h5PublishSrc) || !/id="ver"/.test(h5DetailSrc)) imgGaps.push('发布/详情页没有版本标记（真机排查看不出跑的是哪一版）');
+if (!imgGaps.length) pass('房源图片与编辑入口有兜底', '签名缺失→带 token 直取对象；编辑自己的房源不看 can_publish');
+else fail('图片/编辑兜底缺件', imgGaps.join('；'));
+
 // 发布准入（2026-11-26 改成「谁都能发 + 审核通过才上架」）：
 // 入口不再卡邀请，但上架必须 approved —— 闸门从「能不能发」挪到「能不能公开」。
 var gateSql = read('server/db/2026-11-26-open-publish-moderation.sql') || '';

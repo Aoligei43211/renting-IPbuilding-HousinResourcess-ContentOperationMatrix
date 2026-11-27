@@ -15,6 +15,7 @@
       <span id="sub">LOADING</span>
     </div>
     <div class="hd-auth" data-hd-auth></div>
+    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v2 · 1127</span>
     <a class="badge" href="./index.html">返回</a>
   </header>
 
@@ -150,15 +151,46 @@
   }
 
   // 私有存储：路径换 1 小时签名链接，失败就留占位，不影响看房信息
+  // 2026-11-27：签名失败不再静默留灰块 —— 先把失败原因显示出来，再给「重试」，
+  // 同时 app.js 里已加了「带 token 直接取对象」的兜底路径。
   function hydrateImages(paths) {
     if (!paths || !paths.length) return;
     var holder = document.querySelector('[data-imgs]');
     if (!holder) return;
+    var kids = Array.prototype.slice.call(holder.children);
+    kids.forEach(function (el) {
+      el.innerHTML = '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#9aa0a8;font-size:12px">加载中…</div>';
+    });
+
     A.signedUrls(paths).then(function (map) {
-      Array.prototype.forEach.call(holder.children, function (el, i) {
+      var ok = 0;
+      kids.forEach(function (el, i) {
         var u = map[paths[i]];
-        if (u) el.innerHTML = '<img src="' + A.esc(u) + '" alt="" />';
+        if (!u) return;
+        ok++;
+        var img = document.createElement('img');
+        img.alt = '';
+        img.onerror = function () { el.innerHTML = '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#9aa0a8;font-size:12px">加载失败</div>'; };
+        img.src = u;
+        el.innerHTML = '';
+        el.appendChild(img);
       });
+
+      var tip = document.getElementById('imgTip');
+      if (!ok) {
+        var reason = (A.imageError && A.imageError()) || '图片暂时无法加载';
+        var note = document.createElement('p');
+        note.id = 'imgTip';
+        note.className = 'footer-note';
+        note.style.marginTop = '8px';
+        note.innerHTML = A.esc(reason) + '（本平台房源图片为私有存储，需要登录后查看）' +
+          ' <a href="javascript:void(0)" id="imgRetry" style="color:var(--blue)">重试</a>';
+        holder.parentNode.appendChild(note);
+        var btn = document.getElementById('imgRetry');
+        if (btn) btn.onclick = function () { note.remove(); hydrateImages(paths); };
+      } else if (tip) {
+        tip.remove();
+      }
     });
   }
 

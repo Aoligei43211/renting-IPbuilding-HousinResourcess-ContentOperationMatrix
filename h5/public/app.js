@@ -418,15 +418,23 @@
     });
   }
 
-  // 发布准入：服务端 can_publish() 是唯一判定（owner/city_admin 或已绑定邀请人）。
+  // 发布准入：服务端 can_publish() 是唯一判定。
   // 前端只用来决定「显示表单还是显示提示」，绕不过去。
+  // 2026-11-27：把失败原因留下来 —— 之前一律 catch 成 false，任何一次网络抖动
+  // 都会显示成「当前账号不能发布」，看起来像账号被停用。
+  var lastPublishError = '';
   function canPublish() {
     var u = currentUser();
     if (!u) return Promise.resolve(false);
+    lastPublishError = '';
     return request('rpc/can_publish', { method: 'POST', body: {} })
       .then(function (r) { return r === true || (r && r.can_publish === true); })
-      .catch(function () { return false; });
+      .catch(function (e) {
+        lastPublishError = (e && e.message) || '准入校验请求失败';
+        return false;
+      });
   }
+  function canPublishError() { return lastPublishError; }
 
   // 邀请码与成员
   function myInviteCodes() {
@@ -505,28 +513,98 @@
 
   // ---------- 图片：上传与签名链接 ----------
   // 存储桶是私有的，路径不能直接当 URL 用；展示前必须换签名链接（默认 1 小时）。
+  //
+  // 2026-11-27 二次修复（线上仍然无图）：
+  //   ① 不再依赖返回体里的 path 去建映射 —— 不同后端会加/去 `runtime/` 前缀，
+  //      键对不上就是「签名成功但一张都不显示」。改为按请求顺序对齐（SDK 保序）。
+  //   ② 批量签名失败或个别条目缺失时，回落到「带 token 直接取对象」，拿到 blob 再转 objectURL。
+  //      存储权限是 application_authenticated，登录用户本来就有读权限，这条路一定能通。
+  //   ③ 把失败原因暴露到 lastImageError，页面不再只显示一排灰块。
+  var lastImageError = '';
+  var blobCache = {};
+
+  function normPath(p) {
+    return String(p || '').replace(/^\/+/, '').replace(/^runtime\//, '');
+  }
+
+  async function objectUrlOf(path) {
+    var key = normPath(path);
+    if (blobCache[key]) return blobCache[key];
+    var token = await authToken();
+    if (!token) { lastImageError = '需要登录后才能查看房源图片'; return ''; }
+    var base = String(C.endpoint || '').replace(/\/+$/, '');
+    var url = base + '/.cloud/storage/object/runtime/' + key.split('/').map(encodeURIComponent).join('/');
+    try {
+      var r = await fetch(url, {
+        headers: { 'x-wb-webapp-access-key': C.publishableKey || '', 'Authorization': 'Bearer ' + token },
+        cache: 'force-cache'
+      });
+      if (!r.ok) {
+        lastImageError = '图片读取失败（HTTP ' + r.status + '）';
+        return '';
+      }
+      var obj = URL.createObjectURL(await r.blob());
+      blobCache[key] = obj;
+      return obj;
+    } catch (e) {
+      lastImageError = '图片读取失败：' + ((e && e.message) || '网络异常');
+      return '';
+    }
+  }
+
   async function signedUrls(paths, ttl) {
     // 与 authToken 同理：会话没恢复完就签名，SDK 没带令牌会静默失败，图片全空。
     if (global.HDAuth && global.HDAuth.ready) {
       try { await global.HDAuth.ready; } catch (e) { /* 恢复失败时仍按未登录处理 */ }
     }
+    lastImageError = '';
     var c = global.HDAuth && global.HDAuth.getCloud ? global.HDAuth.getCloud() : null;
-    var list = (paths || []).filter(Boolean);
-    if (!c || !list.length) return {};
-    try {
-      var r = await c.storage.createSignedUrls(list, ttl || 3600);
-      var arr = (r && (r.data || r)) || [];
-      var map = {};
-      (Array.isArray(arr) ? arr : []).forEach(function (x) {
-        var p = x && (x.path || x.signedPath);
-        var u = x && (x.signedUrl || x.signedURL || x.url);
-        if (p && u) map[p] = u;
-      });
-      return map;
-    } catch (e) {
-      return {};
+    var list = (paths || []).filter(Boolean).map(String);
+    var map = {};
+    if (!list.length) return map;
+    list.forEach(function (p) { if (blobCache[normPath(p)]) map[p] = blobCache[normPath(p)]; });
+
+    var missing = list.filter(function (p) { return !map[p]; });
+    if (!missing.length) return map;
+
+    // ① SDK 批量签名
+    if (c) {
+      try {
+        var r = await c.storage.createSignedUrls(missing, ttl || 3600);
+        var arr = (r && (r.data || r)) || [];
+        if (Array.isArray(arr)) {
+          arr.forEach(function (x, i) {
+            var u = x && (x.signedUrl || x.signedURL || x.url);
+            if (!u) return;
+            // 顺序对齐（最可靠）
+            if (i < missing.length) map[missing[i]] = u;
+            // 再按返回的 path 兜一层（两边都归一化后再比）
+            var p = x && (x.path || x.signedPath);
+            if (p) {
+              list.forEach(function (orig) { if (normPath(orig) === normPath(p)) map[orig] = u; });
+            }
+          });
+        } else if (r && r.error) {
+          lastImageError = (r.error && (r.error.message || r.error)) || '签名失败';
+        }
+      } catch (e) {
+        lastImageError = (e && e.message) || '签名请求失败';
+      }
     }
+
+    // ② 还缺的，直接带 token 取对象（不依赖签名接口）
+    var still = list.filter(function (p) { return !map[p]; });
+    if (still.length) {
+      var got = await Promise.all(still.slice(0, 12).map(async function (p) {
+        return [p, await objectUrlOf(p)];
+      }));
+      got.forEach(function (pair) { if (pair[1]) map[pair[0]] = pair[1]; });
+    }
+
+    return map;
   }
+
+  function imageError() { return lastImageError; }
 
   async function uploadImage(file, uid, idx) {
     var c = global.HDAuth && global.HDAuth.getCloud ? global.HDAuth.getCloud() : null;
@@ -652,6 +730,7 @@
     adjustPoints: adjustPoints,
     adjustPointsAll: adjustPointsAll,
     canPublish: canPublish,
+    canPublishError: canPublishError,
     myInviteCodes: myInviteCodes,
     createInviteCode: createInviteCode,
     disableInviteCode: disableInviteCode,
@@ -661,6 +740,7 @@
     videoCreate: videoCreate,
     videoJob: videoJob,
     signedUrls: signedUrls,
+    imageError: imageError,
     uploadImage: uploadImage,
     count: count,
     esc: esc,

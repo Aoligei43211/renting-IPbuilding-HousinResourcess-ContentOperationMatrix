@@ -12,6 +12,7 @@
   <header class="page">
     <div class="brand"><b>发布房源</b><span>PUBLISH</span></div>
     <div class="hd-auth" data-hd-auth></div>
+    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v12 · 1127</span>
   </header>
 
   <div id="gate"></div>
@@ -509,6 +510,38 @@
     }
 
     var allowed = await A.canPublish();
+    var gateErr = (A.canPublishError && A.canPublishError()) || '';
+
+    // 编辑自己的房源不该被「能不能发布」拦住：
+    // ① RLS 的 listings_owner_update 只允许改 owner_id = auth.uid() 的行，越权在数据库层就被拒；
+    // ② listings_publish_gate 触发器会把改过内容的房源强制打回 pending + offline。
+    // 所以前端放行不会造成「自己给自己上架」。之前这里只认 can_publish()，
+    // 任何一次 RPC 抖动都会让管理员连自己的房源都改不了。
+    if (!allowed) {
+      var st = (window.HDAuth && window.HDAuth.getState && window.HDAuth.getState()) || {};
+      var uid = (st.user && st.user.id) || '';
+      try {
+        if (editId && uid) {
+          var own = await A.getListing(editId);
+          if (own && String(own.owner_id) === String(uid)) {
+            allowed = true;
+            gateErr = '';
+          } else {
+            gateErr = '这套房源不属于当前登录账号，无法编辑';
+          }
+        }
+        if (!allowed) {
+          var p = await A.me();
+          if (p && (p.role === 'owner' || p.role === 'city_admin')) {
+            allowed = true;
+            gateErr = '';
+          }
+        }
+      } catch (e) {
+        gateErr = gateErr || (e && e.message) || '校验失败';
+      }
+    }
+
     $('form').hidden = !allowed;
     if (allowed) {
       $('gate').innerHTML = editId
@@ -525,9 +558,13 @@
     $('gate').innerHTML = '<div class="card gate">' +
       '<div style="font-size:34px">🔒</div>' +
       '<b>当前账号不能发布</b>' +
+      (gateErr ? '<p style="color:#c0392b">原因：' + A.esc(gateErr) + '</p>' : '') +
       '<p>账号可能被停用，或云端还没登记你的档案。请稍后重试；仍然不行请联系主管理员 <a href="tel:18983760028">18983760028</a>。</p>' +
       '<p style="color:var(--muted);font-size:13px">本平台仅做房源信息展示，不提供居间代理服务、不收取佣金。</p>' +
+      '<button class="primary" type="button" id="btnRetryGate">重新校验</button>' +
       '</div>';
+    var rb = document.getElementById('btnRetryGate');
+    if (rb) rb.onclick = function () { rb.disabled = true; rb.textContent = '校验中…'; renderGate(true); };
   }
 
   buildStaticFields();
