@@ -4,7 +4,7 @@
   "description": "荷包找房 · 本地房产租售获客小程序（原生微信小程序 + 被动回复/视频 Node 服务）",
   "main": "app.js",
   "scripts": {
-    "test": "node server/douyin/selftest.js && node server/social/selftest.js && node server/video/selftest.js && node server/ops/selftest.js && node scripts/places-selftest.cjs && node scripts/sql-manifest.cjs && node scripts/check-routes.cjs && node scripts/check-docs.cjs",
+    "test": "node server/douyin/selftest.js && node server/social/selftest.js && node server/video/selftest.js && node server/ops/selftest.js && node scripts/places-selftest.cjs && node scripts/sql-manifest.cjs && node scripts/check-routes.cjs && node scripts/check-docs.cjs && node scripts/import-listings-selftest.cjs",
     "test:douyin": "node server/douyin/selftest.js",
     "test:social": "node server/social/selftest.js",
     "test:video": "node server/video/selftest.js",
@@ -26,7 +26,9 @@
     "start:all": "node scripts/dev-all.cjs",
     "start:douyin": "node server/douyin/server.js",
     "start:social": "node server/social/server.js",
-    "start:video": "node server/video/server.js"
+    "start:video": "node server/video/server.js",
+    "import:listings": "node scripts/import-listings.cjs",
+    "import:listings:dry": "node scripts/import-listings.cjs --dry-run"
   },
   "keywords": [
     "wechat-miniprogram",

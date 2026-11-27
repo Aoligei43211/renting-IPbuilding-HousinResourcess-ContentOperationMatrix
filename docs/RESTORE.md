@@ -97,6 +97,14 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 - **积分消耗口径不动**：H5 详情页仍是「我要咨询」留资、不直接放电话；看联系方式扣 20 分只在**小程序**内由 `spend_points_for_contact` 执行。两端不各搞一套，H5 保持现状。
 - **线上已覆盖**：`npm run build:h5` + 发布 `h5/`（`startCmd = node server.js`，上传后根目录就是 h5），链接不变 `https://baokuan-copy-gen.app.workbuddy.host/?sharecode=6JZSMX4VQU`；发布后已跑 `npm run card:fix` 把应用卡 localDir 改回工程根目录。
 
+#### 2026-11-27 晚补 2：房源数据包本地固化 + 一键上架
+
+- **323 套房源已整理成版本化数据包**：`data/imported-listings/chenli-2026-11-27.json`（含 meta / 80 条小区→站名映射 / 323 条完整字段 + 2135 张云端图片路径），随 Gitee 与资料库存档走。原临时文件在 `.workbuddy/trash`（被 git 忽略）不可作为正式来源。
+- **一键上架**：`npm run import:listings`（幂等，已存在跳过并自动审核上架）；`npm run import:listings:dry` 只体检不写库。凭证自动读本机 Edge 会话，也支持 `--token` / `--owner-id` / `--with-images`。详见 [`docs/LISTINGS-IMPORT.md`](LISTINGS-IMPORT.md)。
+- **幂等键 = 首张图片名 `chenli_<序号>_<n>.jpg`**：踩过坑——`evidence_no` 历史写的是 db id、数据包是序号，两套编号对不上；「标题+小区」因原包有同名房号目录也会重复。改用图片名后复测：云端 323 套全跳过、新增 0。
+- **本地压缩图**（256MB）移到 `C:\Users\Administrator\WorkBuddy\_local-assets\chenli-imgs-2026-11-27\`，不入 Git / 存档（pack-archive 会打包项目内文件，放项目外避免体积爆炸）。云端原图已在，正常上架不需要本地图。
+- **自检接入 `npm test`**：`scripts/import-listings-selftest.cjs` 16 项（数量/meta/幂等键/站名/图片路径/身份口径/价格留空/脚本逻辑）。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。

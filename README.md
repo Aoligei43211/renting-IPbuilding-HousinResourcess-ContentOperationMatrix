@@ -372,6 +372,7 @@ hedong/
 | 算力与成本（文案 token 实测 · 视频按分钟计费 · 自测命令） | [`docs/COST.md`](docs/COST.md) | ✅ 可复跑 |
 | 分享归因与积分（首次绑定口径 · 漏斗定义 · 加减积分规则 · 真机自测 6 步） | [`docs/GROWTH.md`](docs/GROWTH.md) | ✅ 已上线 |
 | 存档与恢复（Gitee / 资料库 zip / 记忆三层备份 · 恢复步骤 · 进度快照） | [`docs/RESTORE.md`](docs/RESTORE.md) | ✅ 本次快照 |
+| 房源数据包与一键上架（陈丽 323 套 · 站名标签 · 幂等重跑 · 换账号） | [`docs/LISTINGS-IMPORT.md`](docs/LISTINGS-IMPORT.md) | ✅ 已上架，`npm run import:listings` 可重跑 |
 | 视频服务部署方案与成本估算（三档对比 · 云托管刊例价 · 建议暂不部署） | [`docs/VIDEO-DEPLOY.md`](docs/VIDEO-DEPLOY.md) | ✅ 待你确认 |
 | 上线提审资质与清单（主体路线 · 深度合成/房产类目 · 隐私协议 · 技术自检） | [`docs/REVIEW.md`](docs/REVIEW.md) | ✅ 提审前逐项打勾 |
 

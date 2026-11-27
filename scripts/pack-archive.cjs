@@ -35,7 +35,7 @@ function argValue(name, fallback) {
 const ZIPPER = [
   'import os, sys, zipfile',
   'root, out = sys.argv[1], sys.argv[2]',
-  "skip = {'node_modules', 'logs', 'tmp', '.cache'}",
+  "skip = {'node_modules', 'logs', 'tmp', '.cache', 'trash'}",
   'n = 0',
   "with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:",
   '    for dp, dns, fns in os.walk(root):',
@@ -89,7 +89,7 @@ try {
 const parts = printed.split(/\s+/);
 console.log('存档：' + outFile);
 console.log('文件数：' + (parts[0] || '?') + ' · 体积：' + (parts[1] || '?') + ' MB · 提交：' + sha);
-console.log('含 .git 历史与 .workbuddy/memory；已排除 node_modules / 日志 / 旧 zip');
+console.log('含 .git 历史与 .workbuddy/memory；已排除 node_modules / 日志 / 旧 zip / .workbuddy/trash（含临时登录凭证）');
 if (dirty) {
   console.log('⚠ 工作区有未提交改动：本次快照含这些改动，建议先提交再打包，快照才和提交号对得上。');
 }
