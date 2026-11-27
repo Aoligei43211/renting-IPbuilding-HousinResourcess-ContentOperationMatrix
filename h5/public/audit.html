@@ -34,6 +34,16 @@
   var profile = null;
   var filter = 'pending';
 
+  // 凭证 key → 中文名。库里存的是 verify_code 这类 key，直接显示等于给管理员看英文。
+  var EV_NAMES = {};
+  ((window.HD && HD.schema && HD.schema.EVIDENCE_TYPES) || []).forEach(function (t) {
+    if (t && t.key) EV_NAMES[t.key] = t.name;
+  });
+  function evName(key) {
+    var k = String(key == null ? '' : key).trim();
+    if (!k) return '未填';
+    return EV_NAMES[k] || '其他可核验凭证';
+  }
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
   A.tabs('me');
 
@@ -67,7 +77,7 @@
           '</div>' +
           '<div class="item-price">' + A.esc(money(l)) + '</div>' +
         '</div>' +
-        '<div class="item-sub">凭证：' + A.esc(l.evidence_type || '未填') + ' ' + A.esc(l.evidence_no || '') +
+        '<div class="item-sub">凭证：' + A.esc(evName(l.evidence_type)) + ' ' + A.esc(l.evidence_no || '') +
           (l.verify_code ? ' · 核验码 ' + A.esc(l.verify_code) : '') + '</div>' +
         '<div class="item-sub">发布者 #' + A.esc(l.owner_id || '') + ' · ' + A.esc((l.created_at || '').slice(0, 16).replace('T', ' ')) + '</div>' +
         (l.description ? '<div class="hint" style="margin:0">' + A.esc(l.description.slice(0, 120)) + '</div>' : '') +
@@ -124,6 +134,19 @@
       note = prompt('驳回原因（会展示给发布者）', '凭证无法核验');
       if (note === null) return;
     }
+    // 数据库 listings_approved_truth_chk：凭证类型/编号/价格有效期缺一不可。
+    // 先在前端说清楚缺什么，别让人点了「通过」只看到一串英文约束名。
+    if (act === 'pass') {
+      var row = rows.filter(function (x) { return String(x.id) === String(id); })[0] || {};
+      var lack = [];
+      if (!row.evidence_type) lack.push('凭证类型');
+      if (!String(row.evidence_no || '').trim()) lack.push('凭证编号');
+      if (!String(row.price_valid_until || '').trim()) lack.push('价格有效期');
+      if (lack.length) {
+        b.disabled = false;
+        return setStatus('暂不能上架：还差 ' + lack.join('、') + '。点这条的「编辑」补齐后再通过（凭证齐全才允许上架，这是数据库硬性要求）。', 'err');
+      }
+    }
     b.disabled = true;
     try {
       await A.auditListing(id, act === 'pass', note);
@@ -131,7 +154,9 @@
       await load();
     } catch (err) {
       b.disabled = false;
-      setStatus('操作失败：' + (err.message || ''), 'err');
+      var msg = (err && err.message) || '';
+      if (/listings_approved_truth_chk/.test(msg)) msg = '凭证与价格有效期不齐，无法上架';
+      setStatus('操作失败：' + msg, 'err');
     }
   });
 

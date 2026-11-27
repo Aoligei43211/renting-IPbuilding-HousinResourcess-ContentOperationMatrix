@@ -209,6 +209,39 @@ if (!/id="ver"/.test(h5PublishSrc) || !/id="ver"/.test(h5DetailSrc)) imgGaps.pus
 if (!imgGaps.length) pass('房源图片与编辑入口有兜底', '签名缺失→带 token 直取对象；编辑自己的房源不看 can_publish');
 else fail('图片/编辑兜底缺件', imgGaps.join('；'));
 
+// 真实性必载事项（2026-11-27）：线上出现「填了还是提示差这几项」「凭证类型显示 [object Object]」。
+// 根因有两个：① 下拉把 {key,name} 当字符串渲染；② 校验调用传 camelCase，规则读 snake_case。
+// 断言点：中文下拉、字段名对齐、缺项只提示不拦提交、审核页把 key 翻成中文。
+var truthGaps = [];
+var h5AuditSrc = read('h5/public/audit.html') || '';
+if (!/fEvidenceType[\s\S]{0,220}'key'[\s\S]{0,40}'name'/.test(h5PublishSrc)) {
+  truthGaps.push('凭证类型下拉没按 key/name 渲染（会显示成 [object Object]）');
+}
+if (!/area_type:\s*p\.area_type/.test(h5PublishSrc) || !/price_valid_until:\s*p\.price_valid/.test(h5PublishSrc) ||
+    !/verify_code:\s*p\.verify_code/.test(h5PublishSrc)) {
+  truthGaps.push('scanListing 调用字段名与规则不一致（填了也判没填）');
+}
+if (/return setStatus\('还差：'/.test(h5PublishSrc)) truthGaps.push('缺项仍然拦提交（用户要求可填可不填）');
+if (!/function evidenceKey\(\)/.test(h5PublishSrc)) truthGaps.push('凭证类型没做白名单清洗（脏值会撞数据库约束）');
+if (!/evName\(l\.evidence_type\)/.test(h5AuditSrc)) truthGaps.push('审核页凭证仍显示英文 key');
+try {
+  var comp = require(path.join(root, 'utils/compliance.js'));
+  var okList = comp.scanListing({
+    title: '两江新区 两室 整租', description: '近地铁，采光好，随时看房。', facilities: '地铁、商超',
+    area_type: '建筑面积', area: 78, price_valid_until: '长期有效',
+    verify_code: '113', source_type: 'landlord', agency_name: '', agent_name: ''
+  });
+  if (!okList.passed) {
+    truthGaps.push('填齐的房源仍被判缺项：' + (okList.missing || []).map(function (m) { return m.label; }).join('、'));
+  }
+  var lackList = comp.scanListing({ title: 'x', description: 'y', area_type: '', area: null, price_valid_until: '' });
+  if (!(lackList.missing || []).length) truthGaps.push('空房源没被判缺项（规则失效）');
+} catch (e) {
+  truthGaps.push('合规规则无法加载：' + e.message);
+}
+if (!truthGaps.length) pass('真实性必载事项可填可不填', '下拉中文、字段名对齐、缺项只提示不拦提交；上架仍由数据库约束把关');
+else fail('真实性必载事项缺件', truthGaps.join('；'));
+
 // 发布准入（2026-11-26 改成「谁都能发 + 审核通过才上架」）：
 // 入口不再卡邀请，但上架必须 approved —— 闸门从「能不能发」挪到「能不能公开」。
 var gateSql = read('server/db/2026-11-26-open-publish-moderation.sql') || '';

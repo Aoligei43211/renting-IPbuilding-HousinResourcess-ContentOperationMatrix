@@ -181,6 +181,24 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 验证：`npm test` 全绿、doctor **78 passed / 0 failed**（新增「图片兜底 / 编辑按 owner 放行」断言组）；本地起服务用无头浏览器渲染 `detail.html?id=334`，8 张缩略图占位正常、未登录时提示「需要登录后才能查看房源图片」，页面无脚本错误。
 
+### 2026-11-27 补丁：真实性凭证「填了还提示没填」/ 凭证类型显示 [object Object]
+
+用户反馈编辑房源时填了凭证编号与价格有效期，仍提示「还差：面积口径、价格有效期、房源核验 / 业主委托」，凭证类型下拉显示 `[object Object]`，并希望这些项可填可不填。
+
+**三个真实原因**
+1. 下拉渲染：`fillSelect($('fEvidenceType'), S.EVIDENCE_TYPES)` 把 `{key,name}` 对象当字符串用，`String(obj)` 就是 `[object Object]`；同时 `option.value` 也成了它 —— 回填 `entrust` 时匹配不到任何选项，只能停在第一项，提交时把 `[object Object]` 写库（会撞 `listings_evidence_type_chk`）。
+2. 字段名错位：前端传 `{areaType, priceValid, verifyCode}`，`REQUIRED_DISCLOSURES` 读的却是 `area_type / price_valid_until / verify_code`，而且没传 `area` —— 填了也永远判「没填」。
+3. 缺项一票否决：只要 `check.missing` 非空就 `return`，连「个人房东按 source_type 免凭证」的口径都没机会生效。
+
+**改法**
+- `fillSelect` 兼容字符串数组与 `{key,name}` 对象；凭证下拉第一项为「暂不填写」，白名单校验（`evidenceKey()`）保证脏值一律按空处理。
+- `scanListing` 入参改为 snake_case 并补 `area / facilities / source_type / agency_name / agent_name`。
+- 缺项改为**非阻断提示**：照常提交，成功提示后追加「提示：X 未填齐，审核时补齐才能通过」；文案硬红线仍然直接拦。数据库 `listings_approved_truth_chk` 仍是上架硬门槛（凭证类型/编号/价格有效期缺一不可），审核页在点「通过」前会先报缺哪几项，不再甩英文约束名。
+- 发布页补「机构名称 / 经纪人（选填）」，机构身份填了才算完成机构公示项。价格有效期默认「长期有效」。
+- 审核页凭证由 key 翻成中文（`entrust → 业主书面委托`），此前直接显示英文 key。
+
+验证：`npm test` 全绿、doctor **79 passed / 0 failed**（新增「真实性必载事项可填可不填」断言组：下拉 key/name、字段名对齐、缺项不拦、脏值清洗、审核页中文，并用真实 `scanListing` 跑「填齐必过 / 全空必缺」）；用页面里真实的 `fillSelect` + `fillEvidenceSelect` 在 node 里渲染，6 个中文选项 + 「暂不填写」，价格有效期默认「长期有效」。发布页徽标 `v13 · 1127`。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。

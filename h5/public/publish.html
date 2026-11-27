@@ -12,7 +12,7 @@
   <header class="page">
     <div class="brand"><b>发布房源</b><span>PUBLISH</span></div>
     <div class="hd-auth" data-hd-auth></div>
-    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v12 · 1127</span>
+    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v13 · 1127</span>
   </header>
 
   <div id="gate"></div>
@@ -92,13 +92,18 @@
     </div>
 
     <div class="card">
-      <div class="label">真实性凭证</div>
+      <div class="label">真实性凭证（选填，不填也能提交，审核通过前需补齐）</div>
       <div class="grid2">
         <label class="field"><span>凭证类型</span><select id="fEvidenceType"></select></label>
         <label class="field"><span>编号（仅核验用）</span><input id="fEvidenceNo" type="text" maxlength="80" placeholder="核验码/合同编号" /></label>
       </div>
+      <p class="hint">个人房东可留空；中介/托管等机构身份建议填，管理员核验时要看。</p>
       <div class="row">
         <label class="field"><span>价格有效期</span><select id="fPriceValid"></select></label>
+      </div>
+      <div class="grid2">
+        <label class="field"><span>机构名称（选填）</span><input id="fAgencyName" type="text" maxlength="40" placeholder="经纪机构/托管公司" /></label>
+        <label class="field"><span>经纪人（选填）</span><input id="fAgentName" type="text" maxlength="20" placeholder="从业人员姓名" /></label>
       </div>
       <div class="row">
         <div class="label">房源图片（最多 6 张）</div>
@@ -160,12 +165,28 @@
     el.className = 'status' + (kind ? ' ' + kind : '');
   }
 
+  // items 可以是字符串数组，也可以是 {key,name} 对象数组；
+  // 之前 EVIDENCE_TYPES 直接当字符串数组用，导致下拉全是「[object Object]」。
   function fillSelect(el, items, valueKey, labelKey) {
     el.innerHTML = items.map(function (it) {
-      var v = valueKey ? it[valueKey] : it;
-      var t = labelKey ? it[labelKey] : it;
-      return '<option value="' + A.esc(v) + '">' + A.esc(t) + '</option>';
+      if (it && typeof it === 'object') {
+        var kv = valueKey || 'key', lk = labelKey || 'name';
+        return '<option value="' + A.esc(it[kv] == null ? '' : it[kv]) + '">' + A.esc(it[lk] == null ? '' : it[lk]) + '</option>';
+      }
+      return '<option value="' + A.esc(it) + '">' + A.esc(it) + '</option>';
     }).join('');
+  }
+
+  // 凭证是选填项：先塞一个空选项，任何非法值都当「不填」处理，绝不能把 [object Object] 存进库
+  function fillEvidenceSelect() {
+    var list = (S.EVIDENCE_TYPES || []).filter(function (t) { return t && t.key; });
+    fillSelect($('fEvidenceType'), [{ key: '', name: '暂不填写' }].concat(list), 'key', 'name');
+    var pvOpts = (F.priceValidOptions || ['长期有效']).map(function (x) {
+      return typeof x === 'string' ? { key: x, name: x } : x;
+    });
+    fillSelect($('fPriceValid'), [{ key: '', name: '暂不填写' }].concat(pvOpts), 'key', 'name');
+    // 默认「长期有效」，避免误存「7天内」这类短效口径
+    if ($('fPriceValid').querySelector('option[value="长期有效"]')) $('fPriceValid').value = '长期有效';
   }
 
   function buildStaticFields() {
@@ -179,8 +200,7 @@
     fillSelect($('fDecoration'), F.decoration || []);
     fillSelect($('fTerm'), F.termOptions || []);
     fillSelect($('fMoveIn'), F.moveInOptions || []);
-    fillSelect($('fPriceValid'), F.priceValidOptions || []);
-    fillSelect($('fEvidenceType'), S.EVIDENCE_TYPES || []);
+    fillEvidenceSelect();
 
     $('facilityChips').innerHTML = (F.facilityOptions || []).map(function (f) {
       return '<button class="chip" type="button" data-fac="' + A.esc(f) + '">' + A.esc(f) + '</button>';
@@ -312,6 +332,14 @@
   };
 
   // ---- 提交 ----
+  // 凭证类型只认 schema 里的 key；空值/历史脏值（如 [object Object]）一律按「不填」处理，
+  // 否则会被写进库并触发 listings_evidence_type_chk 约束。
+  function evidenceKey() {
+    var v = $('fEvidenceType').value;
+    var ok = (S.EVIDENCE_TYPES || []).some(function (t) { return t && t.key === v; });
+    return ok ? v : '';
+  }
+
   function collect() {
     var cur = (S.PUBLISHER_TYPES || []).filter(function (p) { return p.key === state.publisherKey; })[0] || {};
     var rental = state.vertical === 'rental';
@@ -353,9 +381,11 @@
       move_in: rental ? $('fMoveIn').value : '',
       facilities: state.facilities.join('、'),
       description: $('fDesc').value.trim(),
-      evidence_type: $('fEvidenceType').value,
+      evidence_type: evidenceKey(),
       evidence_no: $('fEvidenceNo').value.trim(),
       price_valid: $('fPriceValid').value,
+      agency_name: $('fAgencyName').value.trim(),
+      agent_name: $('fAgentName').value.trim(),
       images: state.images.map(function (i) { return i.path; })
     };
     if (payload.evidence_type === 'verify_code') payload.verify_code = payload.evidence_no;
@@ -388,9 +418,14 @@
     $('fFloor').value = l.floor || '';
     $('fDesc').value = l.description || '';
     $('fEvidenceNo').value = l.evidence_no || '';
-    $('fEvidenceType').value = l.evidence_type || '';
-    $('fPriceValid').value = l.price_valid_until || '';
+    $('fAgencyName').value = l.agency_name || '';
+    $('fAgentName').value = l.agent_name || '';
+    // 历史脏值（如 [object Object]）只能是空，否则会把非法 key 再写回去、撞数据库约束
     var selSet = function (id, v) { var el = $(id); if (v && el.querySelector('option[value="' + v + '"]')) el.value = v; };
+    $('fEvidenceType').value = '';
+    selSet('fEvidenceType', l.evidence_type);
+    $('fPriceValid').value = '';
+    selSet('fPriceValid', l.price_valid_until);
     selSet('fAreaType', l.area_type); selSet('fRooms', l.rooms);
     selSet('fOrientation', l.orientation); selSet('fDecoration', l.decoration);
     selSet('fMoveIn', l.move_in);
@@ -412,22 +447,30 @@
     var p;
     try { p = collect(); } catch (e) { return setStatus(e.message, 'err'); }
 
-    // 合规：硬红线直接拦，缺项给出具体法条
+    // 合规：文案硬红线直接拦；结构性必载事项只提示、不拦提交。
+    // 字段名必须用 scanListing 认识的 snake_case —— 之前传的是 areaType/priceValid/verifyCode，
+    // 校验函数读的却是 area_type/price_valid_until/verify_code，所以填了也永远判「没填」。
     var check = (window.HD && HD.compliance) ? HD.compliance.scanListing({
       title: p.title,
       description: p.description,
-      areaType: p.area_type,
-      priceValid: p.price_valid,
-      verifyCode: p.evidence_no || p.verify_code || ''
-    }) : { passed: true, textScan: { passed: true } };
+      facilities: p.facilities,
+      area_type: p.area_type,
+      area: p.area,
+      price_valid_until: p.price_valid,
+      verify_code: p.verify_code || p.evidence_no || '',
+      source_type: p.source_type,
+      agency_name: p.agency_name,
+      agent_name: p.agent_name
+    }) : { passed: true, missing: [], textScan: { passed: true } };
 
     if (check.textScan && check.textScan.passed === false) {
       var b = (check.textScan.blocked || [])[0];
       return setStatus('文案含违规内容：' + (b ? b.reason || b.group : '请修改后重试'), 'err');
     }
-    if (check.missing && check.missing.length) {
-      return setStatus('还差：' + check.missing.map(function (m) { return m.label; }).join('、'), 'err');
-    }
+    var tips = (check.missing || []).map(function (m) { return m.label; });
+    var tipsNote = tips.length
+      ? ' 提示：' + tips.join('、') + ' 还空着（不影响提交，审核时补齐才能通过）。'
+      : '';
 
     btn.disabled = true;
     setStatus('提交中…');
@@ -459,6 +502,8 @@
         evidence_type: p.evidence_type,
         evidence_no: p.evidence_no,
         verify_code: p.verify_code || '',
+        agency_name: p.agency_name,
+        agent_name: p.agent_name,
         price_valid_until: p.price_valid,
         images: JSON.stringify(p.images || []),
         videos: '[]',
@@ -477,15 +522,19 @@
         // 编辑：不带 status/audit_status，服务端内容变更会自动回退待审核（防低价引流）
         delete row.status; delete row.audit_status; delete row.audit_note;
         await A.updateListing(editId, row);
-        setStatus('已保存，内容变更后自动回到待审核，管理员核验通过才会再次上架。', 'ok');
+        setStatus('已保存，内容变更后自动回到待审核，管理员核验通过才会再次上架。' + tipsNote, 'ok');
       } else {
         await A.createListing(row);
-        setStatus('已提交，等待管理员审核。审核通过后才会上架，可在「我的房源」里看进度。', 'ok');
+        setStatus('已提交，等待管理员审核。审核通过后才会上架，可在「我的房源」里看进度。' + tipsNote, 'ok');
       }
-      setTimeout(function () { location.href = './manage.html'; }, 1200);
+      // 有提示时停久一点，让人看清楚再跳转
+      setTimeout(function () { location.href = './manage.html'; }, tips.length ? 3200 : 1200);
     } catch (e) {
       btn.disabled = false;
-      setStatus('发布失败：' + (e && e.message || '请稍后重试'), 'err');
+      var msg = (e && e.message) || '请稍后重试';
+      if (/listings_evidence_type_chk/.test(msg)) msg = '凭证类型不合法，请重新选一次（旧页面的「[object Object]」就是这个原因）';
+      else if (/listings_approved_truth_chk/.test(msg)) msg = '上架前必须补齐凭证与价格有效期，请填写后重试';
+      setStatus('发布失败：' + msg, 'err');
     }
   };
 
