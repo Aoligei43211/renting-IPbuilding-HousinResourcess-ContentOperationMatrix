@@ -10,14 +10,14 @@
 
 const fw = require('./ip-framework.js');
 
-// 方向 → 推荐的结构模型（与 pages/studio 现有映射一致：fun/warmth 都走讲故事）
+// 方向 → 推荐的结构模型（2026-11-27 起一一对应，模型五/六分别给尬段子、递温度）
 const DIR_MODEL = {
   story: 'story',
   process: 'process',
   product: 'product',
   knowledge: 'knowledge',
-  fun: 'story',
-  warmth: 'story',
+  fun: 'fun',
+  warmth: 'warmth',
 };
 
 // 方向 → 适配的爆款钩子（按顺序轮换分配给 100 条，避免整个方向都用同一种钩子）

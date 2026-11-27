@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}<text class="studio-ver">v9 · 1127</text></text>
+    <text class="title">{{ui.title}}<text class="studio-ver">v10 · 1127</text></text>
     <text class="subtitle">{{ui.subtitle}}</text>
   </view>
 
@@ -99,7 +99,7 @@
     </view>
 
     <view class="card">
-      <text class="section-title">② 创作模型（4 大模型）</text>
+      <text class="section-title">② 创作模型（6 大模型）</text>
       <view class="chips">
         <view wx:for="{{ipModels}}" wx:key="key" class="chip {{ipModelKey === item.key ? 'on' : ''}}" data-field="ipModelKey" data-key="{{item.key}}" bindtap="selectIP">
           <text>{{item.name}}</text>

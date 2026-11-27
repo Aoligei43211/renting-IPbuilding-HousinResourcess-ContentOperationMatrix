@@ -406,7 +406,7 @@ Page({
   // 切到某方向时，自动推荐匹配的创作模型
   selectIPDirection(event) {
     const key = event.currentTarget.dataset.key;
-    const modelMap = { story: 'story', process: 'process', product: 'product', knowledge: 'knowledge', fun: 'story', warmth: 'story' };
+    const modelMap = { story: 'story', process: 'process', product: 'product', knowledge: 'knowledge', fun: 'fun', warmth: 'warmth' };
     const dir = this.data.ipDirections.find((d) => d.key === key);
     this.setData({
       ipDirectionKey: key,

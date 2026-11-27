@@ -83,6 +83,16 @@
   details { border-top: 1px solid var(--line); padding: 8px 0; }
   details summary { cursor: pointer; font-size: 14px; }
   details .hint { margin: 4px 0 0; }
+
+  /* 垂类清单：每条都是可点的出稿按钮（原来只是纯文本，点了没反应） */
+  .subs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+  .subbtn {
+    font-family: inherit; font-size: 13px; line-height: 1.3; text-align: left;
+    background: #f6f8fb; border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 9px; color: var(--ink-2); cursor: pointer;
+  }
+  .subbtn:active { border-color: var(--blue); }
+  .subbtn.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 600; }
   .chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 600; }
 
   .row { margin-top: 14px; }
@@ -159,7 +169,7 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v6 · 1127</div>
+    <div class="badge" id="badge">v7 · 1127</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -223,12 +233,13 @@
     </div>
 
     <div class="card" style="margin-top:12px">
-      <p class="label">这一方向的结构模型</p>
-      <div id="modelBox" class="hint"></div>
+      <p class="label">结构模型（点一个就按它写）</p>
+      <div class="chips" id="modelChips"></div>
+      <div id="modelBox" class="hint" style="margin-top:10px"></div>
     </div>
 
     <div class="card" style="margin-top:12px">
-      <p class="label">垂类清单（一条视频只讲一个点）</p>
+      <p class="label">垂类清单（点任意一条，直接出稿）</p>
       <div id="setBox"></div>
     </div>
 
@@ -435,12 +446,21 @@
 
   // ---------- IP 选题库 ----------
   // 数据源 data/ip-topics.js（构建时打进 hd-core.js 的 HD.ip）：
-  // 6 个方向 × 100 条选题、8 大爆款类型、4 大结构模型、5 组垂类清单。
+  // 6 个方向 × 100 条选题、8 大爆款类型、6 大结构模型、5 组垂类清单。
   // 这里只做展示与筛选，纯本地，不发请求。
   var IP = (window.HD && HD.ip) || null;
-  var lib = { dir: 'story', boom: '' };
+  var lib = { dir: 'story', boom: '', model: '' };
   var libTopics = [];
   var BOOM_NAME = {};
+  // 结构模型 → 零算力骨架（出稿时用，保证「点哪个模型就按哪个写」）
+  var MODEL_SKELETON = {
+    story: '故事经历式',
+    process: '数字清单式',
+    product: '身份代入式',
+    knowledge: '数字清单式',
+    fun: '对比反差式',
+    warmth: '故事经历式'
+  };
   if (IP) IP.BOOM_TYPES.forEach(function (b) { BOOM_NAME[b.key] = b.name; });
 
   function esc(s) {
@@ -467,24 +487,36 @@
       }).join('');
 
     var d = IP.getDirection(lib.dir);
-    var m = IP.getModel(lib.dir);
+    // 模型区：6 个都可点。不点就跟随当前方向（lib.model 为空＝跟随）。
+    var mm = IP.getModel(lib.model || lib.dir) || (IP.MODELS && IP.MODELS[0]);
+    $('modelChips').innerHTML = (IP.MODELS || []).map(function (x) {
+      return '<button class="chip' + (mm && x.key === mm.key ? ' on' : '') + '" data-model="' + x.key + '">' +
+        esc(x.name) + '</button>';
+    }).join('');
     var mb = [];
-    mb.push('<b>' + esc(m.name) + '</b>');
-    mb.push('<div>结构：' + esc(m.structure) + '</div>');
-    mb.push('<div>原则：' + esc(m.principles) + '</div>');
-    mb.push('<div>示例：' + esc(m.rentalExample) + '</div>');
+    if (mm) {
+      mb.push('<b>' + esc(mm.name) + '</b>');
+      mb.push('<div>结构：' + esc(mm.structure) + '</div>');
+      mb.push('<div>原则：' + esc(mm.principles) + '</div>');
+      mb.push('<div>示例：' + esc(mm.rentalExample) + '</div>');
+    }
     $('modelBox').innerHTML = mb.join('');
 
-    $('setBox').innerHTML = IP.TOPIC_SETS.map(function (s) {
-      return '<details><summary>' + esc(s.name) + '（' + s.subtopics.length + ' 点）</summary>' +
-        s.subtopics.map(function (p) { return '<div class="hint">· ' + esc(p) + '</div>'; }).join('') +
-        '</details>';
+    // 垂类清单：每条都是按钮，点一下直接出稿（原来只是纯文本，点了没反应）
+    $('setBox').innerHTML = IP.TOPIC_SETS.map(function (s, si) {
+      return '<details' + (si === 0 ? ' open' : '') + '><summary>' + esc(s.name) +
+        '（' + s.subtopics.length + ' 点）</summary><div class="subs">' +
+        s.subtopics.map(function (p, pi) {
+          return '<button type="button" class="subbtn" data-set="' + si + '" data-sub="' + pi + '">' +
+            esc(p) + '</button>';
+        }).join('') + '</div></details>';
     }).join('');
 
     var all = IP.topicsOf(lib.dir);
     libTopics = lib.boom ? all.filter(function (t) { return t.boom === lib.boom; }) : all;
     $('libStatus').textContent = d.name + ' · ' + (d.subtypes || []).join(' / ') + '：共 ' + libTopics.length + ' 条' +
-      (lib.boom ? '（已筛选「' + BOOM_NAME[lib.boom] + '」）' : '');
+      (lib.boom ? '（已筛选「' + BOOM_NAME[lib.boom] + '」）' : '') +
+      (mm ? '｜模型：' + mm.name + (lib.model ? '（手动指定）' : '（跟随方向）') : '');
 
     $('topicList').innerHTML = libTopics.map(function (t, i) {
       return '<div class="titem" data-i="' + i + '">' +
@@ -500,8 +532,33 @@
     var b = e.target.closest('button[data-dir]');
     if (!b) return;
     lib.dir = b.getAttribute('data-dir');
+    lib.model = '';   // 换方向就回到「跟随方向」，避免还挂着上一个方向的模型
     renderLib();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  $('modelChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-model]');
+    if (!b) return;
+    lib.model = b.getAttribute('data-model');
+    renderLib();
+  });
+
+  // 垂类清单：点一条 = 直接出一条稿。
+  // 只传子点本身（如「独立电表怎么查」），组名放进提示，避免 24 字标题被截断后丢了重点。
+  $('setBox').addEventListener('click', function (e) {
+    var b = e.target.closest('.subbtn');
+    if (!b) return;
+    var s = IP.TOPIC_SETS[Number(b.getAttribute('data-set'))];
+    var p = s && s.subtopics[Number(b.getAttribute('data-sub'))];
+    if (!p) return;
+    Array.prototype.forEach.call($('setBox').querySelectorAll('.subbtn'), function (x) {
+      x.classList.toggle('on', x === b);
+    });
+    $('topic').value = p;
+    var tabBtn = document.querySelector('.tabs button[data-tab="topic"]');
+    if (tabBtn) tabBtn.click();
+    run({ mode: 'topic', topic: p, model: lib.model || lib.dir, setKey: s.key, setName: s.name });
   });
 
   $('boomChips').addEventListener('click', function (e) {
@@ -526,7 +583,7 @@
     setStatus('statusLib', '已选「' + t.title + '」，出稿中…');
     var tabBtn = document.querySelector('.tabs button[data-tab="topic"]');
     if (tabBtn) tabBtn.click();
-    run({ mode: 'topic', topic: t.title });
+    run({ mode: 'topic', topic: t.title, model: lib.model || lib.dir });
     setStatus('statusLib', '已出稿，结果在页面下方（带「做成视频」）', 'ok');
   });
 
@@ -605,8 +662,14 @@
         var out = state.engine === 'local' ? localRun(job) : null;
         if (out) {
           render(out.results, out.skeleton);
+          var tag = '';
+          if (job.setName) tag = '「' + job.setName + ' · ' + job.topic + '」';
+          else if (job.model && IP) {
+            var jm = IP.getModel(job.model);
+            tag = jm ? '「' + jm.name + '」' : '';
+          }
           setStatus(job.mode === 'topic' ? 'statusTopic' : 'statusRemix',
-            '完成 · ' + out.results.length + ' 条 · ' + (Date.now() - t0) + 'ms · 0 token', 'ok');
+            '完成' + tag + ' · ' + out.results.length + ' 条 · ' + (Date.now() - t0) + 'ms · 0 token', 'ok');
           setBusy(false);
           return;
         }
@@ -618,6 +681,12 @@
     }, 30);
   }
 
+  function styleOf(job) {
+    // 从 IP 库进来时按所选模型定骨架；手填选题则沿用「文案骨架」chips
+    if (job && job.model) return MODEL_SKELETON[job.model] || state.style;
+    return state.style;
+  }
+
   function localRun(job) {
     if (job.mode === 'topic') {
       return {
@@ -625,7 +694,7 @@
           vertical: state.vertical,
           topic: job.topic,
           platformKeys: state.platforms,
-          style: state.style
+          style: styleOf(job)
         })
       };
     }
@@ -831,9 +900,12 @@
     }
   } catch (e) {}
 
+  // 版本徽标常量：之前这里硬写 'v1 · 本地内核'，把 HTML 里的版本号覆盖掉了，
+  // 真机上根本看不出跑的是哪一版，排查等于瞎猜。
+  var BADGE = 'v7 · 1127';
   shellOnline().then(function (online) {
     state.cloudReady = online;
-    $('badge').textContent = online ? 'v1 · 本地内核 + 云端已接' : 'v1 · 本地内核';
+    $('badge').textContent = online ? BADGE + ' · 云端已接' : BADGE + ' · 本地内核';
     if (online) $('footerTip').textContent = '默认零算力；切到云端增强才调用模型，按次计费。';
   });
 })();

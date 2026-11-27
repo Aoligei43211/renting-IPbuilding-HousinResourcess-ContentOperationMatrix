@@ -245,7 +245,7 @@ var legalGaps = [];
 if (!legalGaps.length) pass('房源入口有主体声明', '只做信息展示、不提供经纪服务、不收佣金，四个入口齐备');
 else fail('主体声明缺件', legalGaps.join('；'));
 
-// IP 选题库：交付标准是「6 个方向 × 每个方向 100 条」，加上 8 大钩子 / 4 大模型 / 5 组垂直清单。
+// IP 选题库：交付标准是「6 个方向 × 每个方向 100 条」，加上 8 大钩子 / 6 大模型 / 5 组垂直清单。
 // 数量是可验证的，少一条就意味着排期有缺口，所以在这里锁死，不靠人工点数。
 var libGaps = [];
 try {
@@ -257,7 +257,7 @@ try {
     if (n !== 100) libGaps.push(d.name + ' 只有 ' + n + ' 条');
   });
   if (ipt.BOOM_TYPES.length !== 8) libGaps.push('爆款类型不是 8');
-  if (ipt.MODELS.length !== 4) libGaps.push('结构模型不是 4');
+  if (ipt.MODELS.length !== 6) libGaps.push('结构模型不是 6（实际 ' + ipt.MODELS.length + '）');
   if (ipt.TOPIC_SETS.length !== 5) libGaps.push('垂直清单不是 5 组');
 
   var coreSrc = read('h5/public/hd-core.js') || '';
@@ -306,6 +306,37 @@ if (read('pages/studio/studio.js').indexOf('roles.isOwner') < 0) studioGaps.push
 if (read('pages/video/video.js').indexOf('roles.isOwner') < 0) studioGaps.push('小程序视频台还按 isAdmin 判定');
 if (!studioGaps.length) pass('文案台/视频台仅主管理员', '页面门禁 + 登录态监听 + /api/llm 服务端只放 owner，两端一致');
 else fail('文案台门禁缺件', studioGaps.join('；'));
+
+// 文案台 IP 库：6 个方向必须各自对应一个结构模型；垂类清单每个子点都要点得动、出得了稿。
+// 2026-11-27 踩过：fun/warmth 被映射回「讲故事」，用户点第 5、6 个方向看着像没反应；
+// 垂类清单原来只是纯文本 div，点了不出稿。
+var ipGaps = [];
+var ipLib = null;
+try { ipLib = require(path.join(root, 'data', 'ip-topics.js')); } catch (e) { ipGaps.push('ip-topics 加载失败：' + e.message); }
+if (ipLib) {
+  ['story', 'process', 'product', 'knowledge', 'fun', 'warmth'].forEach(function (k) {
+    var m = ipLib.getModel(k);
+    if (!m || m.key !== k) ipGaps.push('方向 ' + k + ' 没对应到自己的模型');
+  });
+  if (studioSrc.indexOf('data-model') < 0) ipGaps.push('H5 结构模型不可点（没有 data-model 按钮）');
+  if (studioSrc.indexOf('subbtn') < 0) ipGaps.push('H5 垂类清单不可点（没有 subbtn 按钮）');
+  var copyLib = null;
+  try { copyLib = require(path.join(root, 'utils', 'local-copy.js')); } catch (e) { ipGaps.push('local-copy 加载失败：' + e.message); }
+  if (copyLib) {
+    var bad = [];
+    (ipLib.TOPIC_SETS || []).forEach(function (s) {
+      (s.subtopics || []).forEach(function (p) {
+        try {
+          var r = copyLib.generateFromTopic({ vertical: 'rental', topic: p, platformKeys: ['xhs'] });
+          if (!r || !r.length) bad.push(p);
+        } catch (e) { bad.push(p); }
+      });
+    });
+    if (bad.length) ipGaps.push(bad.length + ' 个垂类子点出不了稿：' + bad.slice(0, 3).join('、'));
+  }
+}
+if (!ipGaps.length) pass('文案台 IP 库可点可用', '6 方向 ↔ 6 模型一一对应；垂类清单全部可点且能出稿');
+else fail('文案台 IP 库断点', ipGaps.join('；'));
 
 // 导航形态：H5 跟小程序对齐，撤掉底部页签，改成顶部返回栏 + 首页快捷入口。
 // 只要有人在页面里重新 append 一条 .tabbar，断言就会红，防止又长回来一个底栏。
