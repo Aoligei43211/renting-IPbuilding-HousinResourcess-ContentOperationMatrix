@@ -255,6 +255,8 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 验证：doctor 新增「首页与发布页底部有客服电话」断言（检查文案、`id="adminPhoneLink"`、`tel:` 可拨号、号码与 `adminPhone` 一致），**83 passed / 0 failed**；两页内联脚本语法检查通过。
 
+已按新规则自动发布（2026-11-28）：线上 `index.html` 200 且含 `contact-note`；`publish.html` 200，徽标 `v14 · 1128`，含客服电话小字；已跑 `npm run card:fix`。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。
@@ -271,12 +273,15 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 ## 5. 每次改动后的存档节奏（默认执行，不用再交代）
 
 ```
-改完 → npm test && node scripts/doctor.cjs → git push → npm run archive → 覆盖资料库同一节点
+改完 → npm test && node scripts/doctor.cjs → git push → 发布 H5 → npm run card:fix → npm run archive → 覆盖资料库同一节点
 ```
+
+**2026-11-28 起：改完自动发布 H5，不再逐次询问**（与自动存档同级）。发布目标是同一个应用（`h5` 目录），链接恒定不变，不会新建 app；用户明确说过「每次改动完自动发布不需要再次询问」。
 
 | 项 | 约定 |
 |---|---|
 | 触发时机 | 每次代码 / 文档改动推完 Gitee 之后；同一天改多次就覆盖同一个条目，不新建 |
+| H5 发布 | 改完即发布，不用再问；发布后**必须**跑 `npm run card:fix`（否则应用卡指回 `h5/` 子目录）；核对线上徽标再收工 |
 | 打包命令 | `npm run archive`（生成 `_archives/hedong-src-<日期>-<短提交号>.zip`，已排除 `node_modules`、日志、旧 zip，包含 `.git` 与 `.workbuddy/memory`） |
 | 覆盖目标 | 资料库节点 `pJrYPSafR4RCHtDAO55rBD`（链接恒定：https://www.workbuddy.cn/space/d/pJrYPSafR4RCHtDAO55rBD ） |
 | 命名 | `河东找房小程序-源码存档-<日期>-<短提交号>.zip`，标题跟着提交号走，一眼能看出这份快照对应哪版代码 |
