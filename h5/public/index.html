@@ -92,6 +92,7 @@
   <div id="listBox" hidden></div>
   <p class="footer-note">只展示「管理员审核通过并上架」的房源；楼栋号与联系方式不对外公开。</p>
   <p class="footer-note">本平台仅做房源信息展示，不提供居间、代理等房地产经纪服务，不代收租金或押金，不收取佣金。任何登录用户都可发布，房源经管理员审核后才上架。</p>
+  <p class="footer-note contact-note">有任何问题请联系管理员 <a id="adminPhoneLink" href="tel:18983760028">18983760028</a></p>
 </div>
 
 <script src="./hd-config.js"></script>
@@ -564,6 +565,17 @@
     $('kw').value = state.keyword;
     search({ min: 0, max: 0 });
   }
+})();
+</script>
+<script>
+// 底部客服电话：号码只有 hd-config.js 的 adminPhone 一份，改号改那里即可（这里只是渲染）
+(function () {
+  var cfg = window.HD_CONFIG || {};
+  var phone = String(cfg.adminPhone || '').trim();
+  var a = document.getElementById('adminPhoneLink');
+  if (!a || !phone) return;
+  a.textContent = phone;
+  a.setAttribute('href', 'tel:' + phone);
 })();
 </script>
 </body>

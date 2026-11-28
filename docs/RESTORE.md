@@ -244,6 +244,17 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 **生产验证**：`13320299296`（uid `2126461389567426560`）补档案为 `consumer + active` 后 `can_publish()=true`；对 `13167921819` 走了一遍「停用→启用」，档案自动补建且手机号正确；`set_user_status(owner)` 报「不能停用自己」；匿名调 `can_publish()` 由 `true` 变 `false`。doctor 新增「账号可停用/启用且普通用户不再漏出列表」断言组，**82 passed / 0 failed**；`npm test` 全绿，SQL 台账 8 passed。
 
+### 2026-11-28 补丁：首页与发布页底部加客服电话
+
+找房首页和发布页底部各加一行「有任何问题请联系管理员 18983760028」，号码可点直接拨号。
+
+- `h5/public/index.html`：接在两条 `.footer-note` 免责小字下方。
+- `h5/public/publish.html`：放在 `#form` **外面**，所以账号被准入拦住、只看到「当前账号不能发布」时也能看到这条；徽标升到 `v14 · 1128`。
+- `h5/public/app.css`：`.contact-note` 比免责小字略大（12.5px）、号码蓝色加粗，点按有反馈。
+- 号码只有一个来源：`h5/public/hd-config.js` 的 `adminPhone`。两页只是把号码渲染进 `#adminPhoneLink`，改号只改这一处（与小程序 `public-config.js` 的 `adminPhone` 同一个号）。
+
+验证：doctor 新增「首页与发布页底部有客服电话」断言（检查文案、`id="adminPhoneLink"`、`tel:` 可拨号、号码与 `adminPhone` 一致），**83 passed / 0 failed**；两页内联脚本语法检查通过。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。

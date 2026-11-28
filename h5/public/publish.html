@@ -12,7 +12,7 @@
   <header class="page">
     <div class="brand"><b>发布房源</b><span>PUBLISH</span></div>
     <div class="hd-auth" data-hd-auth></div>
-    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v13 · 1127</span>
+    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v14 · 1128</span>
   </header>
 
   <div id="gate"></div>
@@ -128,6 +128,8 @@
       任何人登录后都可以发布。提交后进入管理员审核，<b>审核通过才会上架</b>；审核通过后你可以在「我的房源」里自己上下架。
     </p>
   </div>
+
+  <p class="footer-note contact-note">有任何问题请联系管理员 <a id="adminPhoneLink" href="tel:18983760028">18983760028</a></p>
 </div>
 
 <script src="./hd-config.js"></script>
@@ -640,6 +642,17 @@
   HDAuth.onChange(function (st) {
     if (st.signedIn !== undefined) renderGate(!!st.signedIn);
   });
+})();
+</script>
+<script>
+// 底部客服电话：号码只有 hd-config.js 的 adminPhone 一份，改号改那里即可（这里只是渲染）
+(function () {
+  var cfg = window.HD_CONFIG || {};
+  var phone = String(cfg.adminPhone || '').trim();
+  var a = document.getElementById('adminPhoneLink');
+  if (!a || !phone) return;
+  a.textContent = phone;
+  a.setAttribute('href', 'tel:' + phone);
 })();
 </script>
 </body>

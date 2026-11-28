@@ -1212,6 +1212,28 @@ var waitsReady = /function authToken\(force, waited\)[\s\S]{0,260}HDAuth\.ready/
 if (waitsReady) pass('H5 鉴权与图片签名等待登录态就绪', 'authToken / signedUrls 先 await HDAuth.ready，避免已登录账号被误判与图片空白');
 else fail('H5 存在登录态竞态', 'authToken / signedUrls 未等 HDAuth.ready，已登录用户可能不能编辑、看不到图片');
 
+// ---------- 6.8 客服电话单一来源（2026-11-28）----------
+// 号码只在 hd-config.js 的 adminPhone 存一份，首页与发布页底部读它渲染；
+// 页面里写死的默认值必须与配置一致，换号只改一处，别出现两个号。
+var hdCfgText = read('h5/public/hd-config.js');
+var cfgPhone = ((/"adminPhone"\s*:\s*"([^"]+)"/.exec(hdCfgText) || [])[1] || '').trim();
+var contactPages = ['h5/public/index.html', 'h5/public/publish.html'];
+var contactGaps = [];
+if (!cfgPhone) contactGaps.push('hd-config.js 没有 adminPhone');
+contactPages.forEach(function (p) {
+  var s = read(p);
+  if (!/有任何问题请联系管理员/.test(s)) contactGaps.push(p + ' 缺「有任何问题请联系管理员」');
+  if (s.indexOf('id="adminPhoneLink"') === -1) contactGaps.push(p + ' 号码节点缺 id');
+  if (s.indexOf('tel:') === -1) contactGaps.push(p + ' 号码不可拨号');
+  if (!/HD_CONFIG/.test(s)) contactGaps.push(p + ' 未从 HD_CONFIG 取号');
+  if (cfgPhone && s.indexOf(cfgPhone) === -1) contactGaps.push(p + ' 号码与 adminPhone 不一致');
+});
+if (!contactGaps.length) {
+  pass('首页与发布页底部有客服电话', '号码只在 hd-config.js 的 adminPhone 存一份，两页底部展示并可一键拨号（' + cfgPhone + '）');
+} else {
+  fail('客服电话缺失或与配置不一致', contactGaps.join('；'));
+}
+
 // ---------- 7. 可选能力 ----------
 var ff = cp.spawnSync('ffmpeg', ['-version'], { timeout: 3000, encoding: 'utf8' });
 if (!ff.error && ff.status === 0) pass('ffmpeg 可用（可直出 mp4）');

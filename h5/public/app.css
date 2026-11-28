@@ -174,6 +174,10 @@ select { background-image: none; }
 .sheet .actions .save { background: var(--blue); border: 0; color: #fff; }
 
 .footer-note { text-align: center; font-size: 11.5px; color: var(--ink-3); margin-top: 22px; }
+/* 底部客服电话：比免责小字略大一点，号码可点直接拨号 */
+.footer-note.contact-note { margin-top: 12px; font-size: 12.5px; color: var(--ink-2); }
+.footer-note.contact-note a { color: var(--blue); font-weight: 600; text-decoration: none; }
+.footer-note.contact-note a:active { opacity: .65; }
 
 /* ---------- 登录态 ---------- */
 .hd-auth { margin-left: auto; display: flex; align-items: center; }
