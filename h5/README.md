@@ -19,7 +19,7 @@
 | 10 | `pages/studio` 文案工作台 | `studio.html` | ✅ | **仅主管理员**：零算力 / 云端双模式，选题出稿 + 爆款翻拍 + IP 选题库（6 方向 × 100 条，其中 30 条重庆本地 / 8 钩子 / 6 模型 / 5 组清单 / 周排期） |
 | 11 | `pages/lead` 留资 | `detail.html` 咨询弹层 | ✅ | 登录后写入 `leads`，带意向评分与合规同意版本 |
 | 12 | `pages/leads` 线索库 | `leads.html` | ✅ | 按意向等级排序、状态推进、一键拨号 |
-| 13 | `pages/video` 视频合成 | `video.html` | ✅ | 报价 → 生成 → 产物下载（分镜/封面/字幕/JSON）；**房源实拍短片**：选房源 → 看分镜 → 拿本机渲染命令 |
+| 13 | `pages/video` 视频合成 | `video.html` | ✅ | 报价 → 生成 → 产物下载（分镜/封面/字幕/JSON）；**房源实拍短片**：选房源 → 看分镜 → **手机当场录 MP4**（Canvas + MediaRecorder，无声，可存相册）；分镜脚本/口播/剧情可做成分镜字幕卡；电脑高清版仍给命令 |
 | 14 | `pages/video/preview` 视频预览 | `video.html` 结果区 | ✅ | 封面内联预览 + `/out/<id>/reel.html` 预览页 |
 
 除地图找房外全部有对应页面，「视频合成 / 视频预览」合并为一页，另加 H5 独有的「账号管理」，所以是 **13 个 HTML**。
@@ -152,7 +152,7 @@ LLM_API_KEY=sk-xxxx
 |---|---|
 | 我发布的 | 我的房源、收到的咨询 |
 | 邀请与积分 | 我的邀请与积分（含主管理员加减积分）、团队与邀请码 |
-| 内容制作（仅主管理员） | 短视频文案台（每条文案可直达视频）、视频合成（含房源实拍短片） |
+| 内容制作（仅主管理员） | 短视频文案台（每条文案可直达视频）、视频合成（含房源实拍短片，手机端可直接出片） |
 | 管理（默认折叠） | 房源核验、管理后台 |
 
 `growth.html#points` 锚点仍可用，进页面会滚到积分加减卡片。
@@ -175,6 +175,7 @@ h5/
     video.html     视频合成 + 产物预览
     me.html        我的（入口汇总）
     studio.html    文案工作台（零算力 / 云端双模式 + IP 选题库）
+    mobile-film.js 手机端出片引擎：Canvas 逐帧 + MediaRecorder 直录 MP4（房源实拍 / 分镜字幕卡）
     app.js         数据层：云数据库 REST（带 Bearer 身份）+ 增删改 + 存储签名 + 视频接口 + 顶部返回栏
     app.css        共用样式
     hd-core.js     构建产物，勿手改：data/*.js + utils/{local-copy,local-requirement,intent-score,listing-policy,compliance}

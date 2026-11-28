@@ -830,6 +830,9 @@
     videoCreate: videoCreate,
     videoJob: videoJob,
     signedUrls: signedUrls,
+    // 手机端出片要把图喂给 canvas：必须同源 blob（objectURL），
+    // 直接 drawImage 跨域签名链接会污染画布，captureStream 直接失败。
+    imageBlobUrl: objectUrlOf,
     imageError: imageError,
     uploadImage: uploadImage,
     count: count,

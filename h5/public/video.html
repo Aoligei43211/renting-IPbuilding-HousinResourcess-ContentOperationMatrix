@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>视频合成</b><span>STUDIO · v6 · 1128</span></div>
+    <div class="brand"><b>视频合成</b><span>STUDIO · v7 · 1128</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -64,17 +64,18 @@
 <script src="./hd-core.js"></script>
 <script src="./app.js"></script>
 <script src="./listing-video.js"></script>
+<script src="./mobile-film.js"></script>
 <script>
 (function () {
   'use strict';
   var A = window.HDApi;
   var $ = function (id) { return document.getElementById(id); };
   var TYPES = [
-    { key: 'listing', name: '房源实拍短片', hint: '拿真实房源图 + 文案拼一条 14.6 秒竖版片：片头钩子 → 小区位置 → 户型配套 → 价格 → 片尾「荷包找房 · 你想要的这里都有」。片尾不放电话微信。**只能在电脑上渲染**，手机端只给分镜预览和要执行的命令。' },
-    { key: 'script', name: '分镜脚本 + 字幕时间轴', hint: '纯规则生成，0 元，几秒出结果。适合先看结构。' },
+    { key: 'listing', name: '房源实拍短片', hint: '真实房源图 + 文案 = 14.6 秒竖版片：片头钩子 → 小区位置 → 户型配套 → 价格 → 片尾「荷包找房 · 你想要的这里都有」。点「手机直接出片」当场录一条 MP4；电脑上可出 1080 高清版。片尾不放电话微信。' },
+    { key: 'script', name: '分镜脚本 + 字幕时间轴', hint: '纯规则生成，0 元，几秒出结果。出完可以直接在手机上把分镜做成分镜卡视频。' },
     { key: 'cover', name: '短视频封面', hint: '生成一张 SVG 封面，可直接下载换图。' },
-    { key: 'talking', name: '单人口播数字人', hint: '免费档只出分镜、字幕和结果 JSON，不出 mp4；要真人成片需在视频服务配好数字人通道凭证（约 0.2 元/分钟）。' },
-    { key: 'drama', name: '多角色剧情数字人', hint: '同样先走零成本档出分镜；成片需配置逐帧人像通道，成本最高，默认有单条预算闸门。' }
+    { key: 'talking', name: '单人口播数字人', hint: '免费档先出分镜 → 手机上直接把分镜做成字幕卡竖版片（无声，配乐后发）；真人数字人口型成片需云服务凭证，见页面下方说明。' },
+    { key: 'drama', name: '多角色剧情数字人', hint: '同样先走零成本档出分镜 → 手机上做成分镜卡片；真人多角色画面需逐帧通道（贵），默认有预算闸门。' }
   ];
   var state = { type: 'listing', vertical: 'rental', listing: null, pool: [] };
   var lastJob = null;
@@ -118,7 +119,7 @@
 
     var isListing = state.type === 'listing';
     $('listingBox').hidden = !isListing;
-    $('btnRun').textContent = isListing ? '复制命令（去电脑执行）' : '开始生成';
+    $('btnRun').textContent = isListing ? '手机直接出片' : '开始生成';
     if (isListing && !state.pool.length) loadPool();
     $('btnQuote').hidden = isListing;
     $('priceHint').hidden = isListing;
@@ -200,22 +201,207 @@
 
     var cmd = 'npm run video:listing -- --id ' + idx;
 
+    var mf = window.HDMobileFilm;
+    var mobileable = !!(mf && mf.supported());
+
     $('lPreview').innerHTML =
       '<div class="card" style="margin-top:12px">' +
         '<div class="label">分镜（' + plan.duration.toFixed(1) + 's · ' + plan.width + '×' + plan.height + '）</div>' +
         shots +
         '<div class="label" style="margin-top:10px">字幕</div>' + caps +
       '</div>' +
-      (idx >= 0
-        ? '<div class="card"><div class="label">在这台电脑上出片</div>' +
-            '<p class="hint">视频要逐帧截图再编码，只能在装了 Chrome 和 ffmpeg 的电脑上跑（云端跑不了）。把下面这条命令贴到项目目录执行，约 7 分钟出片（1080 帧逐帧截图）。</p>' +
-            '<code id="cmdBox" style="display:block;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;word-break:break-all">' + A.esc(cmd) + '</code>' +
-            '<div class="btn-row"><button class="btn" type="button" id="btnCopyCmd">复制命令</button></div>' +
-          '</div>'
-        : '<div class="card"><p class="hint">这套房源的图片来自云端上传，不在本机导入包里，所以暂时没法在本机渲染。用导入的 323 套（小区名带「万悦汇」这类）可以直接出片。</p></div>');
+      '<div class="card">' +
+        '<div class="label">出片方式</div>' +
+        '<p class="hint">' + (mobileable
+          ? '点上面「手机直接出片」，当场在手机里录一条 720×1280 的 MP4（约 15 秒，无声，发布到抖音/视频号时用平台配乐）。'
+          : '这台设备的浏览器不支持直接录制，换手机系统浏览器（Safari / Chrome）打开本页，或用下面的电脑高清版。') + '</p>' +
+        (idx >= 0
+          ? '<p class="hint">电脑高清版（1080 宽、逐帧渲染，约 7 分钟）：<br><code style="display:block;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;word-break:break-all">' +
+              A.esc(cmd) + '</code></p>' +
+            '<div class="btn-row"><button class="btn" type="button" id="btnCopyCmd">复制电脑命令</button></div>'
+          : '<p class="hint">这套房源的图片是云端上传的：手机出片直接用云端图，不受本地导入包限制；电脑高清版才需要本地图。</p>') +
+      '</div>';
 
     var cb = $('btnCopyCmd');
     if (cb) cb.onclick = function () { copyText_(cmd); };
+  }
+
+  // ---------- 手机端出片（浏览器内录制，不花钱、不上传） ----------
+  var MF = window.HDMobileFilm;
+
+  function setProg(p, label) {
+    var bar = $('mBar');
+    var txt = $('mProg');
+    if (bar) bar.style.width = Math.round(Math.min(1, p) * 100) + '%';
+    if (txt) txt.textContent = (label || '录制中') + ' ' + Math.round(Math.min(1, p) * 100) + '%' +
+      ' · 还剩约 ' + Math.max(0, Math.ceil((1 - p) * 15)) + ' 秒';
+  }
+
+  // 保存：优先系统分享（iOS/安卓能直接存相册或发微信），否则走 a[download]
+  function saveBlob(blob, name) {
+    var file = null;
+    try { file = new File([blob], name, { type: blob.type }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      navigator.share({ files: [file], title: name }).catch(function () { /* 用户取消 */ });
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  function showFilm(out, plan, l) {
+    var ext = out.ext;
+    var name = '房源短片-' + String(l.community_name || l.title || '房源').replace(/[\\/:*?"<>|]/g, '') +
+      '-' + plan.duration.toFixed(1) + 's.' + ext;
+    var url = URL.createObjectURL(out.blob);
+    $('resultBox').innerHTML =
+      '<div class="card"><div class="label">成片 · ' + plan.duration.toFixed(1) + 's · ' +
+        plan.width + '×' + plan.height + ' · ' + (ext === 'mp4' ? 'MP4' : 'WebM') + '</div>' +
+        '<video src="' + url + '" controls playsinline webkit-playsinline ' +
+          'style="width:100%;border-radius:12px;background:#000;display:block"></video>' +
+        '<div class="btn-row"><button class="primary" type="button" id="btnSaveFilm">保存到手机</button>' +
+        '<button class="btn" type="button" id="btnAgain">再录一条</button></div>' +
+        '<p class="hint">手机出片是无声版：发抖音 / 视频号 / 快手时用平台自带配乐就行。' +
+        (ext === 'webm' ? '这台设备只能录 WebM，部分平台不认，建议用电脑高清版出一版 MP4。' : '') +
+        '</p></div>';
+
+    $('btnSaveFilm').onclick = function () { saveBlob(out.blob, name); };
+    $('btnAgain').onclick = function () { runListingFilm(); };
+    setStatus('出片完成，点「保存到手机」', 'ok');
+  }
+
+  async function runListingFilm() {
+    var l = state.listing;
+    if (!l) return setStatus('先在上面选一套房源', 'err');
+    if (!V) return setStatus('分镜库没加载成功，刷新页面再试', 'err');
+    if (!MF || !MF.supported()) {
+      return setStatus('这台设备的浏览器不支持直接录制，请用下面的电脑高清版', 'err');
+    }
+    var paths = imagesOf(l).slice(0, 3);
+    if (!paths.length) return setStatus('这套房源没有图片，先补图再出片', 'err');
+
+    var btn = $('btnRun');
+    btn.disabled = true;
+    var plan = V.buildFilmPlan(l, {
+      copyText: ($('fText').value || '').trim(),
+      station: l.station_name || ''
+    });
+
+    $('resultBox').innerHTML =
+      '<div class="card"><div class="label">正在出片</div>' +
+        '<p class="hint" id="mProg">正在读取房源图片…</p>' +
+        '<div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px">' +
+          '<div id="mBar" style="height:100%;width:2%;background:var(--blue);transition:width .2s"></div>' +
+        '</div>' +
+        '<p class="hint">录制是实时的（约 ' + plan.duration.toFixed(0) + ' 秒），期间别锁屏、别切到别的应用，否则会掉帧。</p>' +
+        '<div id="mCanvasBox"></div></div>';
+
+    var lock = null;
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) lock = await navigator.wakeLock.request('screen');
+    } catch (e) { /* 不支持就算了 */ }
+
+    try {
+      var urls = await Promise.all(paths.map(function (p) { return A.imageBlobUrl(p); }));
+      var usable = urls.filter(Boolean);
+      if (!usable.length) throw new Error('图片读不出来（' + (A.imageError() || '可能登录态失效，重新登录再试') + '）');
+      setProg(0, '准备录制');
+      var out = await MF.renderListing(plan, usable, {
+        capStart: V.CAP_START,
+        capGap: V.CAP_GAP,
+        canvasHost: $('mCanvasBox'),
+        onProgress: function (p) { setProg(p, '录制中'); }
+      });
+      showFilm(out, plan, l);
+    } catch (e) {
+      $('resultBox').innerHTML = '<div class="card"><div class="label">这条没录成</div>' +
+        '<p class="hint">' + A.esc((e && e.message) || '未知原因') + '</p>' +
+        '<p class="hint">可以再点一次「手机直接出片」重试；还不行就用上面预览里的电脑高清版命令。</p></div>';
+      setStatus('出片失败：' + ((e && e.message) || ''), 'err');
+    } finally {
+      btn.disabled = false;
+      if (lock) { try { lock.release(); } catch (e) { /* 忽略 */ } }
+    }
+  }
+
+  // 分镜字幕卡：把 script / talking / drama 的分镜在手机上做成一条竖版片
+  function cardSpecOf(r) {
+    var board = (r && r.storyboard) || r || {};
+    var shots = board.shots || (r && r.shots) || [];
+    var rows = [];
+    var cur = 0;
+    shots.forEach(function (s) {
+      var text = s.text || s.voiceover || s.narration || s.subtitle || '';
+      var dur = Math.max(1.5, Number(s.durationSec || s.seconds || 3));
+      if (!text) return;
+      rows.push({ text: text, dur: dur });
+    });
+    var total = rows.reduce(function (a, x) { return a + x.dur; }, 0) || 0;
+    var scale = total > 90 ? 90 / total : 1;
+    var out = [];
+    rows.forEach(function (x) {
+      out.push({ start: cur, dur: x.dur * scale, text: x.text });
+      cur += x.dur * scale;
+    });
+    return {
+      title: (TYPES.filter(function (t) { return t.key === state.type; })[0] || {}).name || '分镜',
+      aiLabel: 'AI生成 · 内容仅供房源信息参考',
+      shots: out
+    };
+  }
+
+  async function runCardFilm() {
+    var r = (lastJob && lastJob.result) || {};
+    var spec = cardSpecOf(r);
+    if (!spec.shots.length) return setStatus('这条没有可用的分镜文案', 'err');
+
+    // 选了房源就拿实拍图当背景，画面不那么干
+    var imgs = [];
+    if (state.listing) {
+      var paths = imagesOf(state.listing).slice(0, 3);
+      var urls = await Promise.all(paths.map(function (p) { return A.imageBlobUrl(p); }));
+      imgs = (await Promise.all(urls.filter(Boolean).map(function (u) { return MF.loadImage(u); }))).filter(Boolean);
+    }
+    if (imgs.length) {
+      spec.images = imgs;
+      spec.shots.forEach(function (s, i) { s.img = i % imgs.length; });
+    }
+
+    var box = $('cardFilmBox');
+    if (box) box.innerHTML = '<p class="hint" id="mProg">录制中 0%</p>' +
+      '<div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px">' +
+      '<div id="mBar" style="height:100%;width:2%;background:var(--blue);transition:width .2s"></div></div>' +
+      '<div id="mCanvasBox"></div>';
+
+    var btn = $('btnCardFilm');
+    if (btn) btn.disabled = true;
+    try {
+      var out = await MF.renderCards(spec, {
+        canvasHost: $('mCanvasBox'),
+        onProgress: function (p) { setProg(p, '录制中'); }
+      });
+      if (box) {
+        var url = URL.createObjectURL(out.blob);
+        box.innerHTML = '<video src="' + url + '" controls playsinline webkit-playsinline ' +
+          'style="width:100%;border-radius:12px;background:#000;display:block;margin-top:10px"></video>' +
+          '<div class="btn-row"><button class="primary" type="button" id="btnSaveCard">保存到手机</button></div>';
+        $('btnSaveCard').onclick = function () {
+          saveBlob(out.blob, '分镜卡-' + Date.now() + '.' + out.ext);
+        };
+      }
+      setStatus('出片完成', 'ok');
+    } catch (e) {
+      if (box) box.innerHTML = '<p class="status err">' + A.esc((e && e.message) || '录制失败') + '</p>';
+      setStatus('出片失败', 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   function copyText_(t) {
@@ -308,6 +494,22 @@
       }).join('') + '</div>';
   }
 
+  // 付费档真出片时，不同厂商把地址放在不同字段：递归找一个视频链接出来，
+  // 找到就直接给播放器 + 下载，别再让人对着一屏 JSON 猜。
+  function findVideoUrl(obj, depth) {
+    if (!obj || typeof obj !== 'object' || (depth || 0) > 6) return '';
+    var keys = Object.keys(obj);
+    for (var i = 0; i < keys.length; i++) {
+      var v = obj[keys[i]];
+      if (typeof v === 'string' && /^https?:\/\/[^\s"']+\.(mp4|mov|m3u8)(\?|#|$)/i.test(v)) return v;
+      if (v && typeof v === 'object') {
+        var r = findVideoUrl(v, (depth || 0) + 1);
+        if (r) return r;
+      }
+    }
+    return '';
+  }
+
   function renderResult(job) {
     var r = job.result || {};
     var id = job.id;
@@ -329,14 +531,24 @@
         '<div style="background:#0f1115;border-radius:10px;overflow:hidden;line-height:0">' + r.svg + '</div></div>';
     }
 
+    // 付费档（lowcost / tokenhub）真出片时，把成片直接播出来
+    var vurl = findVideoUrl(r);
+    var videoHtml = vurl
+      ? '<div class="card"><div class="label">成片</div>' +
+          '<video src="' + A.esc(vurl) + '" controls playsinline webkit-playsinline ' +
+            'style="width:100%;border-radius:12px;background:#000;display:block"></video>' +
+          '<div class="btn-row"><a class="btn" target="_blank" rel="noopener" href="' + A.esc(vurl) + '">打开原始视频</a></div></div>'
+      : '';
+
     // 免费档只有分镜/字幕/JSON，不会产出 mp4；把这件事说清楚，别让人一直等成片
     var prov = r.provider || (job.quote && job.quote.provider) || 'free';
     var mp4Note = '';
     if (prov === 'free' && (state.type === 'talking' || state.type === 'drama')) {
       mp4Note = '<div class="card"><div class="label">为什么没有视频文件</div>' +
-        '<p class="hint">当前走的是零成本档（free）：只生成分镜、字幕和结果 JSON，服务端不做配音与合成，所以不会出现 mp4。' +
-        '要真的出数字人成片，需要在视频服务里配好数字人通道凭证（lowcost，约 0.2 元/分钟起）；配好后同一个按钮就会直接出片。' +
-        '这条的成片也可以在电脑上用「房源实拍短片」的思路本地渲。</p></div>';
+        '<p class="hint">当前走的是零成本档（free）：只生成分镜、字幕和结果 JSON，服务端不做配音与合成，所以不会出现 mp4。</p>' +
+        '<p class="hint">两条出路：<br>' +
+        '① <b>现在就出</b>——点下面「在手机上出片」，用这些分镜当场录一条竖版片（无声，配乐后就能发）；<br>' +
+        '② <b>要真人数字人</b>——得在视频服务里配好数字人通道凭证（lowcost，约 0.2 元/分钟起），配好后同一个按钮直接出成片。</p></div>';
     }
 
     $('resultBox').innerHTML =
@@ -350,27 +562,38 @@
         (links.length ? '<div class="btn-row" style="flex-wrap:wrap">' + links.join('') + '</div>' : '') +
       '</div>' +
       mp4Note +
+      videoHtml +
       coverHtml +
-      shotsTable(r);
+      shotsTable(r) +
+      cardFilmCard(r);
+
+    var cb = $('btnCardFilm');
+    if (cb) cb.onclick = runCardFilm;
+  }
+
+  // 分镜拿到手之后，手机上再往前走一步：直接做成一条竖版片
+  function cardFilmCard(r) {
+    var board = (r && r.storyboard) || r || {};
+    var shots = board.shots || (r && r.shots) || [];
+    if (!shots.length) return '';
+    if (!MF || !MF.supported()) {
+      return '<div class="card"><div class="label">手机上做成视频</div>' +
+        '<p class="hint">这台设备的浏览器不支持直接录制，换手机系统浏览器（Safari / Chrome）打开本页。</p></div>';
+    }
+    return '<div class="card"><div class="label">手机上做成视频</div>' +
+      '<p class="hint">把上面的分镜做成一条' +
+      (board.totalDurationSec ? '约 ' + Math.round(Number(board.totalDurationSec)) + ' 秒的' : '') +
+      '字幕卡竖版片（无声，发布时配乐）。选了房源就用实拍图当背景。</p>' +
+      '<div class="btn-row"><button class="primary" type="button" id="btnCardFilm">在手机上出片</button></div>' +
+      '<div id="cardFilmBox"></div></div>';
   }
 
   $('btnRun').onclick = async function () {
     setStatus('');
 
-    // 房源实拍短片：渲染在本机，这里只给命令
+    // 房源实拍短片：手机端点一下就在这里录，不再只是给命令
     if (state.type === 'listing') {
-      if (!state.listing) return setStatus('先在上面选一套房源', 'err');
-      var idx = localIndex(state.listing);
-      if (idx < 0) return setStatus('这套房源的图片不在本机导入包里，换一套带「可出片」标记的', 'err');
-      var cmd = 'npm run video:listing -- --id ' + idx;
-      copyText_(cmd);
-      $('resultBox').innerHTML = '<div class="card"><div class="label">手机出不了片，要去电脑跑</div>' +
-        '<p class="hint">逐帧截图 + ffmpeg 编码必须有 Chrome 和 ffmpeg，手机和这个网页沙箱都没有。三步：</p>' +
-        '<p class="hint">① 命令已复制（<code>' + A.esc(cmd) + '</code>）；<br>' +
-        '② 到那台装了 WorkBuddy 的电脑上，打开这个项目目录；<br>' +
-        '③ 粘进终端回车，约 7 分钟出片，文件在 <code>out/listing-films/</code> 下。</p>' +
-        '<p class="hint">不想开电脑的话，改用「短视频封面」或「分镜脚本」，这两个在手机上直接出结果。</p></div>';
-      return setStatus('命令已复制，去电脑执行', 'ok');
+      return runListingFilm();
     }
 
     var b;

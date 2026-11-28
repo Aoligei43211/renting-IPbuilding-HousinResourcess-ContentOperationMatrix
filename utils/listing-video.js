@@ -156,7 +156,15 @@ function buildFilmPlan(listing, opts) {
   var images = (Array.isArray(l.images) ? l.images : []).filter(Boolean);
 
   // 片头字号自适应：一行最多 10 个汉字，字太大就会顶到画布边缘
-  const hookLines = splitLines(hook, 10, 3);
+  let hookLines = splitLines(hook, 10, 3);
+  // 两行时若第二行只剩 1–3 个字（「…公寓2」被切成「寓2」），改为按字数对半分，
+  // 别把词拆断 —— 手机上这是第一眼看到的东西，断词很明显。
+  if (hookLines.length === 2 && hookLines[1].length <= 3) {
+    const total = hook.length;
+    let half = Math.ceil(total / 2);
+    if (/[0-9A-Za-z]/.test(hook[half] || '')) half += 1;
+    if (half > 1 && half < total) hookLines = [hook.slice(0, half), hook.slice(half)];
+  }
   const hookLen = Math.max.apply(null, hookLines.map(s => s.length).concat([1]));
   const hookSize = Math.max(38, Math.min(66, Math.floor(552 / hookLen)));
 

@@ -1325,6 +1325,51 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
   else fail('房源实拍短视频链路缺件', gaps.join('；'));
 })();
 
+// ---------- 手机端出片链路（Canvas + MediaRecorder，不依赖云端） ----------
+(function () {
+  var gaps = [];
+  var mfPath = path.join(root, 'h5', 'public', 'mobile-film.js');
+  if (!fs.existsSync(mfPath)) {
+    gaps.push('h5/public/mobile-film.js 不存在');
+  } else {
+    var mf = fs.readFileSync(mfPath, 'utf8');
+    if (!/captureStream/.test(mf)) gaps.push('手机出片引擎没走 canvas.captureStream');
+    if (!/MediaRecorder/.test(mf)) gaps.push('手机出片引擎没用 MediaRecorder');
+    if (mf.indexOf('video/mp4') < 0) gaps.push('没优先尝试 MP4 容器（只有 WebM 在很多平台发不出去）');
+    if (!/renderListing/.test(mf) || !/renderCards/.test(mf)) gaps.push('缺少 renderListing / renderCards 两条渲染线');
+    if (!/你想要的这里都有/.test(mf)) gaps.push('片尾口号丢了');
+    // 片尾绝不许出现联系方式（2026-11-28 用户两次确认）
+    if (/联系管理员|加微信|微信号|adminPhone/.test(mf) || /(?<!\d)1[3-9]\d{9}(?!\d)/.test(mf)) gaps.push('手机出片画面里混进了联系方式');
+    // 画布必须挂在 DOM 上，否则部分浏览器 captureStream 只出黑帧
+    if (!/host\.appendChild\(c\)/.test(mf)) gaps.push('画布没挂进页面（未挂载画布可能只录到黑帧）');
+  }
+
+  var vpath = path.join(root, 'h5', 'public', 'video.html');
+  if (fs.existsSync(vpath)) {
+    var vh = fs.readFileSync(vpath, 'utf8');
+    if (!/mobile-film\.js/.test(vh)) gaps.push('视频页没引入 mobile-film.js');
+    if (!/runListingFilm/.test(vh)) gaps.push('「手机直接出片」没接上房源短片');
+    if (!/runCardFilm/.test(vh)) gaps.push('分镜没接上「在手机上出片」');
+    if (vh.indexOf('保存到手机') < 0) gaps.push('成片没有保存入口');
+    if (!/imageBlobUrl/.test(vh)) gaps.push('没走同源 blob 取图（跨域图会污染画布，录不出来）');
+  } else {
+    gaps.push('h5/public/video.html 不存在');
+  }
+
+  var apath = path.join(root, 'h5', 'public', 'app.js');
+  if (fs.existsSync(apath)) {
+    if (!/imageBlobUrl: objectUrlOf/.test(fs.readFileSync(apath, 'utf8'))) gaps.push('app.js 没导出 imageBlobUrl');
+  }
+
+  var pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  if (String(pkg.scripts && pkg.scripts.test || '').indexOf('mobile-film-selftest') < 0) {
+    gaps.push('npm test 没跑手机出片自测');
+  }
+
+  if (!gaps.length) pass('手机端出片链路完整', 'Canvas 逐帧 + MediaRecorder 直录 MP4，房源实拍与分镜字幕卡两条线；同源 blob 取图防污染；片尾无联系方式');
+  else fail('手机端出片链路缺件', gaps.join('；'));
+})();
+
 // ---------- 输出 ----------
 (async function () {
   for (var i = 0; i < services.length; i++) {
