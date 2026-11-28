@@ -4,7 +4,7 @@
   "description": "荷包找房 · 本地房产租售获客小程序（原生微信小程序 + 被动回复/视频 Node 服务）",
   "main": "app.js",
   "scripts": {
-    "test": "node server/douyin/selftest.js && node server/social/selftest.js && node server/video/selftest.js && node server/ops/selftest.js && node scripts/places-selftest.cjs && node scripts/sql-manifest.cjs && node scripts/check-routes.cjs && node scripts/check-docs.cjs && node scripts/import-listings-selftest.cjs",
+    "test": "node server/douyin/selftest.js && node server/social/selftest.js && node server/video/selftest.js && node server/ops/selftest.js && node scripts/places-selftest.cjs && node scripts/sql-manifest.cjs && node scripts/check-routes.cjs && node scripts/check-docs.cjs && node scripts/import-listings-selftest.cjs && node scripts/sync-video-lib.cjs --check",
     "test:douyin": "node server/douyin/selftest.js",
     "test:social": "node server/social/selftest.js",
     "test:video": "node server/video/selftest.js",
@@ -28,7 +28,10 @@
     "start:social": "node server/social/server.js",
     "start:video": "node server/video/server.js",
     "import:listings": "node scripts/import-listings.cjs",
-    "import:listings:dry": "node scripts/import-listings.cjs --dry-run"
+    "import:listings:dry": "node scripts/import-listings.cjs --dry-run",
+    "video:listing": "node scripts/render-listing-video.cjs",
+    "sync:videolib": "node scripts/sync-video-lib.cjs",
+    "check:videolib": "node scripts/sync-video-lib.cjs --check"
   },
   "keywords": [
     "wechat-miniprogram",
@@ -40,5 +43,8 @@
   "license": "ISC",
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "hyperframes": "^0.9.104"
   }
 }

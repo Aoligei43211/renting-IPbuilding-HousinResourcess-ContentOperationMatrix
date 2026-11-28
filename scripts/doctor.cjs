@@ -1239,6 +1239,92 @@ var ff = cp.spawnSync('ffmpeg', ['-version'], { timeout: 3000, encoding: 'utf8' 
 if (!ff.error && ff.status === 0) pass('ffmpeg 可用（可直出 mp4）');
 else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成片需剪映或用云端合成');
 
+// ---------- 房源实拍短视频 ----------
+(function () {
+  var fsn = require('fs');
+  var pth = require('path');
+  var root = pth.join(__dirname, '..');
+  var gaps = [];
+
+  var genPath = pth.join(root, 'utils', 'listing-video.js');
+  if (!fsn.existsSync(genPath)) {
+    gaps.push('缺 utils/listing-video.js');
+  } else {
+    var V = require(genPath);
+    var sample = {
+      community_name: '万悦汇公寓2',
+      district: '两江新区',
+      rooms: '合租单间',
+      facilities: '地铁、公交、商超',
+      title: '万悦汇公寓2｜近15号线金福路站',
+      images: ['shared/x/listings/image/chenli_000_0.jpg']
+    };
+    var copy = '万悦汇公寓2这套，先看实拍。位置在两江新区，最近15号线金福路站。合租单间，地铁、公交、商超。价格和户型以实拍和书面合同为准。';
+    var plan = V.buildFilmPlan(sample, { copyText: copy });
+
+    if (Math.abs(plan.duration - 14.6) > 0.01) gaps.push('总时长应为 14.6s，实为 ' + plan.duration);
+    if (plan.captions.length !== 4) gaps.push('字幕应 4 条，实为 ' + plan.captions.length);
+    if (!plan.hook) gaps.push('片头钩子为空');
+    if (plan.station !== '15号线金福路站') gaps.push('轨道站提取失败：' + plan.station);
+    if (plan.captions.some(function (c) { return c.length > 24; })) gaps.push('有字幕超过 24 字，会溢出行宽');
+
+    // 片尾口径（2026-11-28 定）：只留品牌 + 口号，不放电话/微信
+    if (plan.brand !== '荷包找房') gaps.push('片尾品牌应为「荷包找房」，实为 ' + plan.brand);
+    var outro = (plan.shots.filter(function (s) { return s.key === 'outro'; })[0] || {});
+    if (String(outro.text || '').indexOf('你想要的这里都有') < 0) gaps.push('片尾少了口号「你想要的这里都有」');
+
+    var html = V.buildComposition(plan, { imageNames: ['p1.jpg', 'p2.jpg', 'p3.jpg'], imageRatios: [1.33, 1.33, 0.75] });
+    if (/\b1[3-9]\d{9}\b/.test(html)) gaps.push('片尾/画面又出现手机号，短视频平台会限流');
+    if (/联系管理员|加微信|微信号/.test(html)) gaps.push('画面出现导流联系方式');
+    if (!/你想要的这里都有/.test(html)) gaps.push('模板未渲染口号');
+    // 这两个写法会让 Chrome 卡在第一帧（实测 0/438 帧），属于必须防住的回归
+    if (/scale\(1\.35\)/.test(html)) gaps.push('模板又出现 transform:scale(1.35)');
+    if (/land::after/.test(html)) gaps.push('模板又出现伪元素叠层');
+    if (!/data-composition-id="main"/.test(html)) gaps.push('缺 data-composition-id');
+    if (!/__timelines\[.main.\]/.test(html)) gaps.push('未注册 GSAP timeline');
+    if (!/@font-face/.test(html)) gaps.push('缺中文字体声明，渲染会掉成默认字体');
+    if (/https?:\/\/cdn\./.test(html)) gaps.push('模板引了 CDN 脚本，离线渲染会失败');
+
+    // 横图/竖图分流
+    if (!/pwrap land/.test(html)) gaps.push('横图未走 pwrap.land 分支');
+    if (!/object-fit: cover/.test(html)) gaps.push('图片缺 object-fit');
+  }
+
+  // 唯一源 → H5 副本必须一致
+  var h5Path = pth.join(root, 'h5', 'public', 'listing-video.js');
+  if (!fsn.existsSync(h5Path)) {
+    gaps.push('缺 h5/public/listing-video.js（跑 npm run sync:videolib）');
+  } else if (fsn.readFileSync(genPath, 'utf8') && fsn.readFileSync(h5Path, 'utf8').indexOf(fsn.readFileSync(genPath, 'utf8')) < 0) {
+    gaps.push('h5 副本与源文件不一致（跑 npm run sync:videolib）');
+  }
+
+  // 渲染脚本的关键环境处理
+  var rp = pth.join(root, 'scripts', 'render-listing-video.cjs');
+  if (!fsn.existsSync(rp)) {
+    gaps.push('缺 scripts/render-listing-video.cjs');
+  } else {
+    var rs = fsn.readFileSync(rp, 'utf8');
+    if (!/HYPERFRAMES_FFMPEG_PATH/.test(rs)) gaps.push('render 脚本未显式传 ffmpeg 路径');
+    if (!/low-memory-mode/.test(rs)) gaps.push('render 脚本未锁低内存模式（会卡在非截图捕获）');
+    if (!/hyperframes',\s*'bin',\s*'hyperframes\.mjs'/.test(rs)) gaps.push('render 脚本未用本地 hyperframes 入口');
+    if (!/autoCopy/.test(rs)) gaps.push('render 脚本缺默认文案生成');
+  }
+
+  // H5 视频页入口
+  var vp = pth.join(root, 'h5', 'public', 'video.html');
+  if (!fsn.existsSync(vp)) {
+    gaps.push('缺 h5/public/video.html');
+  } else {
+    var vs = fsn.readFileSync(vp, 'utf8');
+    if (!/key: 'listing'/.test(vs)) gaps.push('视频页未加「房源实拍短片」类型');
+    if (!/listing-video\.js/.test(vs)) gaps.push('视频页未引入 listing-video.js');
+    if (!/video:listing -- --id/.test(vs)) gaps.push('视频页未给出本机渲染命令');
+  }
+
+  if (!gaps.length) pass('房源实拍短视频链路完整', '生成器两端同源、模板防卡死、渲染脚本锁低内存、H5 有入口；14.6s/4 条字幕/轨道站自动提取；片尾品牌「荷包找房」+ 口号，不放联系方式');
+  else fail('房源实拍短视频链路缺件', gaps.join('；'));
+})();
+
 // ---------- 输出 ----------
 (async function () {
   for (var i = 0; i < services.length; i++) {

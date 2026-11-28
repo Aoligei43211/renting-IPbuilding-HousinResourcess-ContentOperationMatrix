@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>视频合成</b><span>STUDIO</span></div>
+    <div class="brand"><b>视频合成</b><span>STUDIO · v5 · 1128</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -22,6 +22,13 @@
     <div class="chips" id="typeChips"></div>
     <p class="hint" id="typeHint"></p>
 
+    <div id="listingBox" hidden>
+      <div class="label" style="margin-top:12px">选一套房源</div>
+      <input id="lSearch" placeholder="搜小区名或区域，留空看全部" />
+      <div id="lList" style="max-height:300px;overflow:auto;margin-top:8px"></div>
+      <div id="lPreview"></div>
+    </div>
+
     <div class="row">
       <div class="chips" id="verticalChips">
         <button class="chip on" data-v="rental" type="button">租房</button>
@@ -30,14 +37,14 @@
     </div>
 
     <div class="row">
-      <label class="field"><span>文案</span>
+      <label class="field"><span id="textLabel">文案（房源短片可留空，本机会用本地引擎现生成）</span>
         <textarea id="fText" maxlength="1200" placeholder="粘贴一条文案；也可以先去文案台出一版"></textarea>
       </label>
       <div class="btn-row">
         <a class="btn" href="./studio.html">去文案台出稿</a>
         <button class="btn" type="button" id="btnQuote">先算价格</button>
       </div>
-      <p class="hint">报价与实付同一套算法：先按分镜算真实时长，再乘档位单价。含违禁表述的文案不报价。</p>
+      <p class="hint" id="priceHint">报价与实付同一套算法：先按分镜算真实时长，再乘档位单价。含违禁表述的文案不报价。</p>
     </div>
 
     <div class="btn-row">
@@ -56,18 +63,20 @@
 <script src="./auth.js"></script>
 <script src="./hd-core.js"></script>
 <script src="./app.js"></script>
+<script src="./listing-video.js"></script>
 <script>
 (function () {
   'use strict';
   var A = window.HDApi;
   var $ = function (id) { return document.getElementById(id); };
   var TYPES = [
+    { key: 'listing', name: '房源实拍短片', hint: '拿真实房源图 + 文案拼一条 14.6 秒竖版片：片头钩子 → 小区位置 → 户型配套 → 价格 → 片尾「荷包找房 · 你想要的这里都有」。片尾不放电话微信。在这台电脑上渲染，不花算力钱。' },
     { key: 'script', name: '分镜脚本 + 字幕时间轴', hint: '纯规则生成，0 元，几秒出结果。适合先看结构。' },
     { key: 'cover', name: '短视频封面', hint: '生成一张 SVG 封面，可直接下载换图。' },
     { key: 'talking', name: '单人口播数字人', hint: '需要人像素材；未配置凭证时只做干跑（不扣费）。' },
     { key: 'drama', name: '多角色剧情数字人', hint: '成本最高，默认有单条预算闸门。' }
   ];
-  var state = { type: 'script', vertical: 'rental' };
+  var state = { type: 'listing', vertical: 'rental', listing: null, pool: [] };
   var lastJob = null;
 
   HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
@@ -106,7 +115,130 @@
     }).join('');
     var cur = TYPES.filter(function (t) { return t.key === state.type; })[0];
     $('typeHint').textContent = cur ? cur.hint : '';
+
+    var isListing = state.type === 'listing';
+    $('listingBox').hidden = !isListing;
+    $('btnRun').textContent = isListing ? '复制本机渲染命令' : '开始生成';
+    if (isListing && !state.pool.length) loadPool();
+    $('btnQuote').hidden = isListing;
+    $('priceHint').hidden = isListing;
+    if (isListing) { $('quoteBox').innerHTML = ''; $('resultBox').innerHTML = ''; }
   }
+
+  // ---------- 房源实拍短片 ----------
+  // 渲染放在本机（要 Chrome + ffmpeg），H5 这里只负责选房源、看分镜、给命令。
+  var V = window.HDListingVideo;
+
+  function imagesOf(l) {
+    try { return A.parseJsonArray(l.images); } catch (e) { return []; }
+  }
+
+  // 导入包里的图片名是 chenli_000_0.jpg，项目目录里就是 000_0.jpg，
+  // 所以序号能反推出来 —— 本机渲染只要一个 --id。
+  function localIndex(l) {
+    var first = imagesOf(l)[0] || '';
+    var m = /chenli_(\d+)_/.exec(first);
+    return m ? Number(m[1]) : -1;
+  }
+
+  function loadPool() {
+    $('lList').innerHTML = '<div class="hint">正在读取房源…</div>';
+    A.listListings({}).then(function (rows) {
+      state.pool = (rows || []).slice(0, 300);
+      renderPool();
+    }).catch(function (e) {
+      $('lList').innerHTML = '<div class="hint">房源加载失败：' + A.esc(e.message || '') + '</div>';
+    });
+  }
+
+  function renderPool() {
+    var kw = ($('lSearch').value || '').trim();
+    var rows = state.pool.filter(function (l) {
+      if (!kw) return true;
+      return String(l.community_name || l.title || '').indexOf(kw) >= 0 ||
+        String(l.district || '').indexOf(kw) >= 0;
+    }).slice(0, 60);
+
+    if (!rows.length) {
+      $('lList').innerHTML = '<div class="hint">没有匹配的房源。</div>';
+      return;
+    }
+    $('lList').innerHTML = rows.map(function (l) {
+      var idx = localIndex(l);
+      var on = state.listing && String(state.listing.id) === String(l.id);
+      return '<div class="item" data-lid="' + A.esc(l.id) + '" style="cursor:pointer;' +
+          (on ? 'border-color:var(--blue);background:var(--blue-soft)' : '') + '">' +
+        '<div class="item-main">' +
+          '<b>' + A.esc(l.community_name || l.title || '房源') + '</b>' +
+          '<div class="item-sub">' + A.esc(l.district || '') + ' · ' + A.esc(l.rooms || '户型待补充') +
+            (idx >= 0 ? ' · 可出片（#' + idx + '）' : ' · 图片不在本地包，暂不能出片') + '</div>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  function previewListing() {
+    var l = state.listing;
+    if (!l || !V) { $('lPreview').innerHTML = ''; return; }
+    var idx = localIndex(l);
+    var copyText = ($('fText').value || '').trim();
+    var plan = V.buildFilmPlan(l, {
+      copyText: copyText,
+      station: l.station_name || ''
+    });
+
+    var shots = plan.shots.map(function (s) {
+      return '<div style="padding:6px 0;border-bottom:1px solid var(--line)">' +
+        '<div class="item-sub">' + s.start.toFixed(1) + '–' + (s.start + s.dur).toFixed(1) + 's · ' + A.esc(s.name) + '</div>' +
+        '<div>' + A.esc(s.text || '—') + '</div></div>';
+    }).join('');
+
+    var caps = plan.captions.length
+      ? plan.captions.map(function (c, i) {
+          return '<div class="item-sub">字幕' + (i + 1) + '：' + A.esc(c) + '</div>';
+        }).join('')
+      : '<div class="item-sub">没填文案，本机会用本地引擎现生成口播稿。</div>';
+
+    var cmd = 'npm run video:listing -- --id ' + idx;
+
+    $('lPreview').innerHTML =
+      '<div class="card" style="margin-top:12px">' +
+        '<div class="label">分镜（' + plan.duration.toFixed(1) + 's · ' + plan.width + '×' + plan.height + '）</div>' +
+        shots +
+        '<div class="label" style="margin-top:10px">字幕</div>' + caps +
+      '</div>' +
+      (idx >= 0
+        ? '<div class="card"><div class="label">在这台电脑上出片</div>' +
+            '<p class="hint">视频要逐帧截图再编码，只能在装了 Chrome 和 ffmpeg 的电脑上跑（云端跑不了）。把下面这条命令贴到项目目录执行，约 3 分钟出片。</p>' +
+            '<code id="cmdBox" style="display:block;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;word-break:break-all">' + A.esc(cmd) + '</code>' +
+            '<div class="btn-row"><button class="btn" type="button" id="btnCopyCmd">复制命令</button></div>' +
+          '</div>'
+        : '<div class="card"><p class="hint">这套房源的图片来自云端上传，不在本机导入包里，所以暂时没法在本机渲染。用导入的 323 套（小区名带「万悦汇」这类）可以直接出片。</p></div>');
+
+    var cb = $('btnCopyCmd');
+    if (cb) cb.onclick = function () { copyText_(cmd); };
+  }
+
+  function copyText_(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () { setStatus('命令已复制', 'ok'); },
+        function () { setStatus('复制失败，请手动选中那行命令', 'err'); });
+    } else {
+      setStatus('请手动选中命令复制', 'err');
+    }
+  }
+
+  $('lSearch').addEventListener('input', renderPool);
+  $('fText').addEventListener('input', function () {
+    if (state.type === 'listing' && state.listing) previewListing();
+  });
+  $('lList').addEventListener('click', function (e) {
+    var row = e.target.closest('[data-lid]');
+    if (!row) return;
+    var id = row.getAttribute('data-lid');
+    state.listing = state.pool.filter(function (x) { return String(x.id) === String(id); })[0] || null;
+    renderPool();
+    previewListing();
+  });
 
   function yuan(n) {
     var v = Number(n || 0);
@@ -210,6 +342,15 @@
 
   $('btnRun').onclick = async function () {
     setStatus('');
+
+    // 房源实拍短片：渲染在本机，这里只给命令
+    if (state.type === 'listing') {
+      if (!state.listing) return setStatus('先在上面选一套房源', 'err');
+      var idx = localIndex(state.listing);
+      if (idx < 0) return setStatus('这套房源的图片不在本机导入包里，换一套带「可出片」标记的', 'err');
+      return copyText_('npm run video:listing -- --id ' + idx);
+    }
+
     var b;
     try { b = body(); } catch (e) { return setStatus(e.message, 'err'); }
     this.disabled = true;

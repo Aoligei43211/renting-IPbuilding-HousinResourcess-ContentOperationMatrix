@@ -69,6 +69,18 @@
       {
         "value": ".wbapp_9gvSFicXUHFoHLcXrdbcBY.privacy.json",
         "type": "file"
+      },
+      {
+        "value": "out",
+        "type": "folder"
+      },
+      {
+        "value": "data/video-kit",
+        "type": "folder"
+      },
+      {
+        "value": "utils/listing-video.js",
+        "type": "file"
       }
     ],
     "include": []

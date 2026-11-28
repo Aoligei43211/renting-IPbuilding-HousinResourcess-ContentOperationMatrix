@@ -47,3 +47,11 @@ h5/.env
 
 # H5 发布包里的视频服务副本：由 node scripts/build-h5.cjs 从 deploy-video 同步生成
 h5/video-service/
+
+# 视频渲染：ffmpeg 二进制体积大，按需自备（scripts/render-listing-video.cjs 会提示路径）
+data/video-kit/bin/*.exe
+data/video-kit/bin/ffmpeg
+data/video-kit/bin/ffprobe
+
+# 视频渲染产物与中间工程（整个 out/ 都不入库：成片大、工程可重建）
+out/
