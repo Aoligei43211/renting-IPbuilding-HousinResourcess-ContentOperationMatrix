@@ -8,7 +8,7 @@
 | 层 | 位置 | 存什么 | 解决什么风险 | 怎么更新 |
 |---|---|---|---|---|
 | 代码主库 | Gitee `pocket-money-bag/hedong`（私有） | 全部源码、`docs/`、`server/db/*.sql`、提交历史、`.githooks` | 日常改动的版本管理与回滚；换电脑 `git clone` 即可 | `git push`（pre-push 自动跑校验） |
-| 云端快照 | WorkBuddy 资料库 →「河东找房小程序 · 存档」 | 全量 zip（含 `.git` 历史与 `.workbuddy/memory`）+ 本说明 | Gitee 账号异常 / 仓库被误删 / 只想看某天原样 | 每次大改后重新打包上传 |
+| 云端快照 | WorkBuddy 资料库 →「荷包找房小程序 · 存档」 | 全量 zip（含 `.git` 历史与 `.workbuddy/memory`）+ 本说明 | Gitee 账号异常 / 仓库被误删 / 只想看某天原样 | 每次大改后重新打包上传 |
 | 上下文记忆 | 本项目 `.workbuddy/memory/`（随 zip 一起备份） | 每天做了什么、为什么这么定、待办 | 下次对话不用重新讲一遍背景 | 每次完工追加日志 |
 
 > `.workbuddy/memory` 不进 Gitee（本地工作区数据），所以 zip 是它唯一的云端副本——这也是必须上传 zip 的原因。
@@ -30,7 +30,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 ### B. 从资料库 zip 恢复（Gitee 不可用时）
 
-1. 打开 WorkBuddy → 资料库 →「河东找房小程序 · 存档」，下载 `河东找房小程序-源码-<日期>-<提交号>.zip`。
+1. 打开 WorkBuddy → 资料库 →「荷包找房小程序 · 存档」，下载 `荷包找房小程序-源码-<日期>-<提交号>.zip`。
 2. 解压到 `C:\Users\Administrator\WorkBuddy\` 下（目录名随意，例如 `hedong-restore`）。
 3. 解压后目录里应直接看到 `app.json`、`pages/`、`docs/`、`.git/`、`.workbuddy/`。
 4. 按 A 的第 3～5 步自检；`.git` 已在包里，`git log` 能看到完整历史，可直接继续提交并 push 回 Gitee。
@@ -54,7 +54,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 ## 3. 下次开工，先跟 Agent 说这一句
 
-> 打开 `C:\Users\Administrator\WorkBuddy\2026-11-20-14-19-32` 这个目录继续做河东找房小程序，先读 `.workbuddy/memory` 和 `docs/RESTORE.md` 了解进度。
+> 打开 `C:\Users\Administrator\WorkBuddy\2026-11-20-14-19-32` 这个目录继续做荷包找房小程序，先读 `.workbuddy/memory` 和 `docs/RESTORE.md` 了解进度。
 
 同一目录打开时，`.workbuddy/memory/YYYY-MM-DD.md` 会自动进入上下文；换目录或换电脑时，靠 zip 里的这一份。
 
@@ -285,7 +285,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 | H5 发布 | 改完即发布，不用再问；发布后**必须**跑 `npm run card:fix`（否则应用卡指回 `h5/` 子目录）；核对线上徽标再收工 |
 | 打包命令 | `npm run archive`（生成 `_archives/hedong-src-<日期>-<短提交号>.zip`，已排除 `node_modules`、日志、旧 zip，包含 `.git` 与 `.workbuddy/memory`） |
 | 覆盖目标 | 资料库节点 `pJrYPSafR4RCHtDAO55rBD`（链接恒定：https://www.workbuddy.cn/space/d/pJrYPSafR4RCHtDAO55rBD ） |
-| 命名 | `河东找房小程序-源码存档-<日期>-<短提交号>.zip`，标题跟着提交号走，一眼能看出这份快照对应哪版代码 |
+| 命名 | `荷包找房小程序-源码存档-<日期>-<短提交号>.zip`，标题跟着提交号走，一眼能看出这份快照对应哪版代码 |
 | 旧版本 | 资料库保留历史版本；本地 `_archives/` 只是副本，可随时删 |
 | 失败处理 | 上传失败不阻塞开发：zip 已在本地产出，网络恢复后补传即可 |
 

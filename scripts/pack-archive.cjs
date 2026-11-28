@@ -1,7 +1,7 @@
 // 一键打包存档：把整个项目（含 .git 历史与 .workbuddy/memory）压成一个 zip
 // 用途：每次改动推完 Gitee 后跑一次，再覆盖到 WorkBuddy 资料库的同一个条目，云端始终是最新快照。
 // 用法：npm run archive  [-- --out <目录>]
-// 说明：不引第三方依赖；zip 用系统 python 的 zipfile 生成。当前固定为「资料库 → 河东找房小程序-源码存档」节点 pJrYPSafR4RCHtDAO55rBD。
+// 说明：不引第三方依赖；zip 用系统 python 的 zipfile 生成。当前固定为「资料库 → 荷包找房小程序-源码存档」节点 pJrYPSafR4RCHtDAO55rBD。
 
 const { execFileSync, execSync } = require('child_process');
 const fs = require('fs');
