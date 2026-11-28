@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>视频合成</b><span>STUDIO · v5 · 1128</span></div>
+    <div class="brand"><b>视频合成</b><span>STUDIO · v6 · 1128</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -70,11 +70,11 @@
   var A = window.HDApi;
   var $ = function (id) { return document.getElementById(id); };
   var TYPES = [
-    { key: 'listing', name: '房源实拍短片', hint: '拿真实房源图 + 文案拼一条 14.6 秒竖版片：片头钩子 → 小区位置 → 户型配套 → 价格 → 片尾「荷包找房 · 你想要的这里都有」。片尾不放电话微信。在这台电脑上渲染，不花算力钱。' },
+    { key: 'listing', name: '房源实拍短片', hint: '拿真实房源图 + 文案拼一条 14.6 秒竖版片：片头钩子 → 小区位置 → 户型配套 → 价格 → 片尾「荷包找房 · 你想要的这里都有」。片尾不放电话微信。**只能在电脑上渲染**，手机端只给分镜预览和要执行的命令。' },
     { key: 'script', name: '分镜脚本 + 字幕时间轴', hint: '纯规则生成，0 元，几秒出结果。适合先看结构。' },
     { key: 'cover', name: '短视频封面', hint: '生成一张 SVG 封面，可直接下载换图。' },
-    { key: 'talking', name: '单人口播数字人', hint: '需要人像素材；未配置凭证时只做干跑（不扣费）。' },
-    { key: 'drama', name: '多角色剧情数字人', hint: '成本最高，默认有单条预算闸门。' }
+    { key: 'talking', name: '单人口播数字人', hint: '免费档只出分镜、字幕和结果 JSON，不出 mp4；要真人成片需在视频服务配好数字人通道凭证（约 0.2 元/分钟）。' },
+    { key: 'drama', name: '多角色剧情数字人', hint: '同样先走零成本档出分镜；成片需配置逐帧人像通道，成本最高，默认有单条预算闸门。' }
   ];
   var state = { type: 'listing', vertical: 'rental', listing: null, pool: [] };
   var lastJob = null;
@@ -118,7 +118,7 @@
 
     var isListing = state.type === 'listing';
     $('listingBox').hidden = !isListing;
-    $('btnRun').textContent = isListing ? '复制本机渲染命令' : '开始生成';
+    $('btnRun').textContent = isListing ? '复制命令（去电脑执行）' : '开始生成';
     if (isListing && !state.pool.length) loadPool();
     $('btnQuote').hidden = isListing;
     $('priceHint').hidden = isListing;
@@ -208,7 +208,7 @@
       '</div>' +
       (idx >= 0
         ? '<div class="card"><div class="label">在这台电脑上出片</div>' +
-            '<p class="hint">视频要逐帧截图再编码，只能在装了 Chrome 和 ffmpeg 的电脑上跑（云端跑不了）。把下面这条命令贴到项目目录执行，约 3 分钟出片。</p>' +
+            '<p class="hint">视频要逐帧截图再编码，只能在装了 Chrome 和 ffmpeg 的电脑上跑（云端跑不了）。把下面这条命令贴到项目目录执行，约 7 分钟出片（1080 帧逐帧截图）。</p>' +
             '<code id="cmdBox" style="display:block;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;word-break:break-all">' + A.esc(cmd) + '</code>' +
             '<div class="btn-row"><button class="btn" type="button" id="btnCopyCmd">复制命令</button></div>' +
           '</div>'
@@ -311,7 +311,10 @@
   function renderResult(job) {
     var r = job.result || {};
     var id = job.id;
-    var q = '?sharecode=' + encodeURIComponent((window.HD_CONFIG.video && HD_CONFIG.video.shareCode) || '');
+    var tok = (window.HD_CONFIG && HD_CONFIG.video && HD_CONFIG.video.apiToken) || '';
+    // 产物接口也要鉴权：链接里必须带 token，否则点开就是一行 {"error":"未授权…"} 的裸 JSON
+    var q = '?sharecode=' + encodeURIComponent((window.HD_CONFIG.video && HD_CONFIG.video.shareCode) || '') +
+      (tok ? '&token=' + encodeURIComponent(tok) : '');
     var links = [];
     if (job.artifacts) {
       if (job.artifacts.cover) links.push('<a class="btn" target="_blank" href="/out/' + id + '/cover.svg' + q + '">下载封面 SVG</a>');
@@ -326,16 +329,27 @@
         '<div style="background:#0f1115;border-radius:10px;overflow:hidden;line-height:0">' + r.svg + '</div></div>';
     }
 
+    // 免费档只有分镜/字幕/JSON，不会产出 mp4；把这件事说清楚，别让人一直等成片
+    var prov = r.provider || (job.quote && job.quote.provider) || 'free';
+    var mp4Note = '';
+    if (prov === 'free' && (state.type === 'talking' || state.type === 'drama')) {
+      mp4Note = '<div class="card"><div class="label">为什么没有视频文件</div>' +
+        '<p class="hint">当前走的是零成本档（free）：只生成分镜、字幕和结果 JSON，服务端不做配音与合成，所以不会出现 mp4。' +
+        '要真的出数字人成片，需要在视频服务里配好数字人通道凭证（lowcost，约 0.2 元/分钟起）；配好后同一个按钮就会直接出片。' +
+        '这条的成片也可以在电脑上用「房源实拍短片」的思路本地渲。</p></div>';
+    }
+
     $('resultBox').innerHTML =
       '<div class="card"><div class="label">生成结果</div>' +
         '<div class="stat">' +
           '<div><b>' + A.esc(job.status === 'done' || job.status === 'completed' || job.status === 'success' ? '完成' : (job.status || '—')) + '</b><span>状态</span></div>' +
           '<div><b>' + A.esc(String(id).slice(0, 8)) + '</b><span>任务号</span></div>' +
-          '<div><b>' + A.esc((r.provider || (job.quote && job.quote.provider) || 'free')) + '</b><span>档位</span></div>' +
+          '<div><b>' + A.esc(prov) + '</b><span>档位</span></div>' +
         '</div>' +
         (job.error ? '<div class="status err">' + A.esc(job.error) + '</div>' : '') +
         (links.length ? '<div class="btn-row" style="flex-wrap:wrap">' + links.join('') + '</div>' : '') +
       '</div>' +
+      mp4Note +
       coverHtml +
       shotsTable(r);
   }
@@ -348,7 +362,15 @@
       if (!state.listing) return setStatus('先在上面选一套房源', 'err');
       var idx = localIndex(state.listing);
       if (idx < 0) return setStatus('这套房源的图片不在本机导入包里，换一套带「可出片」标记的', 'err');
-      return copyText_('npm run video:listing -- --id ' + idx);
+      var cmd = 'npm run video:listing -- --id ' + idx;
+      copyText_(cmd);
+      $('resultBox').innerHTML = '<div class="card"><div class="label">手机出不了片，要去电脑跑</div>' +
+        '<p class="hint">逐帧截图 + ffmpeg 编码必须有 Chrome 和 ffmpeg，手机和这个网页沙箱都没有。三步：</p>' +
+        '<p class="hint">① 命令已复制（<code>' + A.esc(cmd) + '</code>）；<br>' +
+        '② 到那台装了 WorkBuddy 的电脑上，打开这个项目目录；<br>' +
+        '③ 粘进终端回车，约 7 分钟出片，文件在 <code>out/listing-films/</code> 下。</p>' +
+        '<p class="hint">不想开电脑的话，改用「短视频封面」或「分镜脚本」，这两个在手机上直接出结果。</p></div>';
+      return setStatus('命令已复制，去电脑执行', 'ok');
     }
 
     var b;
