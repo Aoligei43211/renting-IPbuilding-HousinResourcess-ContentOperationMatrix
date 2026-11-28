@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>账号管理 · 荷包找房</title>
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div class="brand"><b>账号管理</b><span>ACCOUNTS · v1 · 1128</span></div>
+    <div class="hd-auth" data-hd-auth></div>
+  </header>
+
+  <div id="gate"></div>
+
+  <div id="main" hidden>
+    <div class="card">
+      <div class="label">查找账号</div>
+      <div style="display:flex;gap:8px">
+        <input id="kw" type="text" inputmode="tel" placeholder="手机号 / 昵称，留空看全部" style="flex:1" />
+        <button class="btn" type="button" id="btnSearch" style="flex:none">查找</button>
+      </div>
+      <div class="hint" style="margin:8px 0 0">
+        停用后该账号不能发布房源、也进不了后台；找房浏览不受影响。启用即可恢复。
+      </div>
+      <div id="sum" class="hint" style="margin:8px 0 0"></div>
+    </div>
+
+    <div class="list" id="list"></div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<script src="./hd-config.js"></script>
+<script src="./wbc-sdk.js"></script>
+<script src="./auth.js"></script>
+<script src="./hd-core.js"></script>
+<script src="./app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var A = window.HDApi;
+  var $ = function (id) { return document.getElementById(id); };
+  var ROLE = { owner: '主管理员', city_admin: '城市管理员', admin: '城市管理员', landlord: '房东 / 经纪人', agent: '经纪人', consumer: '普通用户' };
+  var EDITABLE = [
+    { k: 'consumer', n: '普通用户' },
+    { k: 'landlord', n: '房东 / 经纪人' },
+    { k: 'agent', n: '经纪人' },
+    { k: 'city_admin', n: '城市管理员' }
+  ];
+  var rows = [];
+  var me = null;
+
+  HDAuth.mountAuthUI(document.querySelector('[data-hd-auth]'));
+  A.tabs('me');
+
+  function setStatus(m, k) { $('status').textContent = m || ''; $('status').className = 'status' + (k ? ' ' + k : ''); }
+
+  function fmtDate(s) {
+    if (!s) return '';
+    var d = new Date(s);
+    if (isNaN(d.getTime())) return '';
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return (d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function roleOptions(cur) {
+    var has = false;
+    var html = EDITABLE.map(function (r) {
+      if (r.k === cur) has = true;
+      return '<option value="' + r.k + '"' + (r.k === cur ? ' selected' : '') + '>' + r.n + '</option>';
+    }).join('');
+    // 库里万一有历史脏角色，别让它「显示成普通用户」被顺手改掉
+    if (!has) html = '<option value="' + A.esc(cur || '') + '" selected>' + A.esc(ROLE[cur] || cur || '未知角色') + '</option>' + html;
+    return html;
+  }
+
+  function render() {
+    var on = rows.filter(function (r) { return r.status === 'active'; }).length;
+    $('sum').innerHTML = '共 <b>' + rows.length + '</b> 个账号 · 启用 ' + on + ' · 停用 ' + (rows.length - on);
+
+    if (!rows.length) {
+      $('list').innerHTML = '<div class="empty">没有匹配的账号。<br>换手机号或昵称再试，留空可看全部。</div>';
+      return;
+    }
+
+    $('list').innerHTML = rows.map(function (r) {
+      var isOwner = r.role === 'owner';
+      var isMe = me && String(r.uid) === String(me.uid);
+      var active = r.status === 'active';
+      var who = r.name || r.phone || r.uid;
+      var sub = [];
+      if (r.phone && r.phone !== who) sub.push(r.phone);
+      if (r.is_wechat) sub.push('微信账号');
+      if (r.listings) sub.push('发布 ' + r.listings + ' 套');
+      if (r.last_login) sub.push('最近登录 ' + fmtDate(r.last_login));
+      if (!r.has_profile) sub.push('无档案（操作时自动补建）');
+
+      var actions = '';
+      if (isOwner) {
+        actions = '<span class="pill ok">主管理员</span>';
+      } else if (isMe) {
+        actions = '<span class="pill">当前账号</span>';
+      } else {
+        actions =
+          '<button class="btn" type="button" data-act="' + (active ? 'off' : 'on') + '" data-uid="' + A.esc(r.uid) + '" data-who="' + A.esc(who) + '">' +
+            (active ? '停用' : '启用') +
+          '</button>' +
+          '<button class="btn" type="button" data-act="role" data-uid="' + A.esc(r.uid) + '" data-who="' + A.esc(who) + '">改角色</button>';
+      }
+
+      return '<div class="item" style="flex-direction:column;align-items:stretch;gap:8px">' +
+        '<div style="display:flex;gap:10px;align-items:flex-start">' +
+          '<div class="item-main">' +
+            '<div class="item-title">' + A.esc(who) + '</div>' +
+            '<div class="item-sub">' + A.esc(sub.join(' · ') || '—') + '</div>' +
+          '</div>' +
+          '<span class="pill ' + (active ? 'ok' : 'bad') + '" style="flex:none">' + (active ? '启用中' : '已停用') + '</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+          '<span class="pill">' + A.esc(ROLE[r.role] || r.role || '普通用户') + '</span>' +
+          '<span style="flex:1"></span>' + actions +
+        '</div>' +
+        (isOwner || isMe ? '' :
+          '<div class="rolebox" data-rolebox="' + A.esc(r.uid) + '" hidden style="display:flex;gap:8px;align-items:center">' +
+            '<select data-role="' + A.esc(r.uid) + '" style="flex:1">' + roleOptions(r.role) + '</select>' +
+            '<button class="btn" type="button" data-act="save-role" data-uid="' + A.esc(r.uid) + '" style="flex:none">保存</button>' +
+          '</div>') +
+      '</div>';
+    }).join('');
+  }
+
+  async function load(q) {
+    try {
+      rows = await A.adminAccounts(q || '');
+      render();
+    } catch (e) {
+      $('list').innerHTML = '';
+      setStatus('加载失败：' + (e.message || ''), 'err');
+    }
+  }
+
+  $('list').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var act = b.getAttribute('data-act');
+    var uid = b.getAttribute('data-uid');
+    var who = b.getAttribute('data-who') || uid;
+
+    if (act === 'role') {
+      var box = document.querySelector('[data-rolebox="' + uid + '"]');
+      if (box) box.hidden = !box.hidden;
+      return;
+    }
+
+    b.disabled = true;
+    try {
+      if (act === 'off') {
+        if (!confirm('停用「' + who + '」后，这个账号不能发布房源，也进不了后台。确定停用？')) { b.disabled = false; return; }
+        await A.setAccountStatus(uid, 'disabled');
+        setStatus('已停用：' + who, 'ok');
+      } else if (act === 'on') {
+        await A.setAccountStatus(uid, 'active');
+        setStatus('已启用：' + who, 'ok');
+      } else if (act === 'save-role') {
+        var sel = document.querySelector('[data-role="' + uid + '"]');
+        var role = sel && sel.value;
+        if (!role) { b.disabled = false; return; }
+        if (!confirm('把「' + who + '」改为「' + (ROLE[role] || role) + '」？')) { b.disabled = false; return; }
+        await A.setAccountRole(uid, role);
+        setStatus('已改为「' + (ROLE[role] || role) + '」：' + who, 'ok');
+      }
+    } catch (err) {
+      b.disabled = false;
+      setStatus((err.message || '操作失败'), 'err');
+      return;
+    }
+    await load($('kw').value.trim());
+  });
+
+  $('btnSearch').onclick = function () {
+    setStatus('');
+    load($('kw').value.trim());
+  };
+  $('kw').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); $('btnSearch').click(); }
+  });
+
+  HDAuth.ready.then(async function (st) {
+    $('main').hidden = !st.signedIn;
+    if (!st.signedIn) {
+      $('gate').innerHTML = '<div class="card gate"><div style="font-size:34px">👥</div>' +
+        '<b>登录后管理账号</b><p>只有主管理员能停用 / 启用别人账号。</p>' +
+        '<button class="primary" type="button" id="btnLogin">手机号登录</button></div>';
+      $('btnLogin').onclick = function () { HDAuth.openLoginSheet(); };
+      return;
+    }
+    me = await A.me();
+    if (!me || me.role !== 'owner') {
+      $('main').hidden = true;
+      $('gate').innerHTML = '<div class="card gate"><b>只有主管理员能管理账号</b>' +
+        '<p>当前角色：' + A.esc(ROLE[me && me.role] || '普通用户') + '</p>' +
+        '<p class="hint">城市管理员只能在后台核验房源，不能启停账号。</p></div>';
+      return;
+    }
+    $('gate').innerHTML = '';
+    load('');
+  });
+})();
+</script>
+</body>
+</html>

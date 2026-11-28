@@ -299,6 +299,40 @@ if (!/AUDIT · v3 · 1127/.test(h5AuditSrc2)) batchGaps.push('核验页徽标没
 if (!batchGaps.length) pass('后台支持批量核验与上下架', '勾选/全选 + 通过/驳回/下架/上架；逐条 PATCH 失败隔离，预检与数据库 CHECK 同口径');
 else fail('批量核验缺件', batchGaps.join('；'));
 
+// 账号启停（2026-11-28）：主管理员要能在 H5 上停用/启用任意登录过的账号。
+// 断言点：账号列表以 auth.users 为主表（否则普通手机号用户根本不在列表里）、
+// 停用/改角色遇缺档案要自动补建、owner 不能被停、页面入口挂到「我的」与后台。
+var acctSql = read('server/db/2026-11-28-account-admin.sql') || '';
+var h5UsersSrc = read('h5/public/users.html') || '';
+var acctGaps = [];
+if (!acctSql) acctGaps.push('缺脚本 16（账号启停前台化）');
+else {
+  if (!/admin_list_accounts/.test(acctSql)) acctGaps.push('缺 admin_list_accounts 账号列表 RPC');
+  if (!/FULL OUTER JOIN auth\.users/.test(acctSql)) acctGaps.push('账号列表没以 auth.users 为主表（普通手机号用户会漏掉）');
+  if (!/u\.phone_number IS NOT NULL OR p\.uid IS NOT NULL/.test(acctSql)) acctGaps.push('没过滤内部无手机号账号');
+  if (!/IF v_cur IS NULL THEN[\s\S]{0,400}INSERT INTO public\.profiles/.test(acctSql)) acctGaps.push('停用/改角色没给缺档案账号自动补建');
+  if (!/不能停用主管理员账号/.test(acctSql)) acctGaps.push('缺「不能停用主管理员」保护');
+  if (!/IN \('', 'anon'\) THEN false/.test(acctSql)) acctGaps.push('can_publish 没把网关匿名身份判 false');
+}
+if (!/adminAccounts:\s*adminAccounts/.test(h5AppSrc)) acctGaps.push('账号管理接口没挂到 HDApi');
+if (!/setAccountStatus:\s*setAccountStatus/.test(h5AppSrc) || !/setAccountRole:\s*setAccountRole/.test(h5AppSrc)) {
+  acctGaps.push('缺停用/启用、改角色的前端接口');
+}
+if (!h5UsersSrc) acctGaps.push('缺 h5/public/users.html 账号管理页');
+else {
+  if (h5UsersSrc.indexOf('ACCOUNTS · v1 · 1128') < 0) acctGaps.push('账号管理页徽标没写 v1 · 1128');
+  if (!/data-act="' \+ \(active \? 'off' : 'on'\)/.test(h5UsersSrc)) acctGaps.push('列表没有停用/启用按钮');
+  if (!/me\.role !== 'owner'/.test(h5UsersSrc)) acctGaps.push('账号管理页没做 owner 门禁');
+}
+if (read('h5/public/me.html').indexOf('./users.html') < 0) acctGaps.push('「我的」页没挂账号管理入口');
+if (read('h5/public/admin.html').indexOf('./users.html') < 0) acctGaps.push('管理后台没挂账号管理入口');
+// 发布页别再被一句英文报错拦死：RPC 缓存丢失要退回读档案
+if (!/schema cache|PGRST202/.test(h5AppSrc) || !/canPublishFallback/.test(h5AppSrc)) {
+  acctGaps.push('can_publish 缓存丢失时没有本地兜底（会把「函数没找到」显示成「不能发布」）');
+}
+if (!acctGaps.length) pass('账号可停用/启用且普通用户不再漏出列表', 'auth.users 为主表 FULL JOIN profiles；缺档案自动补建；owner 不可停；can_publish 缓存丢失本地兜底');
+else fail('账号启停缺件', acctGaps.join('；'));
+
 // 发布准入（2026-11-26 改成「谁都能发 + 审核通过才上架」）：
 // 入口不再卡邀请，但上架必须 approved —— 闸门从「能不能发」挪到「能不能公开」。
 var gateSql = read('server/db/2026-11-26-open-publish-moderation.sql') || '';

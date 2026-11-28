@@ -100,13 +100,17 @@
       });
     }
     if (p && p.isAdmin) {
+      var manage = [
+        { ico: '✅', href: './audit.html', t: '房源核验', s: '待审核房源，通过即上架' },
+        { ico: '⚙️', href: './admin.html', t: '管理后台', s: '角色、配额、系统状态' }
+      ];
+      if (p.isOwner) {
+        manage.push({ ico: '👥', href: './users.html', t: '账号管理', s: '停用 / 启用别人账号、改角色' });
+      }
       groups.push({
         t: '管理',
         fold: true,
-        items: [
-          { ico: '✅', href: './audit.html', t: '房源核验', s: '待审核房源，通过即上架' },
-          { ico: '⚙️', href: './admin.html', t: '管理后台', s: '角色、配额、系统状态' }
-        ]
+        items: manage
       });
     }
 

@@ -225,6 +225,25 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 验证：doctor 新增「后台支持批量核验与上下架」断言组（批量接口不用 `in.()`、失败隔离、四个按钮、勾选/全选、预检口径、徽标）；两页内联脚本与 app.js 语法检查通过。`DEVICE-TEST.md` 补 39–41 三条真机用例。
 
+### 2026-11-28 补丁：账号停用/启用搬到 H5（脚本 16）
+
+用户反馈两件事：① 之前停用过 `13320299296`，想恢复成普通用户继续看房发布；② 以后要在 H5 上自己启停别人账号。截图里发布页报的是 `Could not find the function public.can_publish in the schema cache`。
+
+**根因（两层）**
+- **看不见人**：后台「团队与邀请码 → 成员」查的是 `public.profiles`，而普通手机号用户从登录到发布都不会写 `profiles`（只有扫码/领码/认领才写）。没有档案 = 列表里没有 = 想改也没入口。库里当时只有 2 行 profile（owner + 一个 wx 账号）。
+- **报错误读**：`can_publish` 函数本身在库里、权限也齐（`anon`/`authenticated` 都有 EXECUTE），是网关 PostgREST 的 schema 缓存丢了它，返回 P202 类错误，被前端一律当成「账号被停用」。
+
+**实现**
+- `server/db/2026-11-28-account-admin.sql`（脚本 16，已在生产执行）：
+  - `admin_list_accounts(p_query)`：`profiles` **FULL OUTER JOIN** `auth.users`，以登录账号为主表；过滤掉既没手机号也没档案的内部行（库里 7 行 → 4 个真实账号）；返回 uid/姓名/手机号/角色/状态/发布房源数/最近登录。
+  - `set_user_status` / `set_user_role`：档案不存在时**先补建**一条 `consumer` 档案（带手机号）再改，不再抛「成员不存在」。
+  - 保护：不能停用自己、不能停用/改主管理员角色。
+  - `can_publish()` 补一句：`auth.uid()='anon'`（网关匿名身份）一律 false。之前匿名调这个 RPC 返回 `true`，虽然写库被 RLS 挡住，但语义不对。
+- `h5/public/users.html`（新页，徽标 `ACCOUNTS · v1 · 1128`）：手机号/昵称搜索、账号列表、「停用/启用」「改角色」；只有 owner 能进，城市管理员进来会看到权限说明。入口挂在「我的 → 管理」和「管理后台」。
+- `h5/public/app.js`：`adminAccounts` / `setAccountStatus` / `setAccountRole` 三个接口；`canPublish()` 遇到 `schema cache / PGRST202` 时**退回读自己的档案**判断，不再把英文报错当「不能发布」；`canPublish()` 被拒时补一句人话（「该账号已被主管理员停用，启用后才能发布」）；`me()` 里停用账号不再算管理员。
+
+**生产验证**：`13320299296`（uid `2126461389567426560`）补档案为 `consumer + active` 后 `can_publish()=true`；对 `13167921819` 走了一遍「停用→启用」，档案自动补建且手机号正确；`set_user_status(owner)` 报「不能停用自己」；匿名调 `can_publish()` 由 `true` 变 `false`。doctor 新增「账号可停用/启用且普通用户不再漏出列表」断言组，**82 passed / 0 failed**；`npm test` 全绿，SQL 台账 8 passed。
+
 ### 未完成（下次接着做）
 
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。

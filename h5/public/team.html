@@ -69,7 +69,8 @@
         '<label class="field"><span>有效天数</span><input id="cDays" type="text" inputmode="numeric" value="7" /></label>' +
         '<label class="field"><span>备注</span><input id="cNote" type="text" placeholder="如 十一月招人" /></label>' +
       '</div>' +
-      '<div class="btn-row"><button class="primary" type="button" id="btnCreate">生成</button></div>';
+      '<div class="btn-row"><button class="primary" type="button" id="btnCreate">生成</button></div>' +
+      '<p class="hint" style="margin:10px 0 0">要停用 / 启用某个已经登录过的账号、或改别人的角色，去 <a href="./users.html">账号管理 ›</a>。</p>';
     $('btnCreate').onclick = async function () {
       this.disabled = true;
       try {

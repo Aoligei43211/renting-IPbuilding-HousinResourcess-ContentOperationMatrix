@@ -14,6 +14,7 @@
 | 6 | `pages/audit` 房源核验 | `audit.html` | ✅ | 管理员专用：待核验列表、通过即上架、驳回留原因 |
 | 7 | `pages/admin` 管理后台 | `admin.html` | ✅ | 概览计数、系统状态自检、管理入口 |
 | 8 | `pages/team` 团队与权限 | `team.html` | ✅ | 生成/停用邀请码、成员与角色列表 |
+| 8b | —（H5 新增） | `users.html` | ✅ | **仅主管理员**：列出所有登录过的手机号账号，停用 / 启用、改角色（脚本 16 的 `admin_list_accounts` / `set_user_status` / `set_user_role`） |
 | 9 | `pages/growth` 邀请与积分 | `growth.html` | ✅ | 分享码、积分余额、流水；**主管理员多一块「积分加减」**（按手机号 / 全体） |
 | 10 | `pages/studio` 文案工作台 | `studio.html` | ✅ | **仅主管理员**：零算力 / 云端双模式，选题出稿 + 爆款翻拍 + IP 选题库（6 方向 × 100 条，其中 30 条重庆本地 / 8 钩子 / 6 模型 / 5 组清单 / 周排期） |
 | 11 | `pages/lead` 留资 | `detail.html` 咨询弹层 | ✅ | 登录后写入 `leads`，带意向评分与合规同意版本 |
@@ -21,7 +22,7 @@
 | 13 | `pages/video` 视频合成 | `video.html` | ✅ | 报价 → 生成 → 产物下载（分镜/封面/字幕/JSON） |
 | 14 | `pages/video/preview` 视频预览 | `video.html` 结果区 | ✅ | 封面内联预览 + `/out/<id>/reel.html` 预览页 |
 
-除地图找房外全部有对应页面，「视频合成 / 视频预览」合并为一页，所以是 **12 个 HTML**。
+除地图找房外全部有对应页面，「视频合成 / 视频预览」合并为一页，另加 H5 独有的「账号管理」，所以是 **13 个 HTML**。
 
 **仍然不等价的四项（平台边界，不是没做）**：微信分享卡片自定义、小程序码、附近的小程序、`wx.login` 静默登录。替代方案是链接分享 + 手机号验证码登录（微信扫码只作电脑端备选）。
 
@@ -168,6 +169,7 @@ h5/
     audit.html     房源核验（管理员）
     admin.html     管理后台（概览 + 系统状态）
     team.html      团队与邀请码
+    users.html     账号管理（仅主管理员：停用 / 启用、改角色）
     growth.html    邀请与积分
     leads.html     线索库（意向排序 + 状态推进）
     video.html     视频合成 + 产物预览
@@ -263,9 +265,11 @@ npm run card:fix
 | 任何登录用户 | 提交房源（不需要邀请码）。提交即 `audit_status=pending` + `status=offline`，不对外展示 |
 | 发布者本人 | 审核通过后自己上下架、改价；改价属于内容变更，自动回待审核并下线；**点下架也会回待核验，重新上架要管理员再审一次** |
 | 管理员 | 审核通过（上架）/ 驳回（留原因）；管理员下架同样回待核验，再点「通过并上架」即可恢复 |
+| 被停用的账号（主管理员在「账号管理」里停用） | 不能发布、进不了后台；找房浏览与看详情是公开读，不受影响；重新启用立即恢复 |
 
 - 服务端（`server/db/2026-11-26-open-publish-moderation.sql`）：`can_publish()` 只要求「已登录且档案正常」，真正的闸门是 `listings_publish_gate` 触发器——非管理员把 `status` 改成 `published` 时，`audit_status` 必须是 `approved`，否则直接报错；改标题/价格/图片/描述会自动回 `pending` 并下线。
 - 下架回待核验（`server/db/2026-11-27-offline-back-to-audit.sql`，脚本 15）：`trg_listings_offline_review` 在 `published → offline` 时把 `audit_status` 退回 `pending` 并清空审核留痕，所以下架房源会同时出现在「我的房源 → 待核验」和后台「房源核验 → 待核验」。存量已下架但未回审核态的房源已在生产一次性补齐。
+- 账号启停（`server/db/2026-11-28-account-admin.sql`，脚本 16）：`admin_list_accounts()` 以 `auth.users` 为主表 FULL JOIN `profiles`，所以**普通手机号用户（从来没有 profile 行）也会出现在列表里**；`set_user_status` / `set_user_role` 遇到缺档案会先补一条 `consumer` 再改。硬保护两条：不能停用自己、不能停用或改主管理员。停用时 `app_role()` 返回 null、`can_publish()` 返回 false，写库另有 RLS 兜底。
 - 后台批量核验（`v3 · 1127`）：核验页每条房源可勾选，支持全选本页后**批量通过并上架 / 批量驳回 / 批量下架 / 批量上架**。批量通过前按数据库 `listings_approved_truth_chk` 同口径预检（真实性承诺、凭证类型、编号或凭证图片、价格有效期、发布者身份），缺项的自动跳过并列出原因；批量上架只接受「已通过且已下架」的房源。底层走逐条 PATCH（网关对 `in.()` 支持不一致），单条失败不影响其余，页面汇总成功/跳过/失败数。
 - 前端只负责说清楚：发布页写明「审核通过才上架」，管理页在待审核状态下不给「上架」按钮（点了也会被服务端拒）。
 - 分享归因仍然保留：`?invite=` 照旧写 `referral_bindings`，只是不再拿它当发布门槛。

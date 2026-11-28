@@ -298,8 +298,11 @@
     var p = (rows && rows[0]) || { uid: u.id, role: 'consumer', display_name: u.name || '', city_keys: [] };
     p.uid = p.uid || u.id;
     p.display_name = p.display_name || u.name || '';
-    p.isAdmin = p.role === 'city_admin' || p.role === 'admin' || p.role === 'owner';
-    p.isOwner = p.role === 'owner';
+    // 2026-11-28：被停用的账号即使档案里还是 city_admin，也不再算管理员
+    p.status = p.status || 'active';
+    p.isDisabled = p.status !== 'active';
+    p.isAdmin = !p.isDisabled && (p.role === 'city_admin' || p.role === 'admin' || p.role === 'owner');
+    p.isOwner = !p.isDisabled && p.role === 'owner';
     return p;
   }
 
@@ -453,13 +456,71 @@
     if (!u) return Promise.resolve(false);
     lastPublishError = '';
     return request('rpc/can_publish', { method: 'POST', body: {} })
-      .then(function (r) { return r === true || (r && r.can_publish === true); })
+      .then(function (r) {
+        var ok = r === true || (r && r.can_publish === true);
+        if (ok) return true;
+        // 被拒时补一句人话：到底是「停用了」还是「没登录」，别只显示一个锁
+        return request('profiles?' + q({ select: 'status', uid: 'eq.' + u.id, limit: '1' }))
+          .then(function (rows) {
+            var st = rows && rows[0] && rows[0].status;
+            lastPublishError = (st && st !== 'active') ? '该账号已被主管理员停用，启用后才能发布' : '';
+            return false;
+          })
+          .catch(function () { return false; });
+      })
       .catch(function (e) {
-        lastPublishError = (e && e.message) || '准入校验请求失败';
+        var m = (e && e.message) || '';
+        // 2026-11-28：网关的 PostgREST schema 缓存偶尔会丢掉这个 RPC，
+        // 报「Could not find the function public.can_publish in the schema cache」。
+        // 那是服务端缓存问题，不是账号被停用 —— 退回读自己的档案判断，
+        // 别把一句英文报错当成「不能发布」拦在门口。真写库仍由 RLS 里的
+        // listings_owner_insert（WITH CHECK ... AND can_publish()）兜底。
+        if (/schema cache|PGRST202|Could not find the function/i.test(m)) {
+          return canPublishFallback();
+        }
+        lastPublishError = m || '准入校验请求失败';
+        return false;
+      });
+  }
+  function canPublishFallback() {
+    var u = currentUser();
+    return request('profiles?' + q({ select: 'status', uid: 'eq.' + u.id, limit: '1' }))
+      .then(function (rows) {
+        var st = rows && rows[0] && rows[0].status;
+        if (st && st !== 'active') {
+          lastPublishError = '账号已被停用，请联系主管理员启用';
+          return false;
+        }
+        lastPublishError = '';
+        return true;
+      })
+      .catch(function () {
+        lastPublishError = '准入校验暂时不可用，请稍后点「重新校验」';
         return false;
       });
   }
   function canPublishError() { return lastPublishError; }
+
+  // ---------- 账号管理（仅主管理员） ----------
+  // 以 auth.users 为主表：手机号登录过就有行，不会再出现「后台看不见人、也停用不了」。
+  function adminAccounts(query) {
+    return request('rpc/admin_list_accounts', {
+      method: 'POST',
+      body: { p_query: String(query || '') }
+    }).then(function (r) { return r || []; });
+  }
+  function setAccountStatus(uid, status) {
+    return request('rpc/set_user_status', {
+      method: 'POST',
+      body: { p_uid: String(uid), p_status: String(status) }
+    });
+  }
+  function setAccountRole(uid, role, cityKeys) {
+    return request('rpc/set_user_role', {
+      method: 'POST',
+      body: { p_uid: String(uid), p_role: String(role), p_city_keys: cityKeys || [] }
+    });
+  }
 
   // 邀请码与成员
   function myInviteCodes() {
@@ -761,6 +822,9 @@
     createInviteCode: createInviteCode,
     disableInviteCode: disableInviteCode,
     teamMembers: teamMembers,
+    adminAccounts: adminAccounts,
+    setAccountStatus: setAccountStatus,
+    setAccountRole: setAccountRole,
     videoTypes: videoTypes,
     videoQuote: videoQuote,
     videoCreate: videoCreate,
