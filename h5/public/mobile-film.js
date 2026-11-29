@@ -9,7 +9,7 @@
  * 所以「手机上看到的」和「电脑上渲出来的」是同一套镜头与文案。
  *
  * 注意：
- *   1. 录制是实时的（14.6 秒就要录 14.6 秒），录的时候不能锁屏、不能切后台，
+ *   1. 录制是实时的（11.8 秒就要录 11.8 秒），录的时候不能锁屏、不能切后台，
  *      否则 rAF 被节流会导致掉帧。
  *   2. 输出是无声版。房源短视频平台（抖音/视频号/快手）发布时用自带配乐即可。
  *   3. 画 720×1280，与电脑端一致；1080 宽在双核机与低端安卓上会掉帧。
@@ -30,7 +30,7 @@
   var FONT = '-apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif';
 
   // 字幕节奏（与 listing-video.js 的 CAP_START / CAP_GAP 对齐，可被 opts 覆盖）
-  var CAP_START = 3.2;
+  var CAP_START = 0.3;
   var CAP_GAP = 2.3;
   var CAP_DUR = 2.2;
 
@@ -154,180 +154,37 @@
     return clamp(Math.min(a, b, 1), 0, 1);
   }
 
-  function drawHook(ctx, plan, lt) {
-    var lines = (plan.hookLines && plan.hookLines.length) ? plan.hookLines : [plan.hook || '这套房，实拍先看'];
-    var size = Math.max(38, Math.min(66, plan.hookSize || 58));
-    var lh = Math.round(size * 1.26);
-    var total = 22 + 30 + lines.length * lh + 34 + 5;
-    var x = 64;
-    var y = Math.round((H - total) / 2);
-    var rise = clamp(1 - lt / 0.6, 0, 1) * 22;
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-
-    ctx.fillStyle = ACCENT;
-    ctx.font = f(700, 22);
-    ctx.fillText((plan.district || '重庆') + ' · 实拍房源', x, y + rise);
-
-    y += 22 + 30;
-    ctx.fillStyle = INK;
-    ctx.font = f(800, size);
-    for (var i = 0; i < lines.length; i++) ctx.fillText(lines[i], x, y + i * lh + rise);
-
-    y += lines.length * lh + 34;
-    ctx.fillStyle = ACCENT;
-    roundRect(ctx, x, y + rise, 76, 5, 3);
-    ctx.fill();
+  // 等比完整放进画面（等价 object-fit: contain），配合压暗铺底显示整张横图
+  function drawContain(ctx, img, dx, dy, dw, dh) {
+    var r = Math.min(dw / img.width, dh / img.height);
+    var w = img.width * r;
+    var h = img.height * r;
+    ctx.drawImage(img, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h);
   }
 
-  function pill(ctx, text, x, y) {
-    ctx.font = f(400, 26);
-    var w = ctx.measureText(text).width + 40;
-    ctx.fillStyle = 'rgba(255,255,255,.13)';
-    roundRect(ctx, x, y, w, 50, 25);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.30)';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, x, y, w, 50, 25);
-    ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, x + 20, y + 26);
-    return w;
-  }
-
-  function drawPhoto(ctx, plan, shot, idx, imgs, lt) {
-    var img = imgs[idx - 1];
-    var land = img ? (img.width > img.height * 1.02) : false;
-    var ph = land ? 640 : H;
-
+  // 实拍镜头：只有图，没有任何文字（2026-11-29 用户要求）
+  function drawPhoto(ctx, shot, img, lt) {
     if (img) {
+      var land = img.width > img.height * 1.02;
       var p = clamp(lt / (shot.dur + 0.4), 0, 1);
-      // 横图只占上半屏，下半屏用同一张图压暗铺底，避免大片纯黑显得像没加载出来
       if (land) {
+        // 横图：整张缩进画面（不裁掉左右），后面用同图压暗铺底补满
         ctx.save();
-        ctx.globalAlpha = 0.24;
-        drawCover(ctx, img, 0, 0, W, H, 1.06);
+        ctx.globalAlpha = 0.34;
+        drawCover(ctx, img, 0, 0, W, H, 1);
         ctx.restore();
-      }
-      drawCover(ctx, img, 0, 0, W, ph, 1.10 - 0.10 * p);
-    }
-
-    var g = ctx.createLinearGradient(0, 0, 0, H);
-    if (land) {
-      g.addColorStop(0, 'rgba(11,14,17,.34)');
-      g.addColorStop(0.30, 'rgba(11,14,17,0)');
-      g.addColorStop(0.52, 'rgba(11,14,17,.58)');
-      g.addColorStop(1, 'rgba(11,14,17,.97)');
-    } else {
-      g.addColorStop(0, 'rgba(11,14,17,.66)');
-      g.addColorStop(0.30, 'rgba(11,14,17,.06)');
-      g.addColorStop(0.62, 'rgba(11,14,17,.42)');
-      g.addColorStop(1, 'rgba(11,14,17,.92)');
-    }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-
-    var baseY = H - 186;
-    var rise = clamp(1 - lt / 0.55, 0, 1) * 22;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-
-    if (idx === 1) {
-      var hasSub = !!(plan.station || plan.community);
-      var blockH = 38 + 16 + 60 + (hasSub ? 12 + 38 : 0);
-      var y = baseY - blockH + rise;
-
-      ctx.font = f(700, 20);
-      var tagW = ctx.measureText(plan.district || '重庆').width + 30;
-      ctx.fillStyle = ACCENT;
-      roundRect(ctx, 52, y, tagW, 38, 6);
-      ctx.fill();
-      ctx.fillStyle = '#1a1207';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(plan.district || '重庆', 67, y + 20);
-      ctx.textBaseline = 'top';
-
-      y += 38 + 16;
-      ctx.fillStyle = '#fff';
-      ctx.font = f(800, 50);
-      ctx.shadowColor = 'rgba(0,0,0,.55)';
-      ctx.shadowBlur = 18;
-      ctx.fillText(String(plan.community || '房源').slice(0, 12), 52, y);
-      ctx.shadowBlur = 0;
-
-      y += 60 + 12;
-      if (plan.station) {
-        ctx.font = f(400, 27);
-        ctx.fillStyle = '#eae5dc';
-        ctx.fillText('最近轨道站 ', 52, y);
-        var w = ctx.measureText('最近轨道站 ').width;
-        ctx.fillStyle = ACCENT_SOFT;
-        ctx.font = f(700, 27);
-        ctx.fillText(plan.station, 52 + w, y);
+        drawContain(ctx, img, 0, 0, W, H);
       } else {
-        ctx.font = f(400, 27);
-        ctx.fillStyle = '#eae5dc';
-        ctx.fillText(plan.community || '', 52, y);
+        drawCover(ctx, img, 0, 0, W, H, 1.06 - 0.06 * p);
       }
-      return;
     }
 
-    if (idx === 2) {
-      var facts = [];
-      if (plan.rooms) facts.push(plan.rooms);
-      String(plan.facilities || '').split(/[、,，]/).forEach(function (x) {
-        var t = String(x || '').trim();
-        if (t && facts.length < 4) facts.push(t);
-      });
-      // 两行排布：先量宽度再决定换行位置
-      var rows = [];
-      var cur = [];
-      var curW = 0;
-      var maxW = W - 104;
-      facts.forEach(function (t) {
-        ctx.font = f(400, 26);
-        var w = ctx.measureText(t).width + 40;
-        if (curW + w + (cur.length ? 12 : 0) > maxW && cur.length) {
-          rows.push(cur); cur = []; curW = 0;
-        }
-        curW += w + (cur.length ? 12 : 0);
-        cur.push({ text: t, w: w });
-      });
-      if (cur.length) rows.push(cur);
-      rows = rows.slice(0, 2);
-
-      var totalH = rows.length * 50 + (rows.length - 1) * 12;
-      var fy = baseY - totalH + rise;
-      rows.forEach(function (row, ri) {
-        var x = 52;
-        row.forEach(function (item) {
-          pill(ctx, item.text, x, fy + ri * 62);
-          x += item.w + 12;
-        });
-      });
-      return;
-    }
-
-    // 价格
-    var py = baseY - 126 + rise;
-    ctx.fillStyle = '#fff';
-    ctx.font = f(800, 76);
-    ctx.shadowColor = 'rgba(0,0,0,.5)';
-    ctx.shadowBlur = 16;
-    ctx.fillText(plan.priceText || '价格面议', 52, py);
-    ctx.shadowBlur = 0;
-    if (plan.priceUnit) {
-      var pw = ctx.measureText(plan.priceText || '').width;
-      ctx.fillStyle = ACCENT_SOFT;
-      ctx.font = f(600, 26);
-      ctx.fillText(plan.priceUnit, 52 + pw + 10, py + 48);
-    }
-    ctx.fillStyle = MUTED;
-    ctx.font = f(400, 24);
-    ctx.fillText(plan.priceNote || '实拍图 · 看房前可核验', 52, py + 96);
+    // 下三分之一压暗：字幕压在任何图上都能看清
+    var g = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    g.addColorStop(0, 'rgba(11,14,17,0)');
+    g.addColorStop(1, 'rgba(11,14,17,.72)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
   }
 
   function drawOutro(ctx, plan) {
@@ -388,9 +245,9 @@
       if (a <= 0) continue;
       ctx.save();
       ctx.globalAlpha = a;
-      if (i === 0) drawHook(ctx, plan, t - s.start);
-      else if (i === shots.length - 1) drawOutro(ctx, plan);
-      else drawPhoto(ctx, plan, s, i, imgs, t - s.start);
+      // 镜头只剩两种：实拍（无文字）与片尾（品牌 + 口号）
+      if (s.key === 'outro' || i === shots.length - 1) drawOutro(ctx, plan);
+      else drawPhoto(ctx, s, imgs[i], t - s.start);
       ctx.restore();
     }
 
@@ -554,7 +411,7 @@
       capGap: o.capGap != null ? o.capGap : CAP_GAP,
       capDur: o.capDur != null ? o.capDur : CAP_DUR
     };
-    var duration = Number(plan.duration) || 14.6;
+    var duration = Number(plan.duration) || 11.8;
     return record(canvas, duration, function (t) {
       drawListingFrame(ctx, plan, imgs, t, timing);
     }, o.onProgress);

@@ -1262,11 +1262,14 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
     var copy = '万悦汇公寓2这套，先看实拍。位置在两江新区，最近15号线金福路站。合租单间，地铁、公交、商超。价格和户型以实拍和书面合同为准。';
     var plan = V.buildFilmPlan(sample, { copyText: copy });
 
-    if (Math.abs(plan.duration - 14.6) > 0.01) gaps.push('总时长应为 14.6s，实为 ' + plan.duration);
+    if (Math.abs(plan.duration - 11.8) > 0.01) gaps.push('总时长应为 11.8s（3 实拍 + 片尾），实为 ' + plan.duration);
     if (plan.captions.length !== 4) gaps.push('字幕应 4 条，实为 ' + plan.captions.length);
-    if (!plan.hook) gaps.push('片头钩子为空');
+    if (plan.shots.length !== 4) gaps.push('镜头应为 3 实拍 + 片尾共 4 段，实为 ' + plan.shots.length);
     if (plan.station !== '15号线金福路站') gaps.push('轨道站提取失败：' + plan.station);
     if (plan.captions.some(function (c) { return c.length > 24; })) gaps.push('有字幕超过 24 字，会溢出行宽');
+    // 2026-11-29 用户要求：画面只留「文案字幕 + 片尾字幕」，其他字卡全部删掉
+    if (plan.hook || plan.hookLines) gaps.push('片头钩子字段又回来了（画面只该有字幕）');
+    if (!plan.captions.length) gaps.push('没有文案时也要能自动生成字幕（factsCopy），否则三张空图');
 
     // 片尾口径（2026-11-28 定）：只留品牌 + 口号，不放电话/微信
     if (plan.brand !== '荷包找房') gaps.push('片尾品牌应为「荷包找房」，实为 ' + plan.brand);
@@ -1287,7 +1290,13 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
 
     // 横图/竖图分流
     if (!/pwrap land/.test(html)) gaps.push('横图未走 pwrap.land 分支');
+    if (!/\.pbg/.test(html)) gaps.push('横图缺压暗铺底层（会留大片黑边）');
+    if (!/object-fit: contain/.test(html)) gaps.push('横图未按 contain 完整入画');
     if (!/object-fit: cover/.test(html)) gaps.push('图片缺 object-fit');
+    // 这些是刚被删掉的叠加字卡，出现即说明又加回去了
+    if (/\.hook|class="hook"/.test(html)) gaps.push('片头大字卡又回来了');
+    if (/class="facts"|class="fact"|class="pricebox"|class="price"/.test(html)) gaps.push('户型药丸/价格大字卡又回来了');
+    if (/class="card"|class="name"|class="tag"/.test(html)) gaps.push('小区位置卡又回来了');
   }
 
   // 唯一源 → H5 副本必须一致
@@ -1321,7 +1330,7 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
     if (!/video:listing -- --id/.test(vs)) gaps.push('视频页未给出本机渲染命令');
   }
 
-  if (!gaps.length) pass('房源实拍短视频链路完整', '生成器两端同源、模板防卡死、渲染脚本锁低内存、H5 有入口；14.6s/4 条字幕/轨道站自动提取；片尾品牌「荷包找房」+ 口号，不放联系方式');
+  if (!gaps.length) pass('房源实拍短视频链路完整', '生成器两端同源、模板防卡死、渲染脚本锁低内存、H5 有入口；11.8s/3 实拍 + 片尾/4 条字幕；画面只有字幕与片尾，不放联系方式');
   else fail('房源实拍短视频链路缺件', gaps.join('；'));
 })();
 
@@ -1352,8 +1361,21 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
     if (!/runCardFilm/.test(vh)) gaps.push('分镜没接上「在手机上出片」');
     if (vh.indexOf('保存到手机') < 0) gaps.push('成片没有保存入口');
     if (!/imageBlobUrl/.test(vh)) gaps.push('没走同源 blob 取图（跨域图会污染画布，录不出来）');
+    // blob: 链接在安卓下载管理器里会报「下载资源出错」，必须转存成真实链接
+    if (!/\/api\/clip/.test(vh)) gaps.push('「保存到手机」没走 /api/clip 转存（安卓拉 blob 会报下载资源出错）');
+    if (!/dl=1/.test(vh)) gaps.push('下载链接没带 dl=1（缺 Content-Disposition，系统下载器认不出）');
   } else {
     gaps.push('h5/public/video.html 不存在');
+  }
+
+  // 服务端要真的能把片子转存成 /clip/xxx.mp4，否则前端按钮是空的
+  var spath = path.join(root, 'h5', 'server.js');
+  if (fs.existsSync(spath)) {
+    var sv = fs.readFileSync(spath, 'utf8');
+    if (!/handleClipUpload/.test(sv)) gaps.push('h5/server.js 缺 /api/clip 转存');
+    if (!/Content-Range/.test(sv)) gaps.push('/clip 没做 Range 分段（iOS 拖动进度会黑屏）');
+  } else {
+    gaps.push('h5/server.js 不存在');
   }
 
   var apath = path.join(root, 'h5', 'public', 'app.js');

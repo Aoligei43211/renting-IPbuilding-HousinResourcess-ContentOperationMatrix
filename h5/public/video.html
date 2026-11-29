@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>视频合成</b><span>STUDIO · v7 · 1128</span></div>
+    <div class="brand"><b>视频合成</b><span>STUDIO · v8 · 1129</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -55,6 +55,7 @@
 
   <div id="quoteBox"></div>
   <div id="resultBox"></div>
+  <div id="dlPanel"></div>
   </div>
 </div>
 
@@ -71,7 +72,7 @@
   var A = window.HDApi;
   var $ = function (id) { return document.getElementById(id); };
   var TYPES = [
-    { key: 'listing', name: '房源实拍短片', hint: '真实房源图 + 文案 = 14.6 秒竖版片：片头钩子 → 小区位置 → 户型配套 → 价格 → 片尾「荷包找房 · 你想要的这里都有」。点「手机直接出片」当场录一条 MP4；电脑上可出 1080 高清版。片尾不放电话微信。' },
+    { key: 'listing', name: '房源实拍短片', hint: '真实房源图 + 文案字幕 = 11.8 秒竖版片：三张实拍图轮播、文案逐句压在画面底部，最后是片尾「荷包找房 · 你想要的这里都有」。画面上不放小区名、户型、价格这些字卡，也不放电话微信。点「手机直接出片」当场录一条 MP4；电脑上可出 1080 高清版。' },
     { key: 'script', name: '分镜脚本 + 字幕时间轴', hint: '纯规则生成，0 元，几秒出结果。出完可以直接在手机上把分镜做成分镜卡视频。' },
     { key: 'cover', name: '短视频封面', hint: '生成一张 SVG 封面，可直接下载换图。' },
     { key: 'talking', name: '单人口播数字人', hint: '免费档先出分镜 → 手机上直接把分镜做成字幕卡竖版片（无声，配乐后发）；真人数字人口型成片需云服务凭证，见页面下方说明。' },
@@ -187,17 +188,21 @@
       station: l.station_name || ''
     });
 
+    // 画面上只有两类文字：文案字幕 + 片尾字幕
     var shots = plan.shots.map(function (s) {
+      var head = s.key === 'outro'
+        ? '片尾 · ' + s.start.toFixed(1) + '–' + (s.start + s.dur).toFixed(1) + 's'
+        : '实拍 · ' + s.start.toFixed(1) + '–' + (s.start + s.dur).toFixed(1) + 's';
       return '<div style="padding:6px 0;border-bottom:1px solid var(--line)">' +
-        '<div class="item-sub">' + s.start.toFixed(1) + '–' + (s.start + s.dur).toFixed(1) + 's · ' + A.esc(s.name) + '</div>' +
-        '<div>' + A.esc(s.text || '—') + '</div></div>';
+        '<div class="item-sub">' + A.esc(head) + '</div>' +
+        '<div class="item-sub">' + A.esc(s.text || '画面只有图，不叠字') + '</div></div>';
     }).join('');
 
     var caps = plan.captions.length
       ? plan.captions.map(function (c, i) {
           return '<div class="item-sub">字幕' + (i + 1) + '：' + A.esc(c) + '</div>';
         }).join('')
-      : '<div class="item-sub">没填文案，本机会用本地引擎现生成口播稿。</div>';
+      : '<div class="item-sub">文案太短，切不出字幕；补一句完整的句子即可。</div>';
 
     var cmd = 'npm run video:listing -- --id ' + idx;
 
@@ -206,14 +211,15 @@
 
     $('lPreview').innerHTML =
       '<div class="card" style="margin-top:12px">' +
-        '<div class="label">分镜（' + plan.duration.toFixed(1) + 's · ' + plan.width + '×' + plan.height + '）</div>' +
+        '<div class="label">画面（' + plan.duration.toFixed(1) + 's · ' + plan.width + '×' + plan.height + '）</div>' +
+        '<p class="hint">三张实拍轮播 + 片尾，画面上只有下面的文案字幕和片尾字幕，不再叠小区名/户型/价格。</p>' +
         shots +
-        '<div class="label" style="margin-top:10px">字幕</div>' + caps +
+        '<div class="label" style="margin-top:10px">文案字幕</div>' + caps +
       '</div>' +
       '<div class="card">' +
         '<div class="label">出片方式</div>' +
         '<p class="hint">' + (mobileable
-          ? '点上面「手机直接出片」，当场在手机里录一条 720×1280 的 MP4（约 15 秒，无声，发布到抖音/视频号时用平台配乐）。'
+          ? '点上面「手机直接出片」，当场在手机里录一条 720×1280 的 MP4（约 12 秒，无声，发布到抖音/视频号时用平台配乐）。'
           : '这台设备的浏览器不支持直接录制，换手机系统浏览器（Safari / Chrome）打开本页，或用下面的电脑高清版。') + '</p>' +
         (idx >= 0
           ? '<p class="hint">电脑高清版（1080 宽、逐帧渲染，约 7 分钟）：<br><code style="display:block;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;word-break:break-all">' +
@@ -237,22 +243,83 @@
       ' · 还剩约 ' + Math.max(0, Math.ceil((1 - p) * 15)) + ' 秒';
   }
 
-  // 保存：优先系统分享（iOS/安卓能直接存相册或发微信），否则走 a[download]
-  function saveBlob(blob, name) {
-    var file = null;
-    try { file = new File([blob], name, { type: blob.type }); } catch (e) { file = null; }
-    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-      navigator.share({ files: [file], title: name }).catch(function () { /* 用户取消 */ });
-      return;
+  // ---------- 保存到手机 ----------
+  // blob: 链接在安卓下载管理器里会报「下载资源出错」（2026-11-29 用户截图），微信里更直接被拦。
+  // 所以录完先转存成服务上的真实链接（/clip/xxx.mp4），再交给系统下载器。
+  function shareSuffix(sep) {
+    var sc = '';
+    try { sc = new URLSearchParams(location.search).get('sharecode') || ''; } catch (e) { sc = ''; }
+    return sc ? (sep || '?') + 'sharecode=' + encodeURIComponent(sc) : '';
+  }
+
+  async function uploadClip(blob, ext) {
+    var r = await fetch('/api/clip?ext=' + encodeURIComponent(ext) + shareSuffix('&'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: blob
+    });
+    var j = {};
+    try { j = await r.json(); } catch (e) { j = {}; }
+    if (!r.ok || !j.url) throw new Error(j.error || ('转存失败 HTTP ' + r.status));
+    return j.url + shareSuffix('?');
+  }
+
+  function downloadPanel(href, name) {
+    var box = $('dlPanel');
+    if (!box) return;
+    var dl = href + (href.indexOf('?') >= 0 ? '&' : '?') + 'dl=1';
+    box.innerHTML = '<div class="card"><div class="label">保存 / 下载</div>' +
+      '<p class="hint">视频已转存成真实链接，点下面按钮下载不会再报「下载资源出错」。</p>' +
+      '<div class="btn-row"><a class="btn primary" href="' + A.esc(dl) + '" download="' + A.esc(name) + '">下载到手机</a>' +
+      '<a class="btn" href="' + A.esc(href) + '" target="_blank" rel="noopener">在新窗口播放</a></div>' +
+      '<p class="hint">点了没反应就这样：长按上面的视频 → 保存到相册；或复制链接到系统浏览器（Safari / Chrome）打开。' +
+      '在微信里打不开是微信拦了下载，点右上角「⋯」选「在浏览器打开」。</p></div>';
+    try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* 老浏览器 */ }
+  }
+
+  var saving = false;
+  async function saveBlob(blob, name, videoEl) {
+    if (saving) return;
+    saving = true;
+    try {
+      // ① 系统分享：iOS / 安卓都能直接存相册或发微信
+      var file = null;
+      try { file = new File([blob], name, { type: blob.type }); } catch (e) { file = null; }
+      if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: name }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      // ② 转存 + 真实链接下载
+      setStatus('正在导出视频…');
+      var ext = (name.split('.').pop() || 'mp4').toLowerCase();
+      var href;
+      try {
+        href = await uploadClip(blob, ext === 'webm' ? 'webm' : 'mp4');
+      } catch (e) {
+        href = '';
+        setStatus('转存失败：' + ((e && e.message) || '网络不通'), 'err');
+      }
+      if (href) {
+        if (videoEl) { try { videoEl.src = href; } catch (e) { /* 忽略 */ } }
+        downloadPanel(href, name);
+        setStatus('视频已就绪，点「下载到手机」', 'ok');
+        var a = document.createElement('a');
+        a.href = href + (href.indexOf('?') >= 0 ? '&' : '?') + 'dl=1';
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      // ③ 兜底：本地 blob（老浏览器没有分享也不通网络时）
+      var url = URL.createObjectURL(blob);
+      var a2 = document.createElement('a');
+      a2.href = url; a2.download = name;
+      document.body.appendChild(a2); a2.click(); a2.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    } finally {
+      saving = false;
     }
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
   function showFilm(out, plan, l) {
@@ -263,7 +330,7 @@
     $('resultBox').innerHTML =
       '<div class="card"><div class="label">成片 · ' + plan.duration.toFixed(1) + 's · ' +
         plan.width + '×' + plan.height + ' · ' + (ext === 'mp4' ? 'MP4' : 'WebM') + '</div>' +
-        '<video src="' + url + '" controls playsinline webkit-playsinline ' +
+        '<video id="filmVideo" src="' + url + '" controls playsinline webkit-playsinline ' +
           'style="width:100%;border-radius:12px;background:#000;display:block"></video>' +
         '<div class="btn-row"><button class="primary" type="button" id="btnSaveFilm">保存到手机</button>' +
         '<button class="btn" type="button" id="btnAgain">再录一条</button></div>' +
@@ -271,7 +338,7 @@
         (ext === 'webm' ? '这台设备只能录 WebM，部分平台不认，建议用电脑高清版出一版 MP4。' : '') +
         '</p></div>';
 
-    $('btnSaveFilm').onclick = function () { saveBlob(out.blob, name); };
+    $('btnSaveFilm').onclick = function () { saveBlob(out.blob, name, $('filmVideo')); };
     $('btnAgain').onclick = function () { runListingFilm(); };
     setStatus('出片完成，点「保存到手机」', 'ok');
   }
@@ -388,11 +455,11 @@
       });
       if (box) {
         var url = URL.createObjectURL(out.blob);
-        box.innerHTML = '<video src="' + url + '" controls playsinline webkit-playsinline ' +
+        box.innerHTML = '<video id="cardVideo" src="' + url + '" controls playsinline webkit-playsinline ' +
           'style="width:100%;border-radius:12px;background:#000;display:block;margin-top:10px"></video>' +
           '<div class="btn-row"><button class="primary" type="button" id="btnSaveCard">保存到手机</button></div>';
         $('btnSaveCard').onclick = function () {
-          saveBlob(out.blob, '分镜卡-' + Date.now() + '.' + out.ext);
+          saveBlob(out.blob, '分镜卡-' + Date.now() + '.' + out.ext, $('cardVideo'));
         };
       }
       setStatus('出片完成', 'ok');

@@ -9,7 +9,9 @@
 
 var http = require('http');
 var fs = require('fs');
+var os = require('os');
 var path = require('path');
+var crypto = require('crypto');
 var promptLib = require('./public/prompt.js');
 
 // ---------- 读 h5/.env（可选，只支持 KEY=VALUE 单行） ----------
@@ -88,6 +90,110 @@ function readBody(req) {
     });
     req.on('error', reject);
   });
+}
+
+// ---------- 手机录的片子转存（给「保存到手机」用）----------
+// 为什么要有这一段：手机上录出来的是内存里的 blob: 链接，安卓的下载管理器
+// 拉 blob 会直接报「下载资源出错」（2026-11-29 用户截图），微信内置浏览器更是直接拦。
+// 所以录完先把文件塞给本服务，换成一个真实的 https 链接再给人下载 ——
+// 链接带 Content-Disposition，浏览器/系统下载器都认。
+var CLIP_DIR = path.join(os.tmpdir(), 'hd-clips');
+var MAX_CLIP = 80 * 1024 * 1024;   // 一条 12 秒竖版片约 3–5MB，80MB 足够且挡住乱传
+var CLIP_TTL = 6 * 60 * 60 * 1000; // 6 小时后清掉，沙箱磁盘不留垃圾
+
+function clipFile(name) {
+  var m = /^([a-z0-9]{8,32})\.(mp4|webm)$/.exec(String(name || ''));
+  return m ? path.join(CLIP_DIR, m[0]) : '';
+}
+
+function sweepClips() {
+  var now = Date.now();
+  fs.readdir(CLIP_DIR, function (err, files) {
+    if (err) return;
+    files.forEach(function (f) {
+      var p = path.join(CLIP_DIR, f);
+      fs.stat(p, function (e2, st) {
+        if (e2) return;
+        if (now - st.mtimeMs > CLIP_TTL) fs.unlink(p, function () {});
+      });
+    });
+  });
+}
+
+function readRaw(req, limit) {
+  return new Promise(function (resolve, reject) {
+    var size = 0;
+    var chunks = [];
+    req.on('data', function (c) {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error('文件太大，超过 ' + Math.round(limit / 1048576) + 'MB'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', function () { resolve(Buffer.concat(chunks)); });
+    req.on('error', reject);
+  });
+}
+
+async function handleClipUpload(req, res) {
+  var ext = 'mp4';
+  try {
+    var q = new URL(req.url, 'http://localhost').searchParams.get('ext');
+    if (q === 'webm') ext = 'webm';
+  } catch (e) { /* 用默认 mp4 */ }
+
+  var buf;
+  try { buf = await readRaw(req, MAX_CLIP); }
+  catch (e) { return sendJson(res, 413, { error: e.message }); }
+  if (!buf || buf.length < 20000) return sendJson(res, 400, { error: '文件异常小，可能没录上，请重录' });
+
+  try {
+    fs.mkdirSync(CLIP_DIR, { recursive: true });
+    var name = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+    fs.writeFileSync(path.join(CLIP_DIR, name + '.' + ext), buf);
+    sweepClips();
+    return sendJson(res, 200, { ok: true, url: '/clip/' + name + '.' + ext, size: buf.length });
+  } catch (e) {
+    return sendJson(res, 500, { error: '转存失败：' + ((e && e.message) || '磁盘不可写') });
+  }
+}
+
+function serveClip(req, res, pathname) {
+  var name = decodeURIComponent(pathname.slice('/clip/'.length));
+  var file = clipFile(name);
+  if (!file || !fs.existsSync(file)) return send(res, 404, 'text/plain; charset=utf-8', 'Not found');
+
+  var st = fs.statSync(file);
+  var type = /\.webm$/.test(file) ? 'video/webm' : 'video/mp4';
+  var download = /[?&]dl=1/.test(req.url || '');
+  var headers = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
+    'Content-Disposition': (download ? 'attachment' : 'inline') + '; filename="' + name + '"'
+  };
+
+  // 分段读：iOS / 安卓播放器都要 Range，否则拖动进度条会直接黑屏
+  var m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
+  if (m && st.size) {
+    var start = m[1] ? parseInt(m[1], 10) : 0;
+    var end = m[2] ? Math.min(parseInt(m[2], 10), st.size - 1) : st.size - 1;
+    if (isNaN(start) || start >= st.size) {
+      res.writeHead(416, { 'Content-Range': 'bytes */' + st.size });
+      return res.end();
+    }
+    headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + st.size;
+    headers['Content-Length'] = end - start + 1;
+    res.writeHead(206, headers);
+    return fs.createReadStream(file, { start: start, end: end }).pipe(res);
+  }
+
+  headers['Content-Length'] = st.size;
+  res.writeHead(200, headers);
+  fs.createReadStream(file).pipe(res);
 }
 
 // ---------- 云端身份复核（/api/llm 的前置闸门）----------
@@ -282,6 +388,11 @@ var server = http.createServer(function (req, res) {
     if (req.method !== 'POST') return sendJson(res, 405, { error: '只支持 POST' });
     return handleLLM(req, res);
   }
+  if (pathname === '/api/clip') {
+    if (req.method !== 'POST') return sendJson(res, 405, { error: '只支持 POST' });
+    return handleClipUpload(req, res);
+  }
+  if (pathname.indexOf('/clip/') === 0) return serveClip(req, res, pathname);
   if (isVideoPath(pathname)) {
     var vh = videoHandler();
     if (vh) return vh(req, res);

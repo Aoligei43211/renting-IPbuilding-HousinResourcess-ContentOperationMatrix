@@ -106,7 +106,9 @@ const PROPERTY_REQUIREMENT = [
 // 房源卡片字段（发布表单与详情共用）
 const LISTING_FIELDS = {
   // 「开间」已按合租分隔口径替换为更具体的隔间类型（2026-11-24 用户要求）
-  rooms: ['一室', '两室', '三室', '四室及以上', '主卧独卫', '次卧', '厅卧'],
+  // 2026-11-29：补「合租单间」——陈丽批量导入的 323 套就是这个值，
+  // 早先不在选项里，编辑页选不中、筛选也判不出合租（见 RENT_SCOPE）。
+  rooms: ['一室', '两室', '三室', '四室及以上', '合租单间', '主卧独卫', '次卧', '厅卧'],
   orientation: ['朝南', '朝北', '南北通透', '朝东', '朝西'],
   decoration: ['毛坯', '简装', '精装', '豪装'],
   areaType: ['建筑面积', '套内建筑面积'],
@@ -117,6 +119,27 @@ const LISTING_FIELDS = {
   moveInOptions: ['随时入住', '1个月内', '3个月内', '可协商'],
   facilityOptions: ['地铁', '公交', '商超', '菜市场', '医院', '公园', '健身房', '餐饮', '银行', '快递柜'],
   priceValidOptions: ['7天内', '30天内', '长期有效', '以合同为准'],
+};
+
+/**
+ * 出租方式（合租 / 整租）。
+ * 房源表没有独立字段，一直按 rooms 取值推导；这里把两组取值收在一处，
+ * 发布页的「合租 / 整租」切换、列表筛选、详情展示都引用同一份，避免各写一版。
+ */
+const RENT_SCOPE = {
+  shared: ['合租单间', '主卧独卫', '次卧', '厅卧'],
+  whole: ['一室', '两室', '三室', '四室及以上'],
+  /** 某个 rooms 值属于合租还是整租；未知返回 '' */
+  of: function (rooms) {
+    var v = String(rooms == null ? '' : rooms).trim();
+    if (RENT_SCOPE.shared.indexOf(v) >= 0) return '合租';
+    if (RENT_SCOPE.whole.indexOf(v) >= 0) return '整租';
+    return '';
+  },
+  /** 该出租方式下的户型选项 */
+  roomsOf: function (scope) {
+    return scope === '合租' ? RENT_SCOPE.shared.slice() : scope === '整租' ? RENT_SCOPE.whole.slice() : LISTING_FIELDS.rooms.slice();
+  },
 };
 
 // 线索状态机
@@ -197,8 +220,9 @@ module.exports = {
   RENTAL_REQUIREMENT: RENTAL_REQUIREMENT,
   PROPERTY_REQUIREMENT: PROPERTY_REQUIREMENT,
   LISTING_FIELDS: LISTING_FIELDS,
-  SHARED_ROOMS: ['主卧独卫', '次卧', '厅卧'],
-  WHOLE_ROOMS: ['一室', '两室', '三室', '四室及以上'],
+  RENT_SCOPE: RENT_SCOPE,
+  SHARED_ROOMS: RENT_SCOPE.shared,
+  WHOLE_ROOMS: RENT_SCOPE.whole,
   LEAD_STATUS: LEAD_STATUS,
   INQUIRY_INTENTS: INQUIRY_INTENTS,
   getVertical: getVertical,

@@ -81,6 +81,14 @@
       {
         "value": "utils/listing-video.js",
         "type": "file"
+      },
+      {
+        "value": ".tmp",
+        "type": "folder"
+      },
+      {
+        "value": "_local-assets",
+        "type": "folder"
       }
     ],
     "include": []

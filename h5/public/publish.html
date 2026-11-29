@@ -60,6 +60,14 @@
           <label class="field"><span>面积（㎡）</span><input id="fArea" type="text" inputmode="decimal" placeholder="数字" /></label>
         </div>
       </div>
+      <div class="row" id="rentScopeRow">
+        <p class="label">出租方式</p>
+        <div class="chips" id="rentScopeChips">
+          <button class="chip" type="button" data-scope="合租">合租（单间 / 次卧 / 主卧）</button>
+          <button class="chip" type="button" data-scope="整租">整租（一整套）</button>
+        </div>
+        <p class="hint">先选合租还是整租，下面的「户型」只会出现对应的选项。批量导入的房源默认是「合租单间」，要改成整租就在这里点一下。</p>
+      </div>
       <div class="row">
         <div class="grid2">
           <label class="field"><span>面积口径</span><select id="fAreaType"></select></label>
@@ -150,6 +158,9 @@
   })();
   var state = {
     vertical: 'rental',
+    // 出租方式（合租/整租）：房源表没有独立字段，最终仍写进 rooms。
+    // 这一层只是把「改合租还是整租」变成一次点击，不用在 8 个户型里找。
+    rentScope: '整租',
     publisherKey: (function () {
       try { return localStorage.getItem('hd_publisher') || 'landlord'; } catch (e) { return 'landlord'; }
     })(),
@@ -191,13 +202,53 @@
     if ($('fPriceValid').querySelector('option[value="长期有效"]')) $('fPriceValid').value = '长期有效';
   }
 
+  // ---- 出租方式（合租 / 整租）----
+  // 房源表没有 rent_type 列，合租/整租一直由 rooms 推导。这里把两组取值摆成两个按钮，
+  // 选完只留对应的户型选项；提交仍然只写 rooms，不改表结构。
+  function rentScopeOf(rooms) {
+    if (S.RENT_SCOPE && S.RENT_SCOPE.of) return S.RENT_SCOPE.of(rooms);
+    var v = String(rooms || '').trim();
+    return ['合租单间', '主卧独卫', '次卧', '厅卧'].indexOf(v) >= 0 ? '合租' : '整租';
+  }
+
+  function roomsOfScope(scope) {
+    if (S.RENT_SCOPE && S.RENT_SCOPE.roomsOf) return S.RENT_SCOPE.roomsOf(scope);
+    return F.rooms || [];
+  }
+
+  function renderRentScope() {
+    $('rentScopeRow').hidden = state.vertical !== 'rental';
+    Array.prototype.forEach.call($('rentScopeChips').children, function (b) {
+      b.classList.toggle('on', b.getAttribute('data-scope') === state.rentScope);
+    });
+  }
+
+  // keep 传具体户型值时尽量保留；不在当前组里就落到该组第一个
+  function applyRoomsOptions(keep) {
+    var opts = state.vertical === 'rental' ? roomsOfScope(state.rentScope) : roomsOfScope('整租');
+    var cur = String(keep == null ? $('fRooms').value : keep);
+    fillSelect($('fRooms'), opts);
+    $('fRooms').value = opts.indexOf(cur) >= 0 ? cur : (opts[0] || '');
+  }
+
+  $('rentScopeChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-scope]');
+    if (!b) return;
+    var next = b.getAttribute('data-scope');
+    if (next === state.rentScope) return;
+    state.rentScope = next;
+    renderRentScope();
+    applyRoomsOptions('');
+  });
+
   function buildStaticFields() {
     var cities = (HD.cities && HD.cities.CITIES) || [];
     fillSelect($('fCity'), cities, 'name', 'name');
     syncDistricts();
 
     fillSelect($('fAreaType'), F.areaType || ['建筑面积']);
-    fillSelect($('fRooms'), F.rooms || []);
+    fillSelect($('fRooms'), roomsOfScope(state.rentScope));
+    renderRentScope();
     fillSelect($('fOrientation'), F.orientation || []);
     fillSelect($('fDecoration'), F.decoration || []);
     fillSelect($('fTerm'), F.termOptions || []);
@@ -259,6 +310,9 @@
     $('termWrap').hidden = !rental;
     $('moveInWrap').hidden = !rental;
     $('priceLabel').textContent = rental ? '月租金（元/月）' : '总价（万元）';
+    // 买房没有合租/整租之分：这一行隐藏，户型回到按房间数
+    renderRentScope();
+    applyRoomsOptions();
   }
 
   // ---- 图片 ----
@@ -428,7 +482,12 @@
     selSet('fEvidenceType', l.evidence_type);
     $('fPriceValid').value = '';
     selSet('fPriceValid', l.price_valid_until);
-    selSet('fAreaType', l.area_type); selSet('fRooms', l.rooms);
+    selSet('fAreaType', l.area_type);
+    // 户型：先按原值定「合租/整租」，再只铺这一组的选项 ——
+    // 否则「合租单间」这类值不在当前下拉里，selSet 会静默失败，用户以为改不了。
+    state.rentScope = rentScopeOf(l.rooms);
+    renderRentScope();
+    applyRoomsOptions(l.rooms);
     selSet('fOrientation', l.orientation); selSet('fDecoration', l.decoration);
     selSet('fMoveIn', l.move_in);
     // 图片：路径回填 + 换签名链接才能显示

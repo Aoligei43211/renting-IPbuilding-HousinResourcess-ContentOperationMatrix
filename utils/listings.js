@@ -100,10 +100,10 @@ async function listListings(query) {
   if (dv.length > 1) {
     list = list.filter(function (l) { return dv.indexOf(l.district) >= 0; });
   }
-  // 合租/整租：房源没有独立字段，按 rooms 取值推导（主卧独卫/次卧/厅卧=合租，一室~四室=整租）。
+  // 合租/整租：房源没有独立字段，按 rooms 取值推导（合租单间/主卧独卫/次卧/厅卧=合租，一室~四室=整租）。
   // 放在客户端过滤，与 maxPrice / keyword 同口径，避免改数据库结构。
   if (q.rentType === '合租' || q.rentType === '整租') {
-    var shared = SCHEMA.SHARED_ROOMS || ['主卧独卫', '次卧', '厅卧'];
+    var shared = SCHEMA.SHARED_ROOMS || ['合租单间', '主卧独卫', '次卧', '厅卧'];
     list = list.filter(function (l) {
       var isShared = shared.indexOf(l.rooms) >= 0;
       return q.rentType === '合租' ? isShared : !isShared;

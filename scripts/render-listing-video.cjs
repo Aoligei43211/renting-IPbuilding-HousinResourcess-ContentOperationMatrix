@@ -148,27 +148,11 @@ function slug(s) {
 }
 
 /**
- * 没传 --copy 时的默认文案。
- * 房源短视频要讲「这套房」，不是讲通用租房知识 —— 用事实稿，四句正好对应四个镜头：
- * 钩子 → 位置 → 户型配套 → 价格口径。
+ * 没传 --copy 时的默认文案，统一由生成器出（H5 与本机共用同一份，不各写一版）。
+ * 房源短视频要讲「这套房」，不是讲通用租房知识。
  */
 function autoCopy(listing) {
-  const name = String(listing.community_name || '').trim();
-  const district = String(listing.district || '').trim();
-  const station = V.extractStation(listing);
-  const rooms = String(listing.rooms || '').trim();
-  const facilities = String(listing.facilities || '').split(/[、,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).join('、');
-
-  const parts = [];
-  parts.push(name ? name + '这套，先看实拍' : '这套房子，先看实拍');
-  if (district || station) {
-    parts.push('位置在' + (district || '重庆') + (station ? '，最近' + station : ''));
-  }
-  if (rooms || facilities) {
-    parts.push([rooms, facilities].filter(Boolean).join('，'));
-  }
-  parts.push('价格和户型以实拍和书面合同为准');
-  return parts.join('。') + '。';
+  return V.factsCopy(listing);
 }
 
 /**

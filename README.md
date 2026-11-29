@@ -235,7 +235,7 @@ hedong/
 ├── docs/
 │   ├── LAUNCH.md         ★ 上线测试路径（0→6 关，含通过标准与失败对照表）
 │   ├── DEVICE-TEST.md    ★ 真机验收手册（后台配置 6 项 + 14 条用例记录表 + 抓包断言）
-│   ├── VIDEO-LISTING.md  房源实拍短视频（本机渲染 · 五个镜头 · 踩坑）
+│   ├── VIDEO-LISTING.md  房源实拍短视频（手机/本机出片 · 三实拍+片尾 · 踩坑）
 │   └── CI.md             CI 开启步骤（Gitee Go 6 步 + 本地钩子 + 排错对照）
 ├── .githooks/pre-push    推送前自动校验（npm run hooks:install 启用）
 ├── .workflow/ci.yml      Gitee Go 流水线
@@ -285,7 +285,7 @@ hedong/
 | 确定性合规后置层（违禁词 / 必载事项尾板 / 硬红线阻断） | `utils/compliance.js`                                  | ✅  |
 | 合规 AI 显式标识 + 生成留痕              | `data/compliance-rules.js` `utils/attribution.js`      | ✅  |
 | 文案归因码 → 发布 → 线索归因统计            | `utils/attribution.js`                                 | ✅  |
-| 房源实拍短视频（14.6s 竖版 720×1280 · 五个镜头 · 字幕跟画面 · 本机 Chrome 逐帧渲染 + ffmpeg 编码，0 算力费） | `utils/listing-video.js` `scripts/render-listing-video.cjs` · H5 `video.html` | ✅  |
+| 房源实拍短视频（11.8s 竖版 720×1280 · 三张实拍 + 片尾 · 画面只有文案字幕与片尾字幕 · 手机当场录 MP4 / 本机 Chrome 逐帧渲染，0 算力费） | `utils/listing-video.js` `h5/public/mobile-film.js` `scripts/render-listing-video.cjs` · H5 `video.html` | ✅  |
 
 ### 5.2 找房与房源
 
@@ -372,7 +372,7 @@ hedong/
 | 上线测试路径（6 关 + 验收总表 + 失败对照表） | `docs/LAUNCH.md` | ✅ |
 | 真机验收手册（6 项后台配置 + 14 条用例记录表 + 抓包断言 + 踩坑对照） | `docs/DEVICE-TEST.md` | ✅ 待你在真机执行 |
 | 算力与成本（文案 token 实测 · 视频按分钟计费 · 自测命令） | [`docs/COST.md`](docs/COST.md) | ✅ 可复跑 |
-| 房源实拍短视频（五个镜头 · 本机渲染 · 环境要求 · 五个卡死坑） | [`docs/VIDEO-LISTING.md`](docs/VIDEO-LISTING.md) | ✅ 已出片 |
+| 房源实拍短视频（三实拍 + 片尾 · 手机/本机两条线 · 环境要求 · 卡死坑） | [`docs/VIDEO-LISTING.md`](docs/VIDEO-LISTING.md) | ✅ 已出片 |
 | 分享归因与积分（首次绑定口径 · 漏斗定义 · 加减积分规则 · 真机自测 6 步） | [`docs/GROWTH.md`](docs/GROWTH.md) | ✅ 已上线 |
 | 存档与恢复（Gitee / 资料库 zip / 记忆三层备份 · 恢复步骤 · 进度快照） | [`docs/RESTORE.md`](docs/RESTORE.md) | ✅ 本次快照 |
 | 房源数据包与一键上架（陈丽 323 套 · 站名标签 · 幂等重跑 · 换账号） | [`docs/LISTINGS-IMPORT.md`](docs/LISTINGS-IMPORT.md) | ✅ 已上架，`npm run import:listings` 可重跑 |

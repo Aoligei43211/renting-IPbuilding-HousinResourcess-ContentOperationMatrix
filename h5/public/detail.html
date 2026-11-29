@@ -95,8 +95,13 @@
 
     var facilities = splitList(l.facilities);
     var imgs = A.parseJsonArray(l.images);
+    // 合租/整租由 rooms 推导（房源表没有独立字段），和发布页、筛选同一份口径
+    var scopeOf = (window.HD && HD.schema && HD.schema.RENT_SCOPE && HD.schema.RENT_SCOPE.of)
+      ? HD.schema.RENT_SCOPE.of
+      : function (r) { return ['合租单间', '主卧独卫', '次卧', '厅卧'].indexOf(String(r || '')) >= 0 ? '合租' : ''; };
+    var scope = l.vertical === 'rental' ? scopeOf(l.rooms) : '';
     var tiles = [
-      kv('户型', l.rooms), kv('面积', l.area ? l.area + '㎡' : ''), kv('楼层', l.floor),
+      kv('出租方式', scope), kv('户型', l.rooms), kv('面积', l.area ? l.area + '㎡' : ''), kv('楼层', l.floor),
       kv('朝向', l.orientation), kv('装修', l.decoration), kv('入住', l.move_in)
     ].filter(Boolean).join('');
 

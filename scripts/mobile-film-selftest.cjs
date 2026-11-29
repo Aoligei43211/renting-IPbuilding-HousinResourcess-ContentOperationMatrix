@@ -231,17 +231,21 @@ async function main() {
   if (out) {
     ok('房源实拍片可渲染', out.ext + ' / ' + Math.round(plan.duration * 1000) / 1000 + 's');
     assert(out.ext === 'mp4', '输出扩展名 mp4', out.ext);
+    assert(Math.abs(plan.duration - 11.8) < 0.01, '时长 11.8s', String(plan.duration));
+    assert(plan.captions.length === 4, '文案切成 4 条字幕', String(plan.captions.length));
     assert(h2.drawCalls() > 500, '整条片都画了（绘制调用 > 500）', '实际 ' + h2.drawCalls());
     assert(progressSeen.length > 10 && progressSeen[progressSeen.length - 1] > 0.5, '进度回调覆盖中途', progressSeen.length + ' 次');
   }
 
   const t2 = h2.texts.join('\n');
-  assert(t2.indexOf('万悦汇公寓2') >= 0, '画面出现小区名');
   assert(/荷包/.test(t2) && /找房/.test(t2), '片尾品牌按两段绘制（荷包 / 找房）');
   assert(t2.indexOf('你想要的这里都有') >= 0, '片尾画了「你想要的这里都有」');
-  assert(t2.indexOf('金福路站') >= 0, '画面出现最近轨道站');
-  assert(/1,800|1800/.test(t2), '画面出现价格', '');
-  assert(t2.indexOf('元/月') >= 0, '价格带单位');
+  // 2026-11-29 用户要求：画面只留「文案字幕 + 片尾字幕」，其它字卡全删
+  assert(plan.shots.length === 4, '镜头为 3 实拍 + 片尾', '实际 ' + plan.shots.length);
+  assert(t2.indexOf('实拍房源') < 0, '片头钩子卡已删除');
+  assert(t2.indexOf('最近轨道站') < 0, '小区位置卡已删除');
+  assert(t2.indexOf('￥') < 0, '价格大字卡已删除');
+  assert(t2.indexOf('元/月') < 0, '价格单位没画进画面');
 
   // 字幕：至少 3 条真的上了画面
   const capHits = plan.captions.filter(c => t2.indexOf(c) >= 0).length;

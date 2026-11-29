@@ -13,7 +13,7 @@ const LANDMARKS = ['国贸', '望京', '中关村', '三里屯', '五道口', '�
 
 // 户型词典：把"两居/一室一厅/主卧独卫"归一到房源卡片 rooms 的取值。
 const WHOLE_ROOMS = ['一室', '两室', '三室', '四室及以上'];
-const SHARED_ROOMS = ['主卧独卫', '次卧', '厅卧'];
+const SHARED_ROOMS = ['合租单间', '主卧独卫', '次卧', '厅卧'];
 const ROOM_WORDS = [
   { re: /(四室|四居|4室|4居)/, room: '四室及以上' },
   { re: /(三室|三居|3室|3居)/, room: '三室' },
