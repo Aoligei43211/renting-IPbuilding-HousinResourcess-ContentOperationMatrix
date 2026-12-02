@@ -1414,7 +1414,11 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
     if (!/function del\(table, filter\)[\s\S]{0,400}return=representation/.test(asrc)) {
       gaps.push('app.js 的 del() 没带 return=representation（删 0 行也会被当成功）');
     }
-    if (!/NO_ROWS_DELETED/.test(asrc)) gaps.push('app.js 没对「删除 0 行」抛错');
+    if (!/NO_ROWS_DELETED/.test(asrc)) gaps.push('app.js 没对「删了但行还在」抛错');
+    // 只信终态：删前在、删后查不到才算成功（不依赖接口是否回传被删行）
+    if (!/LISTING_NOT_FOUND/.test(asrc) || !/删除没有生效/.test(asrc)) {
+      gaps.push('deleteListing 没做「删前在 / 删后没」的终态确认');
+    }
     if (/owner_id: 'eq\.' \+ u\.id,[\s\S]{0,120}limit: '100'/.test(asrc)) {
       gaps.push('myListings 又写死 limit 100（名下房源超过 100 套时删一套会被下一条顶上，看着像没删）');
     }
@@ -1433,7 +1437,7 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
     gaps.push('utils/listings.js 不存在');
   }
 
-  if (!gaps.length) pass('房源删除闭环', '数据库有 DELETE 策略（房主 / 管理员）；前端删除必须看到返回行才算成功；我的房源分页拉全量');
+  if (!gaps.length) pass('房源删除闭环', '数据库有 DELETE 策略（房主 / 管理员）；前端按「删前在、删后没」确认终态，删不掉就报错；我的房源分页拉全量');
   else fail('房源删除链路有缺口', gaps.join('；'));
 })();
 

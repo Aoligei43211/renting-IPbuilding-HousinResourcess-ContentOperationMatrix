@@ -283,19 +283,13 @@
     });
   }
 
-  // 删除必须看到返回行才算成功：PostgREST 在 RLS 把行全过滤掉时照样返回 204（空），
-  // 不报错。之前这里直接当成功 → 页面提示「已删除」，刷新后房源还在（2026-12-02 用户反馈）。
+  // 删除：PostgREST 在 RLS 把行全过滤掉时照样返回 204（空），不报错。
+  // 之前只发一条 DELETE 就当成功 → 页面提示「已删除」，刷新后房源还在（2026-12-02）。
+  // 现在由 deleteListing 做「删前在、删后没」的终态确认，这里只负责发请求。
   function del(table, filter) {
     return request(table + '?' + filter, {
       method: 'DELETE',
       headers: { 'Prefer': 'return=representation' }
-    }).then(function (rows) {
-      if (!rows || !rows.length) {
-        var err = new Error('没有删掉：这套房源可能不属于当前账号，或已被删除。请刷新后再确认');
-        err.code = 'NO_ROWS_DELETED';
-        throw err;
-      }
-      return rows;
     });
   }
 
@@ -405,8 +399,25 @@
     return out;
   }
 
-  function deleteListing(id) {
-    return del('listings', 'id=eq.' + encodeURIComponent(id));
+  // 删除房源：删前确认存在 → 发删除 → 删后确认真的查不到。
+  // 只信「终态」而不是接口返回：接口回 204 也算不上成功，行还在就是没删掉。
+  // 返回被删的那一行（列表提示用）；没删成抛错，绝不静默。
+  async function deleteListing(id) {
+    var one = 'listings?' + q({ select: MY_LISTING_COLUMNS, id: 'eq.' + id, limit: '1' });
+    var before = await request(one);
+    if (!before || !before.length) {
+      var e1 = new Error('这套房源不存在，或不属于当前账号，没法删除');
+      e1.code = 'LISTING_NOT_FOUND';
+      throw e1;
+    }
+    await del('listings', 'id=eq.' + encodeURIComponent(id));
+    var after = await request('listings?' + q({ select: 'id', id: 'eq.' + id, limit: '1' }));
+    if (after && after.length) {
+      var e2 = new Error('删除没有生效：数据库拒绝了这次操作（缺少删除权限）。请刷新后重试，仍不行请联系管理员');
+      e2.code = 'NO_ROWS_DELETED';
+      throw e2;
+    }
+    return before;
   }
 
   // 核验：只有管理员能改，服务端 RLS 会再挡一次
