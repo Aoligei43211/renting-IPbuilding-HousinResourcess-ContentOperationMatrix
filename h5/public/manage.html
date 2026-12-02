@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>我的房源</b><span>MANAGE · v2 · 1127</span></div>
+    <div class="brand"><b>我的房源</b><span>MANAGE · v3 · 1202</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -149,8 +149,8 @@
       } else if (act === 'del') {
         if (!confirm('删除后不可恢复，确定删除这套房源？')) return;
         b.disabled = true;
-        await A.deleteListing(id);
-        setStatus('已删除', 'ok');
+        var gone = await A.deleteListing(id);
+        setStatus('已删除（' + ((gone && gone[0] && gone[0].title) || '房源') + '），列表已刷新', 'ok');
       }
       await load();
     } catch (err) {

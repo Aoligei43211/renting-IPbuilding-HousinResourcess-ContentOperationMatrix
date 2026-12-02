@@ -283,8 +283,20 @@
     });
   }
 
+  // 删除必须看到返回行才算成功：PostgREST 在 RLS 把行全过滤掉时照样返回 204（空），
+  // 不报错。之前这里直接当成功 → 页面提示「已删除」，刷新后房源还在（2026-12-02 用户反馈）。
   function del(table, filter) {
-    return request(table + '?' + filter, { method: 'DELETE' });
+    return request(table + '?' + filter, {
+      method: 'DELETE',
+      headers: { 'Prefer': 'return=representation' }
+    }).then(function (rows) {
+      if (!rows || !rows.length) {
+        var err = new Error('没有删掉：这套房源可能不属于当前账号，或已被删除。请刷新后再确认');
+        err.code = 'NO_ROWS_DELETED';
+        throw err;
+      }
+      return rows;
+    });
   }
 
   function currentUser() {
@@ -308,12 +320,37 @@
     return p;
   }
 
-  // 我的房源：含未上架/待核验，发布管理要用全量
+  // 我的房源：含未上架/待核验，发布管理要用全量。
+  // 必须分页拉全：曾固定 limit=100，名下有 323 套时页面永远只显示 100 条 ——
+  // 删掉一套，第 101 套立刻补上来，「全部」还是 100，看起来就像「删了还在」（2026-12-02）。
+  var MY_LISTING_COLUMNS = [
+    'id', 'title', 'city', 'district', 'community_name', 'rooms', 'area', 'floor',
+    'price', 'price_unit', 'vertical', 'status', 'audit_status', 'audit_note', 'updated_at'
+  ].join(',');
+  var MY_LISTING_PAGE = 200;
+  var MY_LISTING_MAX = 2000;
+
   function myListings() {
     var u = currentUser();
     if (!u) return Promise.resolve([]);
-    return request('listings?' + q({ select: '*', owner_id: 'eq.' + u.id, order: 'updated_at.desc', limit: '100' }))
-      .then(function (r) { return r || []; });
+    var out = [];
+    function page(offset) {
+      return request('listings?' + q({
+        select: MY_LISTING_COLUMNS,
+        owner_id: 'eq.' + u.id,
+        order: 'updated_at.desc',
+        limit: String(MY_LISTING_PAGE),
+        offset: String(offset)
+      })).then(function (rows) {
+        rows = rows || [];
+        out = out.concat(rows);
+        if (rows.length === MY_LISTING_PAGE && out.length < MY_LISTING_MAX) {
+          return page(offset + MY_LISTING_PAGE);
+        }
+        return out;
+      });
+    }
+    return page(0);
   }
 
   // 我收到的咨询：个人房东的线索挂在 adm:城市 上，管理员要一起看

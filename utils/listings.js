@@ -142,11 +142,24 @@ async function getListing(id) {
 
 // 管理端：需要 building / evidence_no 等敏感列用于后台核验，故读全列。
 // 安全性由 RLS 保证（本人 / 本城管理员），不依赖前端白名单。
+// 分页拉全：曾固定 limit(100)，名下有 323 套时永远只看到 100 条，
+// 删掉一套第 101 套立刻补上 —— 用户会以为「删了还在」（2026-12-02 修）。
 async function myListings() {
   var uid = await currentUid();
   if (!uid) throw new Error('请先登录');
-  var rows = unwrap(await cloud.database.from('listings').select('*').order('created_at', { ascending: false }).limit(100));
-  return (rows || []).filter(function (l) { return l.owner_id === uid; });
+  var PAGE = 200;
+  var MAX_PAGES = 10;
+  var out = [];
+  for (var i = 0; i < MAX_PAGES; i++) {
+    var rows = unwrap(await cloud.database.from('listings').select('*')
+      .eq('owner_id', uid)
+      .order('updated_at', { ascending: false })
+      .range(i * PAGE, i * PAGE + PAGE - 1));
+    rows = rows || [];
+    out = out.concat(rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
 }
 
 // 上下架：任何登录用户均可操作本人房源（归属由 RLS 兜底，客户端只按 id 更新）。

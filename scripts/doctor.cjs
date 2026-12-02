@@ -1392,6 +1392,51 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
   else fail('手机端出片链路缺件', gaps.join('；'));
 })();
 
+// ---------- 房源删除：策略 + 前端不许把「0 行」当成功 ----------
+(function () {
+  var gaps = [];
+
+  // 云端曾经只有 SELECT/INSERT/UPDATE，没有 DELETE 策略 → RLS 静默过滤成 0 行、
+  // PostgREST 仍回 204，页面提示「已删除」而数据没动。必须有可重放的策略脚本。
+  var dpath = path.join(root, 'server', 'db', '2026-12-02-listing-delete-policy.sql');
+  if (fs.existsSync(dpath)) {
+    var ds = fs.readFileSync(dpath, 'utf8');
+    if (!/listings_owner_delete/.test(ds)) gaps.push('删除策略脚本缺少「房主删自己」的 listings_owner_delete');
+    if (!/listings_admin_delete/.test(ds)) gaps.push('删除策略脚本缺少「管理员删本城」的 listings_admin_delete');
+    if (!/FOR DELETE/.test(ds)) gaps.push('删除策略脚本没有 FOR DELETE');
+  } else {
+    gaps.push('server/db/2026-12-02-listing-delete-policy.sql 不存在（换环境重放会丢删除策略）');
+  }
+
+  var apath2 = path.join(root, 'h5', 'public', 'app.js');
+  if (fs.existsSync(apath2)) {
+    var asrc = fs.readFileSync(apath2, 'utf8');
+    if (!/function del\(table, filter\)[\s\S]{0,400}return=representation/.test(asrc)) {
+      gaps.push('app.js 的 del() 没带 return=representation（删 0 行也会被当成功）');
+    }
+    if (!/NO_ROWS_DELETED/.test(asrc)) gaps.push('app.js 没对「删除 0 行」抛错');
+    if (/owner_id: 'eq\.' \+ u\.id,[\s\S]{0,120}limit: '100'/.test(asrc)) {
+      gaps.push('myListings 又写死 limit 100（名下房源超过 100 套时删一套会被下一条顶上，看着像没删）');
+    }
+    if (!/MY_LISTING_PAGE/.test(asrc)) gaps.push('myListings 没有分页拉全量');
+  } else {
+    gaps.push('h5/public/app.js 不存在');
+  }
+
+  var lpath = path.join(root, 'utils', 'listings.js');
+  if (fs.existsSync(lpath)) {
+    var lsrc = fs.readFileSync(lpath, 'utf8');
+    if (!/function myListings[\s\S]{0,600}\.range\(/.test(lsrc)) {
+      gaps.push('小程序 myListings 没分页（同上，会漏房源）');
+    }
+  } else {
+    gaps.push('utils/listings.js 不存在');
+  }
+
+  if (!gaps.length) pass('房源删除闭环', '数据库有 DELETE 策略（房主 / 管理员）；前端删除必须看到返回行才算成功；我的房源分页拉全量');
+  else fail('房源删除链路有缺口', gaps.join('；'));
+})();
+
 // ---------- 输出 ----------
 (async function () {
   for (var i = 0; i < services.length; i++) {
