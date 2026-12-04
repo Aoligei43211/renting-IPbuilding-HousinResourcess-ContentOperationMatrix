@@ -35,6 +35,19 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 3. 解压后目录里应直接看到 `app.json`、`pages/`、`docs/`、`.git/`、`.workbuddy/`。
 4. 按 A 的第 3～5 步自检；`.git` 已在包里，`git log` 能看到完整历史，可直接继续提交并 push 回 Gitee。
 
+### B2. 换电脑 / 换手机（手机号登录即可，不用切回旧设备）
+
+用户明确要求：换设备后只凭手机号登录 WorkBuddy 就能看到任务，不依赖某一台电脑。做法：
+
+1. 新设备用**手机号 `18983760028`** 登录 WorkBuddy。
+2. 打开资料库 →「荷包找房小程序 · 存档」，就是本说明同目录的两个节点：源码 zip（`pJrYPSafR4RCHtDAO55rBD`）+ 本说明（`aa19RGE98ZjMIzyG3PVP32`）。**它们绑在 WorkBuddy 账号上，换设备登录即可见**。
+3. 下载最新 zip 解压到新设备任一目录，对 Agent 说：「读 `docs/RESTORE.md` 和 `.workbuddy/memory` 接着做荷包找房」。zip 内含完整 `.git` 与工作日志，进度不丢。
+4. 需要推送代码时，Gitee 仓库 `https://gitee.com/pocket-money-bag/hedong.git`（main），账号即手机号 `18983760028`。
+   - **密码不在云端任何文档里**（安全考虑）：它只存在原电脑的 Git 凭证库，新设备需重新输一次，或改用 Gitee 私人令牌（`git clone` / `push` 时用令牌代替密码，更安全）。
+   - 新设备 push 前先 `npm install && npm run hooks:install`，pre-push 钩子会自动跑 `npm test` + `doctor` 校验。
+
+> **跨设备真正的保障是这两样**：① 资料库这两个节点（绑 WorkBuddy 账号，手机号登录即可见）；② WorkBuddy 服务端的对话历史（换设备后 Agent 可检索到本项目过往对话）。本机 `~/.workbuddy/.../MEMORY.md` 是本地文件、不跨设备，仅本机跨项目用。**账号密码不写入任何云端文档或记忆**，只留本机凭证库。新设备登录后，对 Agent 说「从资料库调取荷包找房的恢复说明和源码存档」即可。
+
 ### C. 恢复后确认「确实是这份代码」
 
 看页面徽标（真机或模拟器右上角），最新一版应为：
