@@ -12,7 +12,7 @@
   <header class="page">
     <div class="brand"><b>发布房源</b><span>PUBLISH</span></div>
     <div class="hd-auth" data-hd-auth></div>
-    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v14 · 1128</span>
+    <span style="font-size:11px;color:var(--muted);margin-right:8px" id="ver">v15 · 1204</span>
   </header>
 
   <div id="gate"></div>
@@ -165,7 +165,7 @@
       try { return localStorage.getItem('hd_publisher') || 'landlord'; } catch (e) { return 'landlord'; }
     })(),
     facilities: [],
-    images: [],         // [{path, url}]
+    images: [],         // [{path, url, fp:{s,p}}] —— fp 为图片内容指纹，用于同一套房源判重
     geo: null           // {lat, lng}：只用于按地铁站距离排序，不展示
   };
 
@@ -376,9 +376,11 @@
     setStatus('正在上传 ' + files.length + ' 张图片…');
     try {
       for (var i = 0; i < files.length; i++) {
+        // 先算内容指纹（同一套图换账号/换时间再传也认得出），再上传；指纹失败不影响发布
+        var fp = await A.imageFingerprint(files[i]);
         var path = await A.uploadImage(files[i], user.id, state.images.length + i);
         var map = await A.signedUrls([path]);
-        state.images.push({ path: path, url: map[path] || '' });
+        state.images.push({ path: path, url: map[path] || '', fp: fp });
         renderThumbs();
       }
       setStatus('图片已上传', 'ok');
@@ -442,7 +444,9 @@
       price_valid: $('fPriceValid').value,
       agency_name: $('fAgencyName').value.trim(),
       agent_name: $('fAgentName').value.trim(),
-      images: state.images.map(function (i) { return i.path; })
+      images: state.images.map(function (i) { return i.path; }),
+      // 内容指纹与 images 顺序一一对应；无指纹的项填 {s:'',p:''} 由数据库退回路径判重
+      image_fps: state.images.map(function (i) { return i.fp || { s: '', p: '' }; })
     };
     if (payload.evidence_type === 'verify_code') payload.verify_code = payload.evidence_no;
     return payload;
@@ -492,9 +496,12 @@
     selSet('fMoveIn', l.move_in);
     // 图片：路径回填 + 换签名链接才能显示
     var paths = A.parseJsonArray(l.images);
+    var fps = A.parseJsonArray(l.image_fps);
     if (paths.length) {
       var map = await A.signedUrls(paths.slice(0, 6));
-      state.images = paths.slice(0, 6).map(function (p) { return { path: p, url: map[p] || '' }; });
+      state.images = paths.slice(0, 6).map(function (p, i) {
+        return { path: p, url: map[p] || '', fp: fps[i] || { s: '', p: '' } };
+      });
       renderThumbs();
     }
     $('btnSubmit').textContent = '保存修改，重新核验';
@@ -567,6 +574,7 @@
         agent_name: p.agent_name,
         price_valid_until: p.price_valid,
         images: JSON.stringify(p.images || []),
+        image_fps: JSON.stringify(p.image_fps || []),
         videos: '[]',
         truth_pledged: true,
         show_phone: false,
@@ -593,9 +601,10 @@
     } catch (e) {
       btn.disabled = false;
       var msg = (e && e.message) || '请稍后重试';
-      if (/listings_evidence_type_chk/.test(msg)) msg = '凭证类型不合法，请重新选一次（旧页面的「[object Object]」就是这个原因）';
+      if (/同一套房源|重复发布|重复上架/.test(msg)) msg = '这套房源的图片已由另一条房源上架——同一套房只能发布一条，以先上架的为准。请改用自己的真实房源图（原房源下架后可再发）';
+      else if (/listings_evidence_type_chk/.test(msg)) msg = '凭证类型不合法，请重新选一次（旧页面的「[object Object]」就是这个原因）';
       else if (/listings_approved_truth_chk/.test(msg)) msg = '上架前必须补齐凭证与价格有效期，请填写后重试';
-      setStatus('发布失败：' + msg, 'err');
+      setStatus((editId ? '保存失败：' : '发布失败：') + msg, 'err');
     }
   };
 

@@ -333,6 +333,9 @@ Page({
     }
     this.setData({ loading: true, error: '' });
     try {
+      // 图片内容指纹与 imagePaths / imgs 顺序一一对应，随房源提交用于「同一套房源」判重。
+      // 指纹失败会自动降级为空串，由数据库退回路径判重，不挡发布。
+      var imageFps = await listings.fingerprintImages(this.data.imagePaths);
       var imgs = await listings.uploadMedia(this.data.imagePaths, 'image');
       var vids = await listings.uploadMedia(this.data.videoPaths, 'video');
       var voice = this.data.voicePath ? (await listings.uploadMedia([this.data.voicePath], 'voice'))[0] : '';
@@ -353,6 +356,7 @@ Page({
         });
       }
       var payload = this.buildPayload({ images: imgs, videos: vids, voice: voice, evidence: evidenceImgs });
+      payload.image_fps = imageFps;
       var row = await listings.createListing(payload);
       // 记住这次选的发布身份，首页「发布与管理房源」显示当前身份用
       try { wx.setStorageSync('lastPublisherType', payload.publisher_type); } catch (err) {}

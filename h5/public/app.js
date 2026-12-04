@@ -755,6 +755,31 @@
     return path;
   }
 
+  // 图片内容指纹：{s: SHA-256, p: dHash16}，与图片顺序一一对应，随房源提交用于「同一套房源」判重。
+  // 精确指纹读文件字节；感知指纹用 canvas 解码到 9x8 灰度。任一步失败都降级为空串，
+  // 由数据库退回到「图片路径」判重，绝不让指纹计算失败挡住发布。
+  async function imageFingerprint(file) {
+    var out = { s: '', p: '' };
+    if (!file) return out;
+    var fp = global.HD && global.HD.fingerprint ? global.HD.fingerprint : null;
+    if (!fp) return out;
+    try {
+      var buf = await file.arrayBuffer();
+      out.s = fp.sha256Hex(new Uint8Array(buf));
+    } catch (e) { /* 读字节失败：只退感知指纹 */ }
+    try {
+      var bmp = await createImageBitmap(file);
+      var cv = document.createElement('canvas');
+      cv.width = 9; cv.height = 8;
+      var ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0, 9, 8);
+      var data = ctx.getImageData(0, 0, 9, 8).data;
+      out.p = fp.dHashFromRGBA(data, 9, 8);
+      if (bmp.close) bmp.close();
+    } catch (e) { /* 某些浏览器禁 canvas：只退精确指纹 */ }
+    return out;
+  }
+
   // 行数统计（上限 1000，够看概览；需要精确计数应走数据库聚合）
   async function count(table, filter) {
     var rows = await request(table + '?select=id&limit=1000' + (filter ? '&' + filter : ''));
@@ -885,6 +910,7 @@
     imageBlobUrl: objectUrlOf,
     imageError: imageError,
     uploadImage: uploadImage,
+    imageFingerprint: imageFingerprint,
     count: count,
     esc: esc,
     parseJsonArray: parseJsonArray,

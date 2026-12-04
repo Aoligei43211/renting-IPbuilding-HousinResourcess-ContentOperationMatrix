@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header class="page">
-    <div class="brand"><b>房源核验</b><span>AUDIT · v3 · 1127</span></div>
+    <div class="brand"><b>房源核验</b><span>AUDIT · v4 · 1204</span></div>
     <div class="hd-auth" data-hd-auth></div>
   </header>
 
@@ -301,7 +301,8 @@
     } catch (err) {
       b.disabled = false;
       var msg = (err && err.message) || '';
-      if (/listings_approved_truth_chk/.test(msg)) msg = '真实性承诺 / 凭证 / 价格有效期 / 发布者身份未填齐，无法上架';
+      if (/同一套房源|重复上架/.test(msg)) msg = '上架失败：这套图片已由另一条房源上架，同一套房只能上架一条（以先上架者为准）。请把本条驳回';
+      else if (/listings_approved_truth_chk/.test(msg)) msg = '真实性承诺 / 凭证 / 价格有效期 / 发布者身份未填齐，无法上架';
       setStatus('操作失败：' + msg, 'err');
     }
   });

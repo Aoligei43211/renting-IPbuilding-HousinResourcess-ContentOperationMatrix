@@ -2,7 +2,7 @@
   <view class="pub-head">
     <view class="pub-title-row">
       <text class="pub-title">把房源发到具体小区</text>
-      <text class="pub-ver">v11 · 1127</text>
+      <text class="pub-ver">v12 · 1204</text>
     </view>
     <text class="pub-sub">图片 / 视频 / 文字 / 语音都挂到小区上；发布前自动过合规自检</text>
   </view>

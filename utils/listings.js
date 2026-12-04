@@ -7,6 +7,7 @@ const video = require('./video.js');
 const compliance = require('./compliance.js');
 const policy = require('./listing-policy.js');
 const SCHEMA = require('../data/listing-schema.js');
+const FP = require('./image-fingerprint.js');
 
 // ===== 公开读列白名单（隐私硬边界）=====
 // 用户明确要求：找房端隐藏「楼栋号 / 联系方式 / 凭证编号」。RLS 只过滤行、不过滤列，
@@ -266,6 +267,39 @@ async function updatePrice(id, price, priceUnit) {
   return rows[0];
 }
 
+// 图片内容指纹：{s: SHA-256, p: dHash16}，与图片顺序一一对应，随房源提交用于「同一套房源」判重。
+// 精确指纹读本地文件字节；感知指纹用离屏 canvas 解码到 9x8。任何一步失败都降级为空串，
+// 由数据库退回「图片路径」判重，绝不让指纹计算挡住发布（老机型/基础库低版本也能发）。
+async function fingerprintImages(tempPaths) {
+  var out = [];
+  if (!tempPaths || !tempPaths.length) return out;
+  var fs = wx.getFileSystemManager();
+  for (var i = 0; i < tempPaths.length; i++) {
+    var fp = { s: '', p: '' };
+    var p = tempPaths[i];
+    try {
+      var ab = fs.readFileSync(p);
+      fp.s = FP.sha256Hex(ab instanceof Uint8Array ? ab : new Uint8Array(ab));
+    } catch (e) { /* 读字节失败：只退感知指纹 */ }
+    try {
+      if (wx.createOffscreenCanvas) {
+        var cv = wx.createOffscreenCanvas({ type: '2d', width: 9, height: 8 });
+        var img = cv.createImage();
+        await new Promise(function (resolve, reject) {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = p;
+        });
+        var ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0, 9, 8);
+        fp.p = FP.dHashFromRGBA(ctx.getImageData(0, 0, 9, 8).data, 9, 8);
+      }
+    } catch (e) { /* 离屏 canvas 不可用：只退精确指纹 */ }
+    out.push(fp);
+  }
+  return out;
+}
+
 // 发布房源：发布前必须过确定性合规扫描，硬红线直接阻断
 async function createListing(payload) {
   await ensureLogin();
@@ -328,6 +362,8 @@ async function createListing(payload) {
     description: fullDescription,
     disclosure: check.disclosure,
     images: JSON.stringify(payload.images || []),
+    // 图片内容指纹，与 images 顺序一一对应；无指纹项 {s:'',p:''} 由数据库退回路径判重
+    image_fps: JSON.stringify(payload.image_fps || []),
     videos: JSON.stringify(payload.videos || []),
     voice: payload.voice || '',
     // 发布先进待核验，管理员通过后才公开（status + audit_status 双门槛）
@@ -507,6 +543,7 @@ module.exports = {
   auditListing: auditListing,
   createListing: createListing,
   uploadMedia: uploadMedia,
+  fingerprintImages: fingerprintImages,
   resolveMedia: resolveMedia,
   parsePaths: parsePaths,
   contactPublisher: contactPublisher,

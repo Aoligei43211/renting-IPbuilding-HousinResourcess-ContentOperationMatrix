@@ -24,6 +24,7 @@
 | 15 | [`2026-11-27-offline-back-to-audit.sql`](./2026-11-27-offline-back-to-audit.sql) | 下架即回待核验：新增 `listings_offline_to_pending()` / `trg_listings_offline_review`（published→offline 时 audit_status 回 pending、清空审核留痕，管理员同样受约束），并把存量 `offline+approved` 房源补进待核验队列；上架仍要走审核 | 是 | 脚本 1 的 BEFORE UPDATE 触发器链；脚本 13 的 `listings_publish_gate` |
 | 16 | [`2026-11-28-account-admin.sql`](./2026-11-28-account-admin.sql) | 账号启停前台化：新增 `admin_list_accounts(p_query)`（以 `auth.users` 为主表，FULL JOIN `profiles`，含角色/启停/房源数/最近登录）；`set_user_status` / `set_user_role` 改为**缺档案自动补建**（`consumer`），不再报「成员不存在」；`can_publish()` 对网关匿名身份（`auth.uid()='anon'`）返回 false | 是 | 脚本 13/14 的 `can_publish()`、`app_role()`、`profiles`、`auth.users.phone_number`、`norm_cn_phone()` |
 | 17 | [`2026-12-02-listing-delete-policy.sql`](./2026-12-02-listing-delete-policy.sql) | 房源删除策略：补 `listings_owner_delete`（本人）与 `listings_admin_delete`（owner / city_admin 管辖城市）。此前 `listings` **没有 DELETE 策略**，DELETE 被 RLS 静默过滤成 0 行、PostgREST 仍返回 204，前端当成功 → 「提示已删除，刷新还在」 | 是 | 脚本 1 的 `lst_is_admin()` / `lst_scope_city()`、`auth.uid()` |
+| 18 | [`2026-12-04-listing-unique-image.sql`](./2026-12-04-listing-unique-image.sql) | 同一套房源唯一：新增 `listings.image_fps` 内容指纹（SHA-256 精确 + dHash 感知），新增 `listing_image_conflict` 判重函数与 `trg_listings_unique_image_ins/upd` 触发器。任一同图房源已上架（published+approved）时，重复发布/上架被拒（以先上架者为准）；下架/删除自动释放。存量无指纹房源用图片路径兜底 | 是 | 脚本 1/13 的 BEFORE UPDATE 触发器链（本触发器字典序排最后） |
 
 ## 云端环境（唯一一套）
 

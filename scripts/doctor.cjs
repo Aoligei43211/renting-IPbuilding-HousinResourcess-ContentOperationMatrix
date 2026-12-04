@@ -295,7 +295,7 @@ if (!/audit_status:\s*'approved'[\s\S]{0,180}status:\s*'published'/.test(h5Audit
 if (!/l\.status !== 'offline' \|\| l\.audit_status !== 'approved'/.test(h5AuditSrc2)) {
   batchGaps.push('批量上架没挡住未通过的房源');
 }
-if (!/AUDIT · v3 · 1127/.test(h5AuditSrc2)) batchGaps.push('核验页徽标没升到 v3');
+if (!/AUDIT · v[3-9] ·/.test(h5AuditSrc2)) batchGaps.push('核验页徽标没升到 v3 及以上');
 if (!batchGaps.length) pass('后台支持批量核验与上下架', '勾选/全选 + 通过/驳回/下架/上架；逐条 PATCH 失败隔离，预检与数据库 CHECK 同口径');
 else fail('批量核验缺件', batchGaps.join('；'));
 
@@ -1439,6 +1439,72 @@ else info('未检测到 ffmpeg', '零成本档仍可产分镜/封面/SRT，成�
 
   if (!gaps.length) pass('房源删除闭环', '数据库有 DELETE 策略（房主 / 管理员）；前端按「删前在、删后没」确认终态，删不掉就报错；我的房源分页拉全量');
   else fail('房源删除链路有缺口', gaps.join('；'));
+})();
+
+// ---------- 同一套房源唯一：图片内容指纹 + 数据库双向闸门 ----------
+(function () {
+  var gaps = [];
+
+  // 数据库迁移：列 + 判重函数 + 两个触发器（INSERT 挡发布 / UPDATE 挡上架）
+  var sqlPath = path.join(root, 'server', 'db', '2026-12-04-listing-unique-image.sql');
+  if (fs.existsSync(sqlPath)) {
+    var sql = fs.readFileSync(sqlPath, 'utf8');
+    if (!/ADD COLUMN image_fps/.test(sql)) gaps.push('迁移脚本没加 listings.image_fps 列');
+    if (!/listing_image_conflict/.test(sql)) gaps.push('迁移脚本缺判重函数 listing_image_conflict');
+    if (!/listing_dhash_dist[\s\S]{0,200}bit_count/.test(sql)) gaps.push('缺感知指纹汉明距离（dHash + bit_count）');
+    if (!/trg_listings_unique_image_ins[\s\S]{0,200}BEFORE INSERT/.test(sql)) gaps.push('缺 INSERT 触发器（挡重复发布）');
+    if (!/trg_listings_unique_image_upd[\s\S]{0,200}BEFORE UPDATE/.test(sql)) gaps.push('缺 UPDATE 触发器（挡重复上架）');
+    if (!/status = 'published'[\s\S]{0,120}audit_status = 'approved'/.test(sql)) gaps.push('判重没限定 published+approved（下架应释放占用）');
+    if (!/f->>'s'[\s\S]{0,200}g->>'s'/.test(sql)) gaps.push('判重没比精确指纹 SHA-256');
+  } else {
+    gaps.push('server/db/2026-12-04-listing-unique-image.sql 不存在（换环境重放会丢唯一性闸门）');
+  }
+
+  // 台账登记（顺序 18）
+  var dbReadme = read('server/db/README.md');
+  if (dbReadme.indexOf('2026-12-04-listing-unique-image.sql') < 0) {
+    gaps.push('执行台账 server/db/README.md 没登记脚本 18');
+  }
+
+  // 共用指纹算法必须在两个 selftest 里被覆盖，且纳入 npm test
+  var pkgTest = (function () { try { return JSON.parse(read('package.json')).scripts.test; } catch (e) { return ''; } })();
+  if (!/image-fingerprint-selftest/.test(pkgTest) || !/listing-unique-selftest/.test(pkgTest)) {
+    gaps.push('npm test 没纳入指纹/判重自检');
+  }
+  if (!exists('utils/image-fingerprint.js')) gaps.push('双端共用指纹算法模块缺失');
+
+  // H5：上传算指纹、提交带 image_fps、编辑回填、错误提示
+  var hp = read('h5/public/publish.html');
+  if (!/imageFingerprint\(files\[i\]\)/.test(hp)) gaps.push('H5 上传图片时没算内容指纹');
+  if (!/image_fps: JSON\.stringify\(p\.image_fps/.test(hp)) gaps.push('H5 提交没带 image_fps');
+  if (!/parseJsonArray\(l\.image_fps\)/.test(hp)) gaps.push('H5 编辑回填没读 image_fps（会丢指纹）');
+  if (!/同一套房源/.test(hp)) gaps.push('H5 没翻译唯一性冲突错误');
+  var ha = read('h5/public/app.js');
+  if (!/async function imageFingerprint/.test(ha) || !/imageFingerprint: imageFingerprint/.test(ha)) {
+    gaps.push('H5 app.js 没导出 imageFingerprint');
+  }
+
+  // 小程序：算指纹 + 提交 + 错误提示
+  var lp = read('utils/listings.js');
+  if (!/function fingerprintImages/.test(lp)) gaps.push('小程序缺 fingerprintImages');
+  if (!/image_fps: JSON\.stringify\(payload\.image_fps/.test(lp)) gaps.push('小程序提交没带 image_fps');
+  var pp = read('pages/publish/publish.js');
+  if (!/fingerprintImages\(this\.data\.imagePaths\)/.test(pp)) gaps.push('小程序发布页没算图片指纹');
+  if (!/payload\.image_fps = imageFps/.test(pp)) gaps.push('小程序发布页没把指纹放进 payload');
+  var cp = read('utils/cloud.js');
+  if (!/同一套房源/.test(cp)) gaps.push('小程序没翻译唯一性冲突错误');
+
+  // build-h5 必须把指纹模块打进浏览器包，否则 H5 端 fingerprint 为空
+  var bh = read('scripts/build-h5.cjs');
+  if (!/utils\/image-fingerprint\.js/.test(bh)) gaps.push('build-h5.cjs 没打包指纹模块（H5 端会静默无指纹）');
+  var core = read('h5/public/hd-core.js');
+  if (!/sha256Hex/.test(core) || !/dHashFromRGBA/.test(core)) gaps.push('hd-core.js 未含指纹算法，需重跑 npm run build:h5');
+
+  if (!gaps.length) {
+    pass('同一套房源唯一', '图片内容指纹（SHA-256 精确 + dHash 感知）随房源提交；发布/上架双触发器拦截，以先上架者为准，下架释放；双端一致、存量路径兜底');
+  } else {
+    fail('同一套房源唯一链路有缺口', gaps.join('；'));
+  }
 })();
 
 // ---------- 输出 ----------

@@ -29,6 +29,9 @@ function explainCloudError(e) {
   if (/ERR_FAILED|request:fail|net::|uploadFile/i.test(msg)) {
     return '文件上传失败。请确认：① 手机网络正常（可切 4G/WiFi 试）；② uploadFile 合法域名含 https://mp-api.app.workbuddy.host（若小程序已授权第三方平台代开发，此栏由平台配置、个人无法修改，可跳过此项）；③ 配置后需重新编译并重新扫码。（' + msg + '）';
   }
+  if (/同一套房源|重复发布|重复上架/.test(msg)) {
+    return '这套房源的图片已由另一条房源上架——同一套房只能发布一条，以先上架的为准。请改用自己的真实房源图（原房源下架后可再发）。';
+  }
   if (/listings_approved_truth_chk/.test(msg)) {
     return '通过核验还差真实性材料：真实性承诺 + 凭证类型 +（凭证编号或凭证图片）+ 价格有效期 + 发布身份，缺一项数据库就会拒绝上架。请先在核验详情里点「编辑信息」补全后再通过。（' + msg + '）';
   }
