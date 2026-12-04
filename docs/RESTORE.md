@@ -54,7 +54,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 ## 3. 下次开工，先跟 Agent 说这一句
 
-> 打开 `C:\Users\Administrator\WorkBuddy\2026-11-20-14-19-32` 这个目录继续做荷包找房小程序，先读 `.workbuddy/memory` 和 `docs/RESTORE.md` 了解进度。
+> 打开源码所在目录（本机当前为 `C:\Users\Administrator\WorkBuddy\2026-12-04-09-30-03`；若从 zip 恢复到别处，以实际解压目录为准）继续做荷包找房小程序，先读 `.workbuddy/memory` 和 `docs/RESTORE.md` 了解进度。
 
 同一目录打开时，`.workbuddy/memory/YYYY-MM-DD.md` 会自动进入上下文；换目录或换电脑时，靠 zip 里的这一份。
 
@@ -62,11 +62,11 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 
 | 项 | 值 |
 |---|---|
-| 快照日期 | 2026-12-02 |
+| 快照日期 | 2026-12-04 |
 | 快照提交 | 以 zip 内 `.git` 为准：解压后 `git log -1` 即当天主线 HEAD |
-| 页面数 | 小程序 14 页 · H5 13 个 html（12 个功能页 + 登录自检；地图找房已从 H5 撤掉） |
-| 自测 | 抖音 55 · 多平台 30 · 视频 71 · 运维 26 · 路由 9（共 191）· places 11 · 文档 76 · SQL 台账 8 · 手机出片 26 · 预检 86 |
-| 云端脚本 | 17 个（台账见 `server/db/README.md`；脚本 3 商业化纯结构预留尚未执行，其余均已执行） |
+| 页面数 | 小程序 14 页 · H5 14 个 html（13 个功能页 + 登录自检；地图找房已从 H5 撤掉） |
+| 自测 | 抖音 55 · 多平台 30 · 视频 71 · 运维 26 · 路由 9（共 191）· places 11 · 文档 76 · SQL 台账 8 · 手机出片 26 · 指纹算法 5 · 房源判重 6 · 预检 87 |
+| 云端脚本 | 18 个（台账见 `server/db/README.md`；脚本 3 商业化纯结构预留尚未执行，其余均已执行） |
 | H5 登录 | 手机号 + 短信验证码（主，微信内可用）；微信扫码仅电脑端 |
 | 发布口径 | 任何登录用户可发 → 待审核 → 管理员通过才上架（脚本 13） |
 | 文案台权限 | 仅主管理员（H5 页面门禁 + `/api/llm` 只放 owner + 小程序 isOwner） |
@@ -75,6 +75,18 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 | 发布身份 | 登录不选身份；发布时按赛道选（出租 4 类 / 出售 5 类，含「房东直售」），选过一直沿用 |
 | 合租 / 整租 | 房源表没有独立字段，按 `rooms` 推导：`合租单间/主卧独卫/次卧/厅卧` = 合租，`一室~四室及以上` = 整租。发布页有「出租方式」两个按钮，点一下就把户型选项换成对应那组（2026-11-29 补上「合租单间」这个取值，之前导入的 323 套全是它，既选不中也筛不出） |
 | 房源删除 | 数据库有两条 DELETE 策略：`listings_owner_delete`（本人）、`listings_admin_delete`（owner/city_admin 管本城）。**缺策略时 RLS 会把 DELETE 静默过滤成 0 行、接口照样返回 204**，前端因此曾误报「已删除」（2026-12-02 补脚本 17 + 前端 `return=representation` 校验）。「我的房源」按 200 条一页拉全量（名下 323 套不再只显示 100 条） |
+| 房源图片唯一 | 同一套房源（同一套图片）只能存在一条上架房源，先上架者占用；脚本 18 的触发器在「发布（INSERT）」和「上架（UPDATE→published+approved）」两处拦截，下架/删除自动释放。判重 = SHA-256 精确指纹 或 dHash 汉明距离 ≤6 或 存量图片路径相同。指纹随房源存 `image_fps`（JSON，与 images 顺序对齐）。无指纹的老房源靠图片路径兜底 |
+
+### 2026-12-04 本轮变更（房源图片唯一）
+
+- **需求**：同一张房间图 / 同一套房间图，只能发一次合租或一次整租房源；售房同样只能发一次。同一套房不能有两个房源，以先上架者为准，后发的既不能上架也不能再发布。
+- **口径确认（用户拍板）**：精确指纹 + 感知哈希两者结合；占用时机 = **审核上架才占用**（多条可同时待审核，谁先上架谁占）；下架/删除**释放**占用（图片可被别人重新发布）；**H5 + 小程序双端**都要算指纹；SQL 由 Agent 连云端执行。
+- **指纹算法** `utils/image-fingerprint.js`（纯 JS、双端共用）：SHA-256 精确指纹（自实现，不依赖 Web Crypto，小程序可用）+ dHash 64 位感知指纹（9×8 缩放取相邻灰度差，汉明距离 ≤6 判为同图）。自检 `scripts/image-fingerprint-selftest.cjs` 5 项通过。
+- **数据库脚本 18** `server/db/2026-12-04-listing-unique-image.sql`（**已在生产执行**）：新增 `listings.image_fps` 列；`listing_jsonb_array()`（坏 JSON 降级空数组）、`listing_dhash_dist()`（PG17 `bit_count` + hex→bit XOR）、`listing_image_conflict()`（SECURITY DEFINER，只认 `published+approved` 为占用）；两个触发器 `trg_listings_unique_image_ins` / `_upd` 在发布/上架时拦重复。PostgreSQL 17 验证位运算可用。
+- **双端前端**：上传图片时算指纹随房源提交（`image_fps`）；编辑回填读回指纹；发布/审核的错误提示把 23514 唯一性冲突翻译成人话。`h5/public/hd-core.js` 由 `npm run build:h5` 重建（指纹模块已打进包）。
+- **端到端验证**（只读 + 临时房源，已清理）：用已上架房源 #12 的图片路径插新房源 → 被触发器拦截；全新图片 → 正常插入（id 341）后删除；测试房源 0 条残留，总数回到 321。
+- **回归测试**：`scripts/listing-unique-selftest.cjs` 6 项（含下架释放）已纳入 `npm test`；doctor 加「房源唯一性闭环」断言组，预检 87 passed / 0 failed。
+- **徽标**：H5 发布页 v15 · 1204、H5 房源核验 v4 · 1204、小程序发布页 v12 · 1204（`docs/DEVICE-TEST.md` 对照表 + 真机用例 53~55 同步）。
 
 ### 2026-11-26 本轮变更（都已上线）
 
@@ -98,7 +110,8 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 - **江北、渝北并入两江新区**：重庆只保留 9 个区，地名清单把原江北（观音桥 / 江北嘴 / 五里店 / 寸滩 / 铁山坪 / 郭家沱 / 石马河 / 大石坝 / 华新街 / 北滨路）与原渝北（鸳鸯 / 金山 / 天宫殿 / 人和 / 翠云 / 大竹林 / 礼嘉 / 鱼嘴 / 复盛 / 冉家坝 / 龙头寺 / 照母山 / 龙溪 / 回兴 / 两路）合到「两江新区」共 31 条，另补金山商业中心 / 重庆大剧院 / 礼嘉智慧公园。老房源 `district` 仍写着「江北 / 渝北」的，选两江新区时自动带上（`DISTRICT_GROUPS`），不会消失。
 - **出售身份保留「房东直售」**：用户明确要求保留，个人业主卖房只有这个出口。doctor 加断言防止以后被删（`propNames` 必须含房东直售、且未被标 hidden）。
 - **积分消耗口径不动**：H5 详情页仍是「我要咨询」留资、不直接放电话；看联系方式扣 20 分只在**小程序**内由 `spend_points_for_contact` 执行。两端不各搞一套，H5 保持现状。
-- **线上已覆盖**：`npm run build:h5` + 发布 `h5/`（`startCmd = node server.js`，上传后根目录就是 h5），链接不变 `https://baokuan-copy-gen.app.workbuddy.host/?sharecode=6JZSMX4VQU`；发布后已跑 `npm run card:fix` 把应用卡 localDir 改回工程根目录。
+- **线上已覆盖**：`npm run build:h5` + 发布 `h5/`（`startCmd = node server.js`，上传后根目录就是 h5）；发布后已跑 `npm run card:fix` 把应用卡 localDir 改回工程根目录。
+- **2026-12-04 分享码换发**：从旧目录恢复到新目录后重新发布，平台换发了新码 `4S6T5XB2KS`，旧码 `6JZSMX4VQU` 已失效（403）。域名不变。当前有效链接：`https://baokuan-copy-gen.app.workbuddy.host/?sharecode=4S6T5XB2KS`。**H5 端一律从当前 URL 读 sharecode（app.js 的 `SHARE`、video.html 的 `shareSuffix` / 产物链接），不写死**；`hd-config.js` 的 `video.shareCode` 由 `video-service.config.js` 经 build-h5 生成，仅给小程序端 / 无 URL 场景兜底，换码时改 `video-service.config.js` 再 `npm run build:h5` 即可。
 
 #### 2026-11-27 晚补 2：房源数据包本地固化 + 一键上架
 
@@ -265,7 +278,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。
 2. **分佣结算**——涉及资质与资金合规，当前只记贡献值与积分，钱走线下或持牌渠道。
 3. **小程序码 / 海报**——生成时把 `share_code` 写进 `scene`，让线下扫码也能归因（H5 用链接 + 邀请码手动绑定）。
-4. ~~`server/video` 未部署~~ ✅ 2026-11-26 已发布（`https://baokuan-copy-gen.app.workbuddy.host/?sharecode=6JZSMX4VQU`），H5 同端口挂载。
+4. ~~`server/video` 未部署~~ ✅ 已发布，H5 同端口挂载；当前链接 `https://baokuan-copy-gen.app.workbuddy.host/?sharecode=4S6T5XB2KS`（2026-12-04 换发，旧码 6JZSMX4VQU 已失效）。
 5. ~~`bootstrap_codes.code` 明文列清理~~ ✅ 2026-11-25 已完成（脚本 2 Part 6）：明文归零、`REDACTED-` 占位、列级 SELECT 已撤销。
 6. **站名/地名只覆盖部分城市**：`data/places.js` 重庆做到区级，其他城市只有常用片区；补词表时只改这一个文件，H5 重新 `npm run build:h5` 即可。
 7. **H5 站名筛选是文本匹配**：房源表没有站点字段，选「观音桥」只命中标题/小区名/描述里写了观音桥的房源。距离排序用的是房源 `lat/lng`，**房源没标位置就算不出来**，这类会排最后并计数提示。

@@ -582,7 +582,11 @@
     var id = job.id;
     var tok = (window.HD_CONFIG && HD_CONFIG.video && HD_CONFIG.video.apiToken) || '';
     // 产物接口也要鉴权：链接里必须带 token，否则点开就是一行 {"error":"未授权…"} 的裸 JSON
-    var q = '?sharecode=' + encodeURIComponent((window.HD_CONFIG.video && HD_CONFIG.video.shareCode) || '') +
+    // sharecode 优先从当前 URL 读（发布工具可能换码，写死会失效），HD_CONFIG 仅兜底
+    var sc = '';
+    try { sc = new URLSearchParams(location.search).get('sharecode') || ''; } catch (e) { sc = ''; }
+    if (!sc) sc = (window.HD_CONFIG && HD_CONFIG.video && HD_CONFIG.video.shareCode) || '';
+    var q = '?sharecode=' + encodeURIComponent(sc) +
       (tok ? '&token=' + encodeURIComponent(tok) : '');
     var links = [];
     if (job.artifacts) {

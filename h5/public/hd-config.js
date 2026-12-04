@@ -7,6 +7,6 @@ window.HD_CONFIG = {
   "reviewMode": true,
   "video": {
     "apiToken": "jYZiFGD9q2xLGzq-WfbFLHo3xc3dL6kC",
-    "shareCode": "6JZSMX4VQU"
+    "shareCode": "4S6T5XB2KS"
   }
 };
