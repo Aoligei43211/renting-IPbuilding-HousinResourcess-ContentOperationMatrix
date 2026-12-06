@@ -23,7 +23,9 @@
   var CLOUD_KEYS = ['code', 'state', 'provider'];
   var RETURN_KEY = 'hd_return';
   var PW_KEY = 'hd_phone_pw';
-  var DB = String(cfg.endpoint || '').replace(/\/+$/, '') + '/.cloud/database/rest/';
+  // browserEndpoint 为空串 = 同源代理（见 h5/server.js 的 /.cloud/* 转发）
+  var EP = (cfg.browserEndpoint === undefined) ? String(cfg.endpoint || '') : String(cfg.browserEndpoint || '');
+  var DB = String(EP || '').replace(/\/+$/, '') + '/.cloud/database/rest/';
 
   var state = {
     ready: false,
@@ -80,11 +82,11 @@
   (function init() {
     var factory = window.WorkBuddyCloud && window.WorkBuddyCloud.createWorkBuddyCloud;
     if (!factory) { initError = '云端 SDK 未加载'; return; }
-    if (!cfg.endpoint || !cfg.publishableKey) { initError = '云端未配置'; return; }
+    if ((!EP && !cfg.endpoint) || !cfg.publishableKey) { initError = '云端未配置'; return; }
     if (!cfg.oauthRelayBaseUrl) { initError = '缺少登录中继地址'; return; }
     try {
       cloud = factory({
-        endpoint: cfg.endpoint,
+        endpoint: String(EP || '').replace(/\/+$/, '') || location.origin,
         oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
         publishableKey: cfg.publishableKey
       });

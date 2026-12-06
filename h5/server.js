@@ -223,6 +223,57 @@ var CLOUD = loadCloudCfg();
 // 城市管理员也不再放行 —— 零算力模板本身是生产资产，不进公共分发范围。
 var ADMIN_ROLES = ['owner'];
 
+// ---------- 同源代理 /.cloud/* → 云服务 ----------
+// 为什么要代理（2026-12-06）：云服务的 publishableKey 绑定了「应用预留域名」，
+// 服务端按 Origin 精确匹配（换个发布域名就 403 origin is not allowed）。
+// 浏览器直连云端点 = 把站点焊死在某个域名上，一换域名登录/房源全废。
+// 改为页面只请求「自己域名 + /.cloud/**」，由本进程带 x-wb-webapp-access-key 转发，
+// 服务端请求不带 Origin，不受域名白名单影响 —— 以后换几次发布域名都不用改代码。
+var CLOUD_PROXY_HEADERS = ['authorization', 'content-type', 'accept', 'prefer', 'range', 'x-client-info', 'x-upsert', 'apikey'];
+
+function collectBody(req) {
+  return new Promise(function (resolve, reject) {
+    var chunks = [];
+    req.on('data', function (c) { chunks.push(c); });
+    req.on('end', function () { resolve(Buffer.concat(chunks)); });
+    req.on('error', reject);
+  });
+}
+
+async function proxyCloud(req, res, rawUrl) {
+  if (!CLOUD) return sendJson(res, 501, { error: '服务端缺少云端配置（hd-config.js）' });
+  var target = CLOUD.endpoint + rawUrl;
+  var headers = { 'x-wb-webapp-access-key': CLOUD.key };
+  CLOUD_PROXY_HEADERS.forEach(function (h) {
+    if (req.headers[h]) headers[h] = req.headers[h];
+  });
+  var opt = { method: req.method, headers: headers, redirect: 'manual' };
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    try { opt.body = await collectBody(req); } catch (e) { return sendJson(res, 400, { error: '请求体读取失败' }); }
+    // fetch 对 Buffer 会自动补 content-length，这里保留原始 content-type 即可
+  }
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 20000);
+  opt.signal = ctrl.signal;
+  var r;
+  try {
+    r = await fetch(target, opt);
+  } catch (e) {
+    clearTimeout(timer);
+    return sendJson(res, 502, { error: '云端请求失败：' + ((e && e.message) || '网络异常') });
+  }
+  clearTimeout(timer);
+  var buf = Buffer.from(await r.arrayBuffer());
+  var out = {};
+  ['content-type', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified', 'location'].forEach(function (h) {
+    var v = r.headers.get(h);
+    if (v) out[h] = v;
+  });
+  out['content-length'] = buf.length;
+  res.writeHead(r.status, out);
+  res.end(buf);
+}
+
 async function verifyAdminToken(req) {
   var token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return { ok: false, code: 401, error: '需要登录：文案工作台只对主管理员开放，请先登录。' };
@@ -399,7 +450,7 @@ var server = http.createServer(function (req, res) {
   }
 
   if (pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, cloud: !!API_KEY, model: MODEL });
+    return sendJson(res, 200, { ok: true, cloud: !!API_KEY, model: MODEL, proxy: !!CLOUD });
   }
   if (pathname === '/api/llm') {
     if (req.method !== 'POST') return sendJson(res, 405, { error: '只支持 POST' });
@@ -409,6 +460,7 @@ var server = http.createServer(function (req, res) {
     if (req.method !== 'POST') return sendJson(res, 405, { error: '只支持 POST' });
     return handleClipUpload(req, res);
   }
+  if (pathname.indexOf('/.cloud/') === 0) return proxyCloud(req, res, req.url);
   if (pathname.indexOf('/clip/') === 0) return serveClip(req, res, pathname);
   if (isVideoPath(pathname)) {
     var vh = videoHandler();

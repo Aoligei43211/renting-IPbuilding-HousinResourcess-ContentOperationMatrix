@@ -34,10 +34,11 @@ relay 的地址里出现 scope=snsapi_login 就说明它只给「电脑扫码」
       return;
     }
     var cfg = window.HD_CONFIG;
+    var EP = (cfg.browserEndpoint === undefined) ? String(cfg.endpoint || '') : String(cfg.browserEndpoint || '');
     lines.push('relay=' + (cfg.oauthRelayBaseUrl ? 'ok' : 'missing'));
 
     var cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
-      endpoint: cfg.endpoint,
+      endpoint: String(EP || '').replace(/\/+$/, '') || location.origin,
       oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
       publishableKey: cfg.publishableKey
     });
@@ -67,7 +68,7 @@ relay 的地址里出现 scope=snsapi_login 就说明它只给「电脑扫码」
     }
 
     // 主管理员可绑定状态
-    var base = String(cfg.endpoint || '').replace(/\/+$/, '') + '/.cloud/database/rest/rpc/owner_inherit_state';
+    var base = String(EP || '').replace(/\/+$/, '') + '/.cloud/database/rest/rpc/owner_inherit_state';
     var hr = await fetch(base, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-wb-webapp-access-key': cfg.publishableKey },

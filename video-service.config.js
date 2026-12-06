@@ -5,11 +5,11 @@
 // 注意：令牌写入小程序前端代码即视为公开，仅用于阻挡随机扫描；付费档务必在服务网关侧鉴权。
 module.exports = {
   // 微信云托管/发布沙箱给的 HTTPS 域名（已发布，2026-11-25）
-  baseUrl: 'https://baokuan-copy-gen.app.workbuddy.host',
+  baseUrl: 'https://baokuan-copy-gen-92802.app.workbuddy.host',
   // 与服务端 VIDEO_API_TOKEN 一致；公开在小程序包内，仅防随机扫描，不是安全边界
   apiToken: 'jYZiFGD9q2xLGzq-WfbFLHo3xc3dL6kC',
   // 发布平台网关要求每个请求带 sharecode，否则返回「链接不完整」。
-  // 2026-12-04 从旧目录恢复到新目录后重新发布，平台换发了新码（旧码 6JZSMX4VQU 已 403）。
+  // 2026-12-06 重新发布：平台新建了应用实例，域名带后缀 -92802，分享码换发（旧域名 baokuan-copy-gen 已 502、旧码 4S6T5XB2KS 失效）。
   // H5 端优先从当前 URL 读 sharecode，此值仅给小程序端 / 无 URL 场景兜底。
-  shareCode: '4S6T5XB2KS',
+  shareCode: 'HTOVFOI4DE',
 };

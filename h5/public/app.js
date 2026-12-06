@@ -11,7 +11,9 @@
   'use strict';
 
   var C = global.HD_CONFIG || {};
-  var DB = String(C.endpoint || '').replace(/\/+$/, '') + '/.cloud/database/rest/';
+  // browserEndpoint 为空串 = 走本域名同源代理（h5/server.js 的 /.cloud/* 转发）
+  var EP = (C.browserEndpoint === undefined) ? String(C.endpoint || '') : String(C.browserEndpoint || '');
+  var DB = String(EP || '').replace(/\/+$/, '') + '/.cloud/database/rest/';
 
   // 与 utils/listings.js 的 PUBLIC_COLUMNS 完全一致（隐私硬边界，别在这里加列）
   var PUBLIC_COLUMNS = [
@@ -668,7 +670,7 @@
     if (blobCache[key]) return blobCache[key];
     var token = await authToken();
     if (!token) { lastImageError = '需要登录后才能查看房源图片'; return ''; }
-    var base = String(C.endpoint || '').replace(/\/+$/, '');
+    var base = String(EP || '').replace(/\/+$/, '');
     var url = base + '/.cloud/storage/object/runtime/' + key.split('/').map(encodeURIComponent).join('/');
     try {
       var r = await fetch(url, {

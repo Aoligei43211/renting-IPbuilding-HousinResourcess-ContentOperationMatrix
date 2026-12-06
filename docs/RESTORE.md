@@ -143,7 +143,9 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 - **出售身份保留「房东直售」**：用户明确要求保留，个人业主卖房只有这个出口。doctor 加断言防止以后被删（`propNames` 必须含房东直售、且未被标 hidden）。
 - **积分消耗口径不动**：H5 详情页仍是「我要咨询」留资、不直接放电话；看联系方式扣 20 分只在**小程序**内由 `spend_points_for_contact` 执行。两端不各搞一套，H5 保持现状。
 - **线上已覆盖**：`npm run build:h5` + 发布 `h5/`（`startCmd = node server.js`，上传后根目录就是 h5）；发布后已跑 `npm run card:fix` 把应用卡 localDir 改回工程根目录。
-- **2026-12-04 分享码换发**：从旧目录恢复到新目录后重新发布，平台换发了新码 `4S6T5XB2KS`，旧码 `6JZSMX4VQU` 已失效（403）。域名不变。当前有效链接：`https://baokuan-copy-gen.app.workbuddy.host/?sharecode=4S6T5XB2KS`。**H5 端一律从当前 URL 读 sharecode（app.js 的 `SHARE`、video.html 的 `shareSuffix` / 产物链接），不写死**；`hd-config.js` 的 `video.shareCode` 由 `video-service.config.js` 经 build-h5 生成，仅给小程序端 / 无 URL 场景兜底，换码时改 `video-service.config.js` 再 `npm run build:h5` 即可。
+- **2026-12-04 分享码换发**：从旧目录恢复到新目录后重新发布，平台换发了新码 `4S6T5XB2KS`，旧码 `6JZSMX4VQU` 已失效（403）。域名不变。
+- **2026-12-06 域名变更（重要）**：再次发布时平台按「会话工作区」找应用，本会话工作区（`2026-12-04-09-24-20`）没有应用卡，于是新建了一个应用实例，域名变成 `https://baokuan-copy-gen-92802.app.workbuddy.host`（旧域名 `baokuan-copy-gen` 仍指向旧应用、内容是旧版本，别再分享）。分享码也换成 `HTOVFOI4DE`。**真正的问题**：云服务的 publishableKey 绑定了应用预留域名，服务端按 Origin 精确匹配，换域名后浏览器直连云库返回 403（origin is not allowed），登录/房源全废 —— 已改为同源代理彻底解绑（见下一条）。当前有效链接：`https://baokuan-copy-gen-92802.app.workbuddy.host/?sharecode=HTOVFOI4DE`。
+- **2026-12-06 同源代理（/.cloud/*）**：`h5/server.js` 新增 `proxyCloud()`，页面只请求「本域名 + `/.cloud/**`」，由服务进程带 `x-wb-webapp-access-key` 转发到真云端点（服务端请求不带 Origin，不受域名白名单限制）。浏览器侧配置改成 `hd-config.js.browserEndpoint = `（构建时由 `scripts/build-h5.cjs` 生成），`app.js` / `auth.js` / `authcheck.html` 都用 `EP = browserEndpoint` 拼地址，SDK 的 `endpoint` 由 `location.origin` 兜底。**以后换几次发布域名都不用改代码**。代理覆盖 `/.cloud/auth`（登录）、`/.cloud/database/rest`（数据/RPC）、`/.cloud/storage`（图片）、`/.cloud/llm`；本地验证：`/.cloud/database/rest/listings` 200、`/.cloud/auth/v1/verification` 400（上游参数校验，说明链路通）、图片 404 透传。**H5 端一律从当前 URL 读 sharecode（app.js 的 `SHARE`、video.html 的 `shareSuffix` / 产物链接），不写死**；`hd-config.js` 的 `video.shareCode` 由 `video-service.config.js` 经 build-h5 生成，仅给小程序端 / 无 URL 场景兜底，换码时改 `video-service.config.js` 再 `npm run build:h5` 即可。
 
 #### 2026-11-27 晚补 2：房源数据包本地固化 + 一键上架
 
@@ -310,7 +312,7 @@ node scripts/doctor.cjs     # 应看到 61 passed / 0 failed
 1. **真机验证手机号登录 + 一键认领主管理员**——在微信里打开已发布 H5，「我的」页用 189****0028 登录后应自动显示「主管理员」；若报「当前登录账号没有手机号」，说明 `auth.uid()` 与 `auth.users.sub` 对不上，需要补查 `auth.identities`。
 2. **分佣结算**——涉及资质与资金合规，当前只记贡献值与积分，钱走线下或持牌渠道。
 3. **小程序码 / 海报**——生成时把 `share_code` 写进 `scene`，让线下扫码也能归因（H5 用链接 + 邀请码手动绑定）。
-4. ~~`server/video` 未部署~~ ✅ 已发布，H5 同端口挂载；当前链接 `https://baokuan-copy-gen.app.workbuddy.host/?sharecode=4S6T5XB2KS`（2026-12-04 换发，旧码 6JZSMX4VQU 已失效）。
+4. ~~`server/video` 未部署~~ ✅ 已发布，H5 同端口挂载；当前链接 `https://baokuan-copy-gen-92802.app.workbuddy.host/?sharecode=HTOVFOI4DE`（2026-12-06 换域名换码；旧域名 `baokuan-copy-gen` 是旧应用旧内容，旧码 4S6T5XB2KS / 6JZSMX4VQU 均失效）。
 5. ~~`bootstrap_codes.code` 明文列清理~~ ✅ 2026-11-25 已完成（脚本 2 Part 6）：明文归零、`REDACTED-` 占位、列级 SELECT 已撤销。
 6. **站名/地名只覆盖部分城市**：`data/places.js` 重庆做到区级，其他城市只有常用片区；补词表时只改这一个文件，H5 重新 `npm run build:h5` 即可。
 7. **H5 站名筛选是文本匹配**：房源表没有站点字段，选「观音桥」只命中标题/小区名/描述里写了观音桥的房源。距离排序用的是房源 `lat/lng`，**房源没标位置就算不出来**，这类会排最后并计数提示。
