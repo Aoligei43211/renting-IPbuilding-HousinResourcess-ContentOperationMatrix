@@ -86,7 +86,7 @@
     if (!cfg.oauthRelayBaseUrl) { initError = '缺少登录中继地址'; return; }
     try {
       cloud = factory({
-        endpoint: String(EP || '').replace(/\/+$/, '') || location.origin,
+        endpoint: (EP ? new URL(EP, location.origin).href : location.origin).replace(/\/+$/, ''),
         oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
         publishableKey: cfg.publishableKey
       });

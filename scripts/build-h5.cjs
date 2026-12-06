@@ -143,7 +143,7 @@ var cfgLines = [
     // 浏览器侧一律走「自己域名 + /.cloud/**」由 h5/server.js 同源代理（2026-12-06）。
     // 云服务按 Origin 精确匹配发布域名，换个发布域名浏览器直连就 403；
     // 代理后服务端请求不带 Origin，域名怎么变都不影响登录与房源数据。
-    browserEndpoint: '',
+    browserEndpoint: '/api/cloud',
     publishableKey: pub.publishableKey,
     oauthRelayBaseUrl: pub.oauthRelayBaseUrl,
     adminPhone: pub.adminPhone,

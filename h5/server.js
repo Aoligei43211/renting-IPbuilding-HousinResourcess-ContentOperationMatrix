@@ -460,7 +460,11 @@ var server = http.createServer(function (req, res) {
     if (req.method !== 'POST') return sendJson(res, 405, { error: '只支持 POST' });
     return handleClipUpload(req, res);
   }
-  if (pathname.indexOf('/.cloud/') === 0) return proxyCloud(req, res, req.url);
+  if (pathname.indexOf('/api/cloud/') === 0) {
+    // 发布平台网关会截走 /.cloud/**（退回它自己的凭证，本项目的 key 反而被判无效），
+    // 所以代理挂在 /api/cloud/** 下：去掉前缀后原样转给真云端点。
+    return proxyCloud(req, res, String(req.url || '').replace(/^\/api\/cloud/, ''));
+  }
   if (pathname.indexOf('/clip/') === 0) return serveClip(req, res, pathname);
   if (isVideoPath(pathname)) {
     var vh = videoHandler();
