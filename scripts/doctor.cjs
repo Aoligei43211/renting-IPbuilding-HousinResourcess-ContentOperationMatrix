@@ -183,11 +183,16 @@ var h5AppSrc = read('h5/public/app.js') || '';
 var h5AuthSrc2 = read('h5/public/auth.js') || '';
 var h5DetailSrc = read('h5/public/detail.html') || '';
 var writeGaps = [];
-if (!/Authorization/.test(h5AppSrc) || !/Bearer/.test(h5AppSrc)) writeGaps.push('app.js 请求层没带 Authorization');
+// 2026-12-06：发布平台网关会给每个请求塞自己的 Authorization（Bearer sit_...），
+// 云服务判 invalid_grant，于是浏览器侧把用户令牌放在 x-hd-token，
+// 由 h5/server.js 的 /api/cloud 代理还原成 Authorization 后再发云端。
+var h5srvSrc = read('h5/server.js') || '';
+if (!/x-hd-token/.test(h5AppSrc)) writeGaps.push('app.js 请求层没带 x-hd-token（用户令牌）');
+if (!/x-hd-token/.test(h5srvSrc) || !/headers\.authorization/.test(h5srvSrc)) writeGaps.push('server.js 代理没把 x-hd-token 还原成 Authorization');
 if (!/ensureSignedIn/.test(h5AuthSrc2)) writeGaps.push('auth.js 缺 ensureSignedIn');
 if (!/ensureSignedIn/.test(h5DetailSrc)) writeGaps.push('详情页留资提交前没有登录闸门');
 if (writeGaps.length) fail('H5 写操作缺登录身份', writeGaps.join('；'));
-else pass('H5 写操作都带登录身份', 'publishableKey + Bearer 双头，401 自动刷新重试一次');
+else pass('H5 写操作都带登录身份', '页面带 x-hd-token → 同源代理还原成 Authorization + publishableKey，401 自动刷新重试一次');
 
 // 房源图片（私有存储）与编辑入口：线上两次「图片空白 / 编辑被拦」都是这两处断的。
 // 断言点：签名结果按顺序对齐（不依赖返回 path）+ 带 token 直取对象兜底 + 页面把失败原因显示出来；
