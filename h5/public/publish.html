@@ -596,8 +596,8 @@
         await A.createListing(row);
         setStatus('已提交，等待管理员审核。审核通过后才会上架，可在「我的房源」里看进度。' + tipsNote, 'ok');
       }
-      // 有提示时停久一点，让人看清楚再跳转
-      setTimeout(function () { location.href = './manage.html'; }, tips.length ? 3200 : 1200);
+      // 有提示时停久一点，让人看清楚再跳转（跳转必须带上 sharecode，否则没 cookie 时 403）
+      setTimeout(function () { location.href = A.shareHref('./manage.html'); }, tips.length ? 3200 : 1200);
     } catch (e) {
       btn.disabled = false;
       var msg = (e && e.message) || '请稍后重试';

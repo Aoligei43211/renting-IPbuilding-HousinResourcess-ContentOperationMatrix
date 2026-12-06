@@ -537,7 +537,9 @@
     if (profile && profile.isOwner) items.push({ href: './studio.html', ico: '✍️', name: '文案工作台' });
     items.push({ href: './me.html', ico: '👤', name: '我的' });
     $('quickBox').innerHTML = items.map(function (it) {
-      return '<a href="' + it.href + '"><span class="ico">' + it.ico + '</span><b>' + it.name + '</b></a>';
+      // href 必须带 sharecode：发布平台在没有 cookie 的浏览器上逐请求校验，
+      // 裸 ./studio.html 会 403（看起来像「文案台不在这个链接里」）
+      return '<a href="' + A.shareHref(it.href) + '"><span class="ico">' + it.ico + '</span><b>' + it.name + '</b></a>';
     }).join('');
   }
 

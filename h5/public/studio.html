@@ -1127,7 +1127,9 @@
       var vr = (window.__lastResults || [])[vi];
       if (vr) {
         try { sessionStorage.setItem('hd_video_text', vr.text); } catch (err) {}
-        location.href = './video.html';
+        location.href = (window.HDApi && window.HDApi.shareHref)
+          ? window.HDApi.shareHref('./video.html')
+          : './video.html';
       }
       return;
     }

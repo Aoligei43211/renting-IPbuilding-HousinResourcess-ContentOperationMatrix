@@ -867,6 +867,63 @@
     });
   }
 
+  // ---------- 分享码不能丢（2026-12-06） ----------
+  // 发布平台对**还没有 __wb_rsc cookie** 的请求逐个校验 sharecode：无痕窗口、微信内打开、
+  // 清过缓存、换浏览器，这几种情况下站内 <a href="./x.html"> 不带码就 403，用户会以为
+  // 「文案台和主页不在一个链接里」。这里统一补齐：链接、脚本跳转、动态渲染出来的都覆盖。
+  function shareHref(href) {
+    if (!SHARE) return href;
+    try {
+      var u = new URL(href, location.href);
+      if (u.origin !== location.origin) return href;
+      if (!/\.html?$/i.test(u.pathname)) return href;
+      if (u.searchParams.get('sharecode')) return href;
+      u.searchParams.set('sharecode', SHARE);
+      return u.pathname + u.search + u.hash;
+    } catch (e) { return href; }
+  }
+
+  function installShareGuard() {
+    // 1) 点击时兜底（覆盖 renderQuick 之类后渲染出来的链接）
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      var a = t && t.closest ? t.closest('a[href]') : null;
+      if (!a) return;
+      var h = a.getAttribute('href') || '';
+      if (!/\.html?(\?|#|$)/i.test(h) || h.indexOf('sharecode=') >= 0) return;
+      a.setAttribute('href', shareHref(h));
+    }, true);
+
+    // 2) 渲染时就补好（中键新标签页、右键复制链接也拿得到带码地址）
+    var pending = false;
+    function fixAll() {
+      var list = document.querySelectorAll('a[href]');
+      for (var i = 0; i < list.length; i++) {
+        var h = list[i].getAttribute('href') || '';
+        if (!/\.html?(\?|#|$)/i.test(h) || h.indexOf('sharecode=') >= 0) continue;
+        list[i].setAttribute('href', shareHref(h));
+      }
+    }
+    function schedule() {
+      if (pending) return;
+      pending = true;
+      (global.requestAnimationFrame || function (fn) { setTimeout(fn, 16); })(function () {
+        pending = false;
+        fixAll();
+      });
+    }
+    fixAll();
+    if (global.MutationObserver) {
+      new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installShareGuard);
+  } else {
+    installShareGuard();
+  }
+
   global.HDApi = {
     config: C,
     listListings: listListings,
@@ -921,6 +978,7 @@
     yuanOf: yuanOf,
     publisherLabel: publisherLabel,
     qs: qs,
-    tabs: tabs
+    tabs: tabs,
+    shareHref: shareHref
   };
 })(window);
