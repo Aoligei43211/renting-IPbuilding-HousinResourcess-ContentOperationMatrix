@@ -280,7 +280,10 @@ async function proxyCloud(req, res, rawUrl) {
 }
 
 async function verifyAdminToken(req) {
-  var token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  // 发布平台网关会给每个请求塞自己的 Authorization（Bearer sit_...），把用户令牌挤掉，
+  // 所以页面把令牌放在 x-hd-token；本地直连时退回 Authorization（两边都支持）。
+  var token = String(req.headers['x-hd-token'] || req.headers.authorization || '')
+    .replace(/^Bearer\s+/i, '').trim();
   if (!token) return { ok: false, code: 401, error: '需要登录：文案工作台只对主管理员开放，请先登录。' };
   if (!CLOUD) return { ok: false, code: 501, error: '服务端缺少云端配置（hd-config.js），暂时无法校验身份。' };
 

@@ -928,11 +928,16 @@
   }
 
   function postProxy(job) {
-    // 带登录 token：/api/llm 会在服务端用这个 token 复核角色，前端改不动这个判定
+    // 带登录 token：/api/llm 会在服务端用这个 token 复核角色，前端改不动这个判定。
+    // 令牌放 x-hd-token —— 发布平台网关会覆盖 Authorization，只有自定义头能保住。
     return Promise.resolve(window.HDAuth ? HDAuth.getToken() : '').then(function (token) {
       return fetch('./api/llm', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (token || '') },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-hd-token': token || '',
+          'Authorization': 'Bearer ' + (token || '')
+        },
         body: JSON.stringify({
           mode: job.mode,
           vertical: state.vertical,
