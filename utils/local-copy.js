@@ -10,6 +10,7 @@ const PROPERTY = require('../data/property.js');
 const IP_RENTAL = require('../data/ip-framework.js');
 const IP_PROPERTY = require('../data/ip-framework-property.js');
 const compliance = require('./compliance.js');
+const copyAudit = require('./copy-audit.js');
 
 const SRC = {
   rental: { industry: RENTAL, ip: IP_RENTAL },
@@ -149,15 +150,29 @@ function dropBlocked(text, scan) {
 
 // 依次尝试：软化 → 删句；都过不了才放弃这一条。
 // 注意：软化是无条件执行的（不只是为了过扫描），"学区"这类边缘表述统一改成中性说法。
-function makeSafe(text, vertical) {
+function makeSafe(text, vertical, platformKey) {
   const softened = softenText(String(text || ''));
-  let scan = compliance.scanText(softened, { vertical: vertical });
-  if (scan.passed) return softened;
+  // 先走四平台自动改写（联系方式/绝对化/学区/金融/促销/租房敏感词），
+  // maxChars 先不裁：装饰阶段还要加钩子、CTA 和话题标签，最后统一裁。
+  let fixed = copyAudit.fix(softened, {
+    vertical: vertical,
+    platform: platformKey || 'all',
+    maxChars: 0
+  });
+  if (fixed.passed) return fixed.text;
 
-  const dropped = dropBlocked(softened, scan);
+  // 仍有改不掉的硬红线：删掉命中行再试一次，保住其余段落
+  const scan = fixed.remaining && fixed.remaining.length
+    ? { hits: fixed.remaining }
+    : compliance.scanText(fixed.text, { vertical: vertical });
+  const dropped = dropBlocked(fixed.text, scan);
   if (dropped && dropped.length >= 80) {
-    scan = compliance.scanText(dropped, { vertical: vertical });
-    if (scan.passed) return dropped;
+    fixed = copyAudit.fix(dropped, {
+      vertical: vertical,
+      platform: platformKey || 'all',
+      maxChars: 0
+    });
+    if (fixed.passed) return fixed.text;
   }
   return '';
 }
@@ -327,7 +342,7 @@ function composeOne(p) {
 function safeCompose(p) {
   for (let i = 0; i < 4; i++) {
     const text = composeOne(p);
-    const safe = makeSafe(text, p.vertical);
+    const safe = makeSafe(text, p.vertical, p.platformKey);
     if (safe) return safe;
   }
   return '';
@@ -390,12 +405,26 @@ function generateFromTopic(params) {
     if (hot.length && key !== 'douyin' && key !== 'kuaishou') {
       finalText = '最近「' + hot[0] + '」这个话题，被问了很多次。\n\n' + text;
     }
+    // 热点引子也可能带敏感词，出稿前再按平台规则整体审一次并裁剪
+    const maxChars = (T.PLATFORM_STYLE[key] || {}).maxChars || 0;
+    const audited = copyAudit.fixOrFallback(finalText, {
+      vertical: vertical,
+      platform: key,
+      maxChars: maxChars
+    });
+    finalText = audited.text;
     results.push({
       platformKey: key,
       platformName: platformName(vertical, key),
       text: finalText,
       chars: finalText.length,
-      maxChars: (T.PLATFORM_STYLE[key] || {}).maxChars || 0
+      maxChars: maxChars,
+      audit: {
+        changed: audited.changed,
+        changeCount: audited.changeCount,
+        summary: audited.summary,
+        fallback: audited.fallback
+      }
     });
   });
 
@@ -461,7 +490,26 @@ function distillGeneric(params) {
     const skKey = i === 0 ? analysis.key : T.SKELETONS[(i + 1) % T.SKELETONS.length].key;
     const vars = makeVars({ vertical: vertical, topic: topic, rng: rng });
     const text = safeCompose({ vertical: vertical, platformKey: key, skeletonKey: skKey, vars: vars, rng: rng });
-    if (text) results.push({ platformKey: key, platformName: platformName(vertical, key), text: text });
+    if (!text) return;
+    const maxChars = (T.PLATFORM_STYLE[key] || {}).maxChars || 0;
+    const audited = copyAudit.fixOrFallback(text, {
+      vertical: vertical,
+      platform: key,
+      maxChars: maxChars
+    });
+    results.push({
+      platformKey: key,
+      platformName: platformName(vertical, key),
+      text: audited.text,
+      chars: audited.text.length,
+      maxChars: maxChars,
+      audit: {
+        changed: audited.changed,
+        changeCount: audited.changeCount,
+        summary: audited.summary,
+        fallback: audited.fallback
+      }
+    });
   });
 
   if (!results.length) throw new Error('本地引擎未能生成合规文案，请换个主题再试');
@@ -536,7 +584,14 @@ function generateFrameworkBatch(params) {
         lines.push(fill(pick(rng, T.SEGMENTS[seg] || T.SEGMENTS.cause), segVars));
       });
 
-      const candidate = makeSafe(lines.join('\n\n').replace(/\n{3,}/g, '\n\n'), vertical);
+      let candidate = makeSafe(lines.join('\n\n').replace(/\n{3,}/g, '\n\n'), vertical, 'all');
+      if (candidate) {
+        candidate = copyAudit.fixOrFallback(candidate, {
+          vertical: vertical,
+          platform: 'all',
+          maxChars: 900
+        }).text;
+      }
       if (candidate && !used[candidate]) {
         used[candidate] = 1;
         text = candidate;

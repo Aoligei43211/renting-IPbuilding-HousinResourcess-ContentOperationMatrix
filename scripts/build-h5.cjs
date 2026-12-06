@@ -36,7 +36,9 @@ var EXPORTS = [
   ['places', 'data/places.js'],
   ['templates', 'data/copy-templates.js'],
   ['ip', 'data/ip-topics.js'],
-  ['compliance', 'utils/compliance.js']
+  ['compliance', 'utils/compliance.js'],
+  ['audit', 'utils/copy-audit.js'],
+  ['platformRules', 'data/platform-rules.js']
 ];
 
 function resolveRel(base, spec) {

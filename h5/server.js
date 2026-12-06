@@ -14,6 +14,16 @@ var path = require('path');
 var crypto = require('crypto');
 var promptLib = require('./public/prompt.js');
 
+// 服务端合规闸门：云端模型返回后，先在服务端按四平台规则审一遍再下发。
+// 复用构建产物 hd-core.js（与浏览器/小程序同一份规则），避免服务端再抄一套词表。
+var copyAudit = null;
+try {
+  require('./public/hd-core.js');
+  copyAudit = (typeof global !== 'undefined' && global.HD && global.HD.audit) || null;
+} catch (e) {
+  copyAudit = null;
+}
+
 // ---------- 读 h5/.env（可选，只支持 KEY=VALUE 单行） ----------
 (function loadEnv() {
   var file = path.join(__dirname, '.env');
@@ -314,6 +324,13 @@ async function handleLLM(req, res) {
 
     var results;
     try { results = promptLib.parse(content); } catch (e) { return sendJson(res, 502, { error: e.message }); }
+
+    // 云端出稿也不能把违禁词直接吐给前端：服务端先自动审核/改写，前端再做一次幂等复扫。
+    if (copyAudit && copyAudit.fixResult) {
+      results = results.map(function (r) {
+        return copyAudit.fixResult(r, { vertical: body.vertical });
+      });
+    }
 
     var usage = payload.usage || {};
     sendJson(res, 200, {

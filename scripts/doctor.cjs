@@ -916,6 +916,45 @@ if (exists(SDK_VENDOR)) {
   } else {
     fail('零算力文案链路不成立', '需 data/copy-templates.js 模板库 + utils/local-copy.js 本地引擎（不得 require cloud），studio.js 默认 engine: local 并按引擎分流');
   }
+  // 四平台文案自动审核：生成/展示前必须按抖音/快手/小红书/视频号规则自动改写
+  var platformRulesSrc = read('data/platform-rules.js');
+  var copyAuditSrc = read('utils/copy-audit.js');
+  var studioH5Src = read('h5/public/studio.html');
+  var h5ServerSrc2 = read('h5/server.js');
+  var promptSrc = read('h5/public/prompt.js');
+  var pkgSrc = read('package.json');
+  var platformOk = platformRulesSrc.indexOf('PLATFORM_NAMES') >= 0
+    && platformRulesSrc.indexOf('douyin') >= 0
+    && platformRulesSrc.indexOf('kuaishou') >= 0
+    && platformRulesSrc.indexOf('xhs') >= 0
+    && platformRulesSrc.indexOf('sph') >= 0
+    && platformRulesSrc.indexOf('学区房') >= 0
+    && platformRulesSrc.indexOf('零首付') >= 0
+    && platformRulesSrc.indexOf('加微信') >= 0
+    && platformRulesSrc.indexOf('茶水费') >= 0;
+  var auditOk = copyAuditSrc.indexOf("require('../data/platform-rules.js')") >= 0
+    && copyAuditSrc.indexOf("require('./compliance.js')") >= 0
+    && copyAuditSrc.indexOf('fixOrFallback') >= 0
+    && copyAuditSrc.indexOf('fixResult') >= 0
+    && copyAuditSrc.indexOf('trimTo') >= 0;
+  var wiredOk = localCopySrc.indexOf("require('./copy-audit.js')") >= 0
+    && localCopySrc.indexOf('copyAudit.fix') >= 0
+    && studioH5Src.indexOf('CORE.audit.fixResult') >= 0
+    && studioH5Src.indexOf('compliantResults') >= 0
+    && studioSrc.indexOf('copyAudit.fixOrFallback') >= 0
+    && h5ServerSrc2.indexOf('copyAudit.fixResult') >= 0
+    && promptSrc.indexOf('PLATFORM_RED_LINES') >= 0
+    && pkgSrc.indexOf('copy-audit-selftest.cjs') >= 0;
+  if (platformOk && auditOk && wiredOk) {
+    pass('四平台文案出稿前自动审核', '抖音/快手/小红书/视频号规则表 + 确定性改写引擎；本地引擎、H5 云端接口、H5 渲染、小程序 processResults 全部在展示前审核并自动改写，改写后仍不过才用合规兜底');
+  } else {
+    fail('四平台文案自动审核链路不完整', [
+      platformOk ? '' : '规则表缺平台或租房/买房关键词',
+      auditOk ? '' : 'copy-audit 缺 fixOrFallback/fixResult/字数裁剪或依赖',
+      wiredOk ? '' : '本地/H5/小程序/服务端/提示词/自检未全部接入'
+    ].filter(Boolean).join('；'));
+  }
+
   // 入口融合：工作台每条文案可直接转视频，后台不再并列两个入口（避免用户两头找）
   var adminWxml = read('pages/admin/admin.wxml');
   var studioWxml = read('pages/studio/studio.wxml');

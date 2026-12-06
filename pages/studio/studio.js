@@ -7,6 +7,7 @@ const localCopy = require('../../utils/local-copy.js');
 const usage = require('../../utils/usage.js');
 const video = require('../../utils/video.js');
 const compliance = require('../../utils/compliance.js');
+const copyAudit = require('../../utils/copy-audit.js');
 const attribution = require('../../utils/attribution.js');
 const leadsUtil = require('../../utils/leads.js');
 const ipTopics = require('../../data/ip-topics.js');
@@ -320,10 +321,15 @@ Page({
     var v = this.data.vertical;
     var m = meta || {};
     return (results || []).map(function (r) {
-      var scan = compliance.scanText(r.text, { vertical: v });
-      // 硬红线：原文既不落库也不展示，整体替换为保守兜底话术。
-      var blocked = !scan.passed;
-      var finalText = blocked ? compliance.safeFallback({ vertical: v }) : r.text;
+      // 四平台自动审核：先按平台规则改写，改写后仍不过才用合规兜底话术。
+      // 用户看到的、落库的、复制走的都是审核后的版本，违规原文不落地。
+      var audit = copyAudit.fixOrFallback(r.text, {
+        platform: r.platformKey,
+        vertical: v,
+        maxChars: r.maxChars,
+      });
+      var blocked = !audit.passed;
+      var finalText = audit.text;
       var tk = attribution.makeTrackCode();
       attribution.saveGeneration({
         trackCode: tk,
@@ -335,17 +341,29 @@ Page({
         hook: m.hook || '',
         model: m.model || '',
         copyText: finalText,
-        complianceOverride: blocked ? compliance.toAudit(scan) : '',
+        complianceOverride: audit.changed || audit.fallback
+          ? JSON.stringify({
+            v: audit.version,
+            changed: audit.changed,
+            fallback: audit.fallback,
+            changes: audit.changes.map(function (c) { return { label: c.label, count: c.count }; }),
+          })
+          : '',
       }).catch(function () {});
       return {
         platformKey: r.platformKey,
         platformName: r.platformName,
         text: finalText,
-        compliancePassed: !blocked,
+        compliancePassed: audit.passed,
         complianceBlocked: blocked,
-        complianceSummary: blocked
-          ? '已拦截违规生成并替换为合规话术：\n' + compliance.summarize(scan)
-          : compliance.summarize(scan),
+        complianceChanged: audit.changed,
+        complianceFallback: audit.fallback,
+        complianceLabel: audit.fallback
+          ? '原文未过审，已替换为合规兜底话术'
+          : (audit.changed
+            ? '已按' + audit.platformName + '规则自动改写 ' + audit.changeCount + ' 处并通过'
+            : audit.platformName + '规则审核通过'),
+        complianceSummary: audit.summary,
         trackCode: tk,
       };
     });

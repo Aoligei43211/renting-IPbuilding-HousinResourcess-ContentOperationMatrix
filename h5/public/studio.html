@@ -149,6 +149,7 @@
   .out-head .name { font-size: 13px; font-weight: 700; color: var(--ink); }
   .out-head .meta { font-size: 11px; color: var(--ink-3); }
   .out-head .meta.risk { color: #d93026; font-weight: 600; }
+  .out-head .meta.ok { color: #147a3d; font-weight: 600; }
   .out-body { padding: 12px 14px 4px; white-space: pre-wrap; word-break: break-word; font-size: 14.5px; color: var(--ink); }
   .out-foot { display: flex; gap: 8px; padding: 10px 14px 14px; }
   .out-foot button {
@@ -203,7 +204,7 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v8 · 1127</div>
+    <div class="badge" id="badge">v9 · 1206</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -524,7 +525,7 @@
     } else {
       hint.className = 'engine-hint cloud';
       hint.innerHTML = '云端大模型改写 · 每次生成会消耗额度，<b>按需切换</b>';
-      $('footerTip').textContent = '云端模式会调用模型接口；出稿后仍会做一遍本地合规扫描。';
+      $('footerTip').textContent = '云端模式会调用模型接口；出稿后按抖音/快手/小红书/视频号规则自动审核并改写，违规词不会出现在结果里。';
     }
   }
 
@@ -1051,29 +1052,49 @@
     if (b) b.onclick = function () { personaSeed++; renderPersona(window.__lastJob); };
   }
 
+  // 出稿即审：本地引擎和云端大模型都走同一道闸门。
+  // 不能过审的文案先按四平台规则自动改写，改写后仍不过才换合规兜底话术，
+  // 页面只展示改写后的版本，不把违规原文露给用户。
+  function compliantResults(results) {
+    return (results || []).map(function (r) {
+      if (!CORE.audit || !CORE.audit.fixResult) return r;
+      try {
+        return CORE.audit.fixResult(r, { vertical: state.vertical });
+      } catch (e) {
+        return r;
+      }
+    });
+  }
+
   function render(results, skeleton, job) {
     var box = $('skeletonBox');
     box.innerHTML = skeleton ? '<div class="skeleton">' + esc(skeleton) + '</div>' : '';
+    results = compliantResults(results);
 
     $('results').innerHTML = results.map(function (r, i) {
-      var risk = [];
+      var warn = [];
       try {
         var scan = CORE.compliance.scanText(r.text, { vertical: state.vertical });
-        if (scan && !scan.passed) {
-          (scan.hits || []).forEach(function (h) {
-            if (h.level === 'block') (h.matched || []).forEach(function (w) { if (risk.indexOf(w) < 0) risk.push(w); });
-          });
-        }
+        (scan.hits || []).forEach(function (h) {
+          if (h.level === 'warn') (h.matched || []).forEach(function (w) { if (warn.indexOf(w) < 0) warn.push(w); });
+        });
       } catch (e) {}
       var cap = r.maxChars || 0;
       var over = cap && r.text.length > cap;
+      var audit = r.audit || {};
+      var auditText = '';
+      if (audit.passed) {
+        auditText = audit.changed ? ' · ✅ 已自动改写 ' + audit.changeCount + ' 处' : ' · ✅ ' + (audit.platformName || '四平台') + '合规';
+        if (audit.fallback) auditText += ' · 已用合规兜底';
+      }
       var meta = countChars(r.text) + ' 字' + (cap ? ' / 上限 ' + cap : '') + (over ? ' · ⚠ 超长' : '') +
-        (risk.length ? ' · ⚠ ' + risk.slice(0, 2).join('、') : '');
+        auditText + (warn.length ? ' · ⚠ 请确认真实性' : '');
+      var metaClass = over || warn.length ? ' risk' : (audit.passed ? ' ok' : ' risk');
       return [
         '<div class="out">',
         '<div class="out-head"><span class="name">' + esc(r.platformName) + '</span>',
-        '<span class="meta' + (risk.length || over ? ' risk' : '') + '">' + esc(meta) + '</span></div>',
-        '<div class="out-body">' + highlight(r.text, risk) + '</div>',
+        '<span class="meta' + metaClass + '">' + esc(meta) + '</span></div>',
+        '<div class="out-body">' + esc(r.text) + '</div>',
         '<div class="out-foot">',
         '<button data-copy="' + i + '">复制文案</button>',
         '<button data-video="' + i + '">做成视频</button>',
@@ -1232,7 +1253,7 @@
 
   // 版本徽标常量：之前这里硬写 'v1 · 本地内核'，把 HTML 里的版本号覆盖掉了，
   // 真机上根本看不出跑的是哪一版，排查等于瞎猜。
-  var BADGE = 'v8 · 1127';
+  var BADGE = 'v9 · 1206';
   shellOnline().then(function (online) {
     state.cloudReady = online;
     $('badge').textContent = online ? BADGE + ' · 云端已接' : BADGE + ' · 本地内核';

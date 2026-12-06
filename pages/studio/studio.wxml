@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}<text class="studio-ver">v10 · 1127</text></text>
+    <text class="title">{{ui.title}}<text class="studio-ver">v11 · 1206</text></text>
     <text class="subtitle">{{ui.subtitle}}</text>
   </view>
 
@@ -289,8 +289,8 @@
       <text class="platform-badge">{{item.platformName}}</text>
       <text class="result-index">文案 {{index + 1}}</text>
     </view>
-    <view class="compliance-line {{item.compliancePassed ? 'ok' : 'bad'}}"><text>{{item.compliancePassed ? '合规扫描通过' : '合规扫描未通过，请改写后再发布'}}</text></view>
-    <text wx:if="{{!item.compliancePassed}}" class="hint">{{item.complianceSummary}}</text>
+    <view class="compliance-line {{item.compliancePassed ? 'ok' : 'bad'}}"><text>{{item.complianceLabel || (item.compliancePassed ? '合规扫描通过' : '合规扫描未通过，请改写后再发布')}}</text></view>
+    <text wx:if="{{item.complianceChanged || !item.compliancePassed}}" class="hint">{{item.complianceSummary}}</text>
     <text class="result-text">{{item.text}}</text>
     <button class="copy-button" data-text="{{item.text}}" bindtap="copyText">复制文案</button>
     <button class="copy-button alt" data-tk="{{item.trackCode}}" bindtap="copyLeadEntry">复制带归因码的留资入口</button>
