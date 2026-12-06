@@ -76,6 +76,26 @@
     }
   }
 
+  // 网关会把每个请求的 Authorization 换成它自己的站点令牌（云服务判 invalid_grant），
+  // SDK 内部设置的 Authorization 必须在发出去之前搬进 x-hd-token，再由代理还原。
+  function proxiedFetch(url, opt) {
+    opt = opt || {};
+    var out = {};
+    var src = opt.headers || {};
+    if (typeof Headers !== 'undefined' && src instanceof Headers) {
+      src.forEach(function (v, k) { out[k] = v; });
+    } else {
+      Object.keys(src).forEach(function (k) { out[k] = src[k]; });
+    }
+    Object.keys(out).forEach(function (k) {
+      if (k.toLowerCase() !== 'authorization') return;
+      var v = String(out[k] || '').replace(/^Bearer\s+/i, '').trim();
+      delete out[k];
+      if (v) out['x-hd-token'] = v;
+    });
+    return fetch(url, Object.assign({}, opt, { headers: out }));
+  }
+
   // ---------- SDK 初始化 ----------
   var cloud = null;
   var initError = '';
@@ -88,7 +108,8 @@
       cloud = factory({
         endpoint: (EP ? new URL(EP, location.origin).href : location.origin).replace(/\/+$/, ''),
         oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
-        publishableKey: cfg.publishableKey
+        publishableKey: cfg.publishableKey,
+        fetch: proxiedFetch
       });
       state.cloudReady = true;
     } catch (e) {
@@ -319,7 +340,7 @@
     var token = anon ? '' : await getToken();
     var h = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
     if (cfg.publishableKey) h['x-wb-webapp-access-key'] = cfg.publishableKey;
-    if (token) h['Authorization'] = 'Bearer ' + token;
+    if (token) h['x-hd-token'] = token;
     var r = await fetch(DB + 'rpc/' + fn, {
       method: 'POST',
       headers: h,

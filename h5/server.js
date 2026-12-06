@@ -229,7 +229,10 @@ var ADMIN_ROLES = ['owner'];
 // 浏览器直连云端点 = 把站点焊死在某个域名上，一换域名登录/房源全废。
 // 改为页面只请求「自己域名 + /.cloud/**」，由本进程带 x-wb-webapp-access-key 转发，
 // 服务端请求不带 Origin，不受域名白名单影响 —— 以后换几次发布域名都不用改代码。
-var CLOUD_PROXY_HEADERS = ['authorization', 'content-type', 'accept', 'prefer', 'range', 'x-client-info', 'x-upsert', 'apikey'];
+// 注意：**不要**转发 req.headers.authorization —— 发布平台网关会给每个请求塞一个
+// 站点会话令牌（Bearer sit_...），云服务回 invalid_grant「issued for another client」，
+// 把真正的用户令牌挤掉。页面改为把令牌放在 x-hd-token 里，这里再还原成 Authorization。
+var CLOUD_PROXY_HEADERS = ['content-type', 'accept', 'prefer', 'range', 'x-client-info', 'x-upsert'];
 
 function collectBody(req) {
   return new Promise(function (resolve, reject) {
@@ -247,6 +250,8 @@ async function proxyCloud(req, res, rawUrl) {
   CLOUD_PROXY_HEADERS.forEach(function (h) {
     if (req.headers[h]) headers[h] = req.headers[h];
   });
+  var userTok = String(req.headers['x-hd-token'] || '').replace(/^Bearer\s+/i, '').trim();
+  if (userTok) headers.authorization = 'Bearer ' + userTok;
   var opt = { method: req.method, headers: headers, redirect: 'manual' };
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     try { opt.body = await collectBody(req); } catch (e) { return sendJson(res, 400, { error: '请求体读取失败' }); }

@@ -28,7 +28,8 @@
   ].join(',');
 
   // 与 SDK 完全一致的鉴权：publishableKey 走 x-wb-webapp-access-key，
-  // 登录后的身份走 Authorization: Bearer <accessToken>（无本会话时留空，退回匿名读）。
+  // 登录后的身份走 x-hd-token（由 h5/server.js 的 /api/cloud 代理还原成 Authorization：
+  // 发布平台网关会给每个请求塞自己的 Authorization，直传会被它覆盖成 invalid_grant）。
   var tokenCache = { value: '', at: 0 };
   var TOKEN_TTL = 60000;
 
@@ -53,7 +54,7 @@
 
   function headers(extra, token) {
     var h = { 'x-wb-webapp-access-key': C.publishableKey, 'Accept': 'application/json' };
-    if (token) h['Authorization'] = 'Bearer ' + token;
+    if (token) h['x-hd-token'] = token;
     if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
     return h;
   }
@@ -674,7 +675,7 @@
     var url = base + '/.cloud/storage/object/runtime/' + key.split('/').map(encodeURIComponent).join('/');
     try {
       var r = await fetch(url, {
-        headers: { 'x-wb-webapp-access-key': C.publishableKey || '', 'Authorization': 'Bearer ' + token },
+        headers: { 'x-wb-webapp-access-key': C.publishableKey || '', 'x-hd-token': token },
         cache: 'force-cache'
       });
       if (!r.ok) {

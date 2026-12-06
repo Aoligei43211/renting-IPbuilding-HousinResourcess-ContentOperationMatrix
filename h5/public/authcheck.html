@@ -37,10 +37,25 @@ relay 的地址里出现 scope=snsapi_login 就说明它只给「电脑扫码」
     var EP = (cfg.browserEndpoint === undefined) ? String(cfg.endpoint || '') : String(cfg.browserEndpoint || '');
     lines.push('relay=' + (cfg.oauthRelayBaseUrl ? 'ok' : 'missing'));
 
+    var proxiedFetch = function (url, opt) {
+      opt = opt || {};
+      var out = {};
+      var src = opt.headers || {};
+      if (typeof Headers !== 'undefined' && src instanceof Headers) { src.forEach(function (v, k) { out[k] = v; }); }
+      else { Object.keys(src).forEach(function (k) { out[k] = src[k]; }); }
+      Object.keys(out).forEach(function (k) {
+        if (k.toLowerCase() !== 'authorization') return;
+        var v = String(out[k] || '').replace(/^Bearer\s+/i, '').trim();
+        delete out[k];
+        if (v) out['x-hd-token'] = v;
+      });
+      return fetch(url, Object.assign({}, opt, { headers: out }));
+    };
     var cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
       endpoint: String(EP || '').replace(/\/+$/, '') || location.origin,
       oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
-      publishableKey: cfg.publishableKey
+      publishableKey: cfg.publishableKey,
+      fetch: proxiedFetch
     });
     lines.push('client=ok');
 
