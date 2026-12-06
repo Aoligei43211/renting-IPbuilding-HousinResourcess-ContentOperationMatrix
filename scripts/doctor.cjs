@@ -960,6 +960,16 @@ if (exists(SDK_VENDOR)) {
     ].filter(Boolean).join('；'));
   }
 
+  // 云端代理出稿解包：/api/llm 回的是 { results, usage, model }，
+  // postProxy 必须解成数组交给 render，否则线上每次云端出稿都 .map 报错回落零算力。
+  var h5Studio = read('h5/public/studio.html') || '';
+  if (/postProxy/.test(h5Studio) && /Array\.isArray\(d\.results\)/.test(h5Studio)
+    && /return d\.results;/.test(h5Studio) && /Array\.isArray\(results\.results\)/.test(h5Studio)) {
+    pass('云端代理出稿返回解包', 'postProxy 校验并返回 d.results 数组，compliantResults 对「包一层的对象」也不会抛错');
+  } else {
+    fail('云端代理出稿返回未解包', 'postProxy 需 Array.isArray(d.results) 校验并 return d.results；compliantResults 需兜底 { results } 形状');
+  }
+
   // 入口融合：工作台每条文案可直接转视频，后台不再并列两个入口（避免用户两头找）
   var adminWxml = read('pages/admin/admin.wxml');
   var studioWxml = read('pages/studio/studio.wxml');

@@ -948,7 +948,15 @@
           persona: personaOf(job)
         })
       });
-    }).then(readJson);
+    }).then(readJson).then(function (d) {
+      // 服务端返回的是 { results, usage, model }；这里必须解包成数组，
+      // 否则 render 拿到对象会对它 .map → 云端每次出稿都报错回落到零算力。
+      if (!d || !Array.isArray(d.results)) {
+        throw new Error('云端返回格式不对（没有 results 数组）');
+      }
+      if (!d.results.length) throw new Error('云端没有返回文案');
+      return d.results;
+    });
   }
 
   function postDirect(job) {
@@ -1061,7 +1069,11 @@
   // 不能过审的文案先按四平台规则自动改写，改写后仍不过才换合规兜底话术，
   // 页面只展示改写后的版本，不把违规原文露给用户。
   function compliantResults(results) {
-    return (results || []).map(function (r) {
+    // 兜底：万一上游给的是 { results: [...] } 包一层的对象，也不要在这里炸掉
+    if (!Array.isArray(results)) {
+      results = (results && Array.isArray(results.results)) ? results.results : [];
+    }
+    return results.map(function (r) {
       if (!CORE.audit || !CORE.audit.fixResult) return r;
       try {
         return CORE.audit.fixResult(r, { vertical: state.vertical });
