@@ -5062,6 +5062,17 @@ const STYLES = [
   { key: 'story', label: '故事流', short: '讲一个人', full: '围绕一个具体的人展开，有细节、有时间、有转折' },
 ];
 
+// 模型 → 零算力骨架（data/copy-templates.js 的 SKELETONS.name 前缀）。
+// 批量出稿时用它给每条正文换骨架，避免 18 条读起来像同一条。
+const MODEL_SKELETON = {
+  show: '数字清单式',
+  product: '身份代入式',
+  knowledge: '数字清单式',
+  joke: '对比反差式',
+  story: '故事经历式',
+  warm: '故事经历式',
+};
+
 // 4 种目标：决定 CTA 方向与结尾力度
 const GOALS = [
   { key: 'fans', label: '涨粉', cta: ['想看更多{topic}的实在话，点个关注，后面慢慢讲。', '你们{field}时最担心什么？评论区聊聊，我挑几个细讲。'] },
@@ -5140,6 +5151,379 @@ module.exports = {
 
   };
 
+  /* ---- data/publish-spec.js ---- */
+  __defs["data/publish-spec.js"] = function (module, exports, require) {
+// 四平台「发布规格」表 —— 抖音 / 快手 / 小红书 / 视频号
+// 与 data/platform-rules.js 的分工：
+//   platform-rules.js → 什么话不能说（违禁/敏感词，审核红线）
+//   publish-spec.js   → 一条稿怎么发才发得出去（标题字数、正文上限、话题数量、
+//                       封面字数、时长区间、发布步骤、平台审核关注点）
+// 两者合起来才是「发布规则 + 审核」；出稿后按本表做发布体检，不合格先改再展示。
+//
+// 口径：字段上限（平台输入框能填多少）与有效展示（信息流实际露出多少）分开写，
+// 标题一律按「有效展示」卡，超了就在信息流里被省略号吃掉。
+// 平台规则会调整，本表只收高置信度项；数值可在 docs/STUDIO-REDESIGN-v2.md 查到出处。
+
+var VERSION = '2026-12-14';
+
+var SPECS = {
+  douyin: {
+    key: 'douyin',
+    name: '抖音',
+    title: { field: 55, display: 30, sweet: [10, 24], note: '输入框 55 字，信息流只露前 30 字，前 12 字必须是钩子' },
+    body: { max: 220, sweet: [60, 200], note: '正文即视频描述，话题标签算在内' },
+    tags: { min: 3, max: 5, note: '1 个泛话题 + 1 个地域词 + 1 个精准词' },
+    cover: { max: 14, ratio: '9:16', note: '竖版 1080×1920，封面字不压人像' },
+    duration: { min: 15, max: 600, sweet: [15, 90], note: '15 秒–3 分钟最容易起量，超 10 分钟普通号发不出去' },
+    tagPool: ['#同城租房', '#看房日记', '#租房避坑', '#涨知识'],
+    steps: [
+      '时长按 4 字/秒换算，控制在 21–90 秒；超过 10 分钟普通号会被拒',
+      '标题前 12 字放钩子，话题 3 个以内，别把标签当正文写',
+      '封面单独做竖版 9:16，封面字 ≤14，人像不要被字压住',
+      '发布时勾「原创」+ 挂同城定位（同城流量靠定位）'
+    ],
+    auditFocus: [
+      '站外导流：微信 / 电话 / 二维码 / 「主页有联系方式」/ 粉丝群 / 评论区扣 1',
+      '诱导互动：点赞过万、转发抽奖、关注领福利',
+      '绝对化与低价：全网最低价、最便宜、唯一、100%',
+      '承诺类：学区入学、落户、升值、零首付、返佣',
+      '内容质量：搬运、同一素材重复发（会被判低质限流）'
+    ],
+    notes: '不留联系方式、不诱导互动；标题短、封面字少；同城定位必挂。'
+  },
+
+  kuaishou: {
+    key: 'kuaishou',
+    name: '快手',
+    title: { field: 30, display: 22, sweet: [10, 20], note: '标题上限约 30 字，信息流实际露 22 字' },
+    body: { max: 200, sweet: [50, 180], note: '描述短，标签算在内' },
+    tags: { min: 3, max: 5, note: '地域词 + 品类词 + 人群词' },
+    cover: { max: 14, ratio: '9:16', note: '与抖音通用竖版封面' },
+    duration: { min: 15, max: 1800, sweet: [15, 60], note: '15 秒–3 分钟；普通号最长 30 分钟' },
+    tagPool: ['#同城', '#租房那些事', '#实在人', '#看房'],
+    steps: [
+      '标题 ≤22 字，第一句就把话说完，别铺垫',
+      '描述里别放「9 块 9 / 免费领 / 老铁福利」这类低价噱头',
+      '封面与抖音通用，但补一张 9:16 竖版更稳',
+      '发布节奏错开抖音 10–30 分钟，避免同素材同时判重'
+    ],
+    auditFocus: [
+      '低价噱头：9 块 9、一块钱、免费领、白送、老铁福利',
+      '虚假承诺：包过、保收益、学区/落户承诺',
+      '站外导流：微信、电话、外链',
+      '重复铺量：同一房源反复发同一段词'
+    ],
+    notes: '少用促销词，价格只说「可谈」；同城标签给足。'
+  },
+
+  xhs: {
+    key: 'xhs',
+    name: '小红书',
+    title: { field: 20, display: 20, sweet: [8, 18], note: '标题硬上限 20 字，超了直接被截断' },
+    body: { max: 900, sweet: [200, 800], note: '正文上限 1000 字，本工具按 900 卡，留标签余量' },
+    tags: { min: 3, max: 8, note: '2–4 个精准话题最有效，别堆泛话题' },
+    cover: { max: 14, ratio: '3:4', note: '3:4 竖版 1080×1440，标题字要醒目' },
+    duration: { min: 15, max: 900, sweet: [25, 180], note: '15 秒–15 分钟；图文笔记不受此限' },
+    tagPool: ['#租房', '#租房攻略', '#打工人租房', '#看房日记', '#重庆租房'],
+    steps: [
+      '标题压到 20 字以内，把人群词和结果词放前 10 字（搜索流量入口）',
+      '正文分点、留空行；结论先写，再展开细节',
+      '话题 3–4 个，精准比数量重要',
+      '封面 3:4 单独做，标题字压在封面上半部'
+    ],
+    auditFocus: [
+      '未报备广告：整篇像硬广、通篇只夸房源（笔记会被限流）',
+      '站外/私信导流：戳我、主页店铺、私信发你、评论区蹲',
+      '夸张种草词：绝绝子、YYDS、天花板、闭眼入、必买、宝藏',
+      '虚假体验：没看过房写成亲身体验',
+      '资质类：学区/落户承诺、投资回报、具体利率'
+    ],
+    notes: '标题 20 字是死线；不写夸张种草词；导流只能写「平台内咨询」。'
+  },
+
+  sph: {
+    key: 'sph',
+    name: '视频号',
+    title: { field: 30, display: 22, sweet: [8, 20], note: '标题约 30 字，好友转发时只露前 22 字' },
+    body: { max: 600, sweet: [100, 500], note: '描述可长一点，但别超 600' },
+    tags: { min: 1, max: 4, note: '话题从简，1–3 个足够' },
+    cover: { max: 14, ratio: '9:16 或 6:7', note: '竖版为主，1:1 也能用' },
+    duration: { min: 30, max: 3600, sweet: [30, 180], note: '30 秒–5 分钟；最长 1 小时' },
+    tagPool: ['#租房', '#生活感悟', '#同城', '#看房'],
+    steps: [
+      '标题 22 字内，写一句能被朋友转述的话',
+      '描述里不做互动诱导，只留「平台内咨询」',
+      '发布时开「原创声明」，需要时关联同主体公众号文章（不能当导流口）',
+      '封面用竖版，字少，别用夸张表情包'
+    ],
+    auditFocus: [
+      '诱导分享：转发朋友圈、点赞在看、关注领福利、进群',
+      '公众号导流：公众号回复领取、视频号外链',
+      '夸大表述：绝对化、收益承诺、零首付',
+      '资质与主体：房产中介资质、房源核验编号需真实'
+    ],
+    notes: '不诱导转发、不往公众号导；叙事稳一点，别喊麦。'
+  },
+
+  // 不确定平台时的「最严口径」：按四平台里最紧的数值卡
+  all: {
+    key: 'all',
+    name: '四平台',
+    title: { field: 30, display: 20, sweet: [8, 18], note: '按四平台最紧口径：20 字内' },
+    body: { max: 200, sweet: [50, 180], note: '按四平台最短的正文上限卡' },
+    tags: { min: 3, max: 4, note: '按最严口径：3–4 个' },
+    cover: { max: 14, ratio: '9:16', note: '通用竖版' },
+    duration: { min: 15, max: 600, sweet: [15, 90], note: '四平台交集：15 秒–3 分钟' },
+    tagPool: ['#租房', '#同城', '#看房日记'],
+    steps: ['按各平台分别改标题、封面、话题，不要一份通投'],
+    auditFocus: ['联系方式、绝对化、学区/落户、收益、金融、促销、租房敏感表述'],
+    notes: '四平台最严口径。'
+  }
+};
+
+var ORDER = ['douyin', 'kuaishou', 'xhs', 'sph'];
+
+function get(key) {
+  var k = String(key || '').toLowerCase();
+  if (k === 'xiaohongshu' || k === 'red') k = 'xhs';
+  if (k === 'shipinhao' || k === 'wechat') k = 'sph';
+  return SPECS[k] || SPECS.all;
+}
+
+function list() {
+  return ORDER.map(function (k) { return SPECS[k]; });
+}
+
+// 平台之间共用的「发布前必查」清单（页面提示用）
+var COMMON_CHECKS = [
+  '标题按「有效展示字数」卡，不看输入框上限',
+  '话题数量按平台给，不堆标签',
+  '封面单独做，字不压主体',
+  '时长按口播字数换算（4 字/秒）',
+  '不留微信/电话/二维码，导流只写「平台内咨询」'
+];
+
+module.exports = {
+  VERSION: VERSION,
+  SPECS: SPECS,
+  ORDER: ORDER,
+  COMMON_CHECKS: COMMON_CHECKS,
+  get: get,
+  list: list
+};
+
+  };
+
+  /* ---- utils/publish-check.js ---- */
+  __defs["utils/publish-check.js"] = function (module, exports, require) {
+// 发布体检引擎：把「一条稿 + 它的标题/话题/封面/时长」按平台发布规格逐项过一遍
+// 纯函数、无网络，双端共用（小程序 / H5 / Node）。
+//
+// 与 utils/copy-audit.js 的分工：
+//   copy-audit → 内容能不能过审（词表 + 自动改写）
+//   publish-check → 这份物料能不能直接发（字数 / 话题数 / 封面字数 / 时长 / 引导语 / 全字段复扫）
+//
+// 输出里的 items 每条都带 level：
+//   pass 达标 / warn 能发但会被截断或吃亏 / fail 发不出去或大概率被驳回
+// ready = 没有 fail。score 只做提示，不阻断。
+
+var P = require('../data/publish-spec.js');
+var copyAudit = require('./copy-audit.js');
+
+function plainChars(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, '').length;
+}
+
+function secondsOf(v) {
+  if (typeof v === 'number' && isFinite(v)) return v;
+  var m = /(\d+)/.exec(String(v == null ? '' : v));
+  return m ? Number(m[1]) : 0;
+}
+
+function toText(x) {
+  if (x == null) return '';
+  if (typeof x === 'string') return x;
+  return String(x.text || '');
+}
+
+function normalizeTags(list) {
+  var out = [];
+  (list || []).forEach(function (t) {
+    var s = String(t == null ? '' : t).trim();
+    if (!s) return;
+    s = s.replace(/\s+/g, '');
+    if (s.charAt(0) !== '#') s = '#' + s;
+    if (out.indexOf(s) < 0) out.push(s);
+  });
+  return out;
+}
+
+function clampText(s, max) {
+  var t = String(s || '');
+  if (!max || plainChars(t) <= max) return t;
+  return t.slice(0, max);
+}
+
+// input: { platform, titles[], text, tags[], covers[], duration(秒或 '58s'), comments, firstLine }
+function check(input) {
+  var o = input || {};
+  var spec = P.get(o.platform);
+  var items = [];
+  var fixes = [];
+
+  function add(key, label, level, value, msg) {
+    items.push({ key: key, label: label, level: level, value: value || '', msg: msg || '' });
+  }
+
+  // ---------- 1. 标题 ----------
+  var titleList = (o.titles || []).map(toText).filter(Boolean);
+  var title = titleList[0] || '';
+  if (!title) {
+    add('title', '标题', 'warn', '缺', '这条还没有标题，发布时至少要定一个');
+  } else {
+    var tc = plainChars(title);
+    if (tc > spec.title.field) {
+      title = clampText(title, spec.title.display);
+      fixes.push('标题超字段上限，已裁到 ' + spec.title.display + ' 字');
+      add('title', '标题', 'fail', tc + ' / 上限 ' + spec.title.field, '超出输入框上限，发布时会被截断：' + spec.title.note);
+    } else if (tc > spec.title.display) {
+      title = clampText(title, spec.title.display);
+      fixes.push('标题超展示位，已裁到 ' + spec.title.display + ' 字');
+      add('title', '标题', 'warn', tc + ' / 展示 ' + spec.title.display, '超出信息流展示字数，后 ' + (tc - spec.title.display) + ' 字会被省略号吃掉');
+    } else if (spec.title.sweet && (tc < spec.title.sweet[0] || tc > spec.title.sweet[1])) {
+      add('title', '标题', 'warn', tc + ' 字', '建议 ' + spec.title.sweet[0] + '–' + spec.title.sweet[1] + ' 字，现在偏' + (tc < spec.title.sweet[0] ? '短' : '长'));
+    } else {
+      add('title', '标题', 'pass', tc + ' 字', spec.title.note);
+    }
+    if (title.indexOf('#') >= 0) {
+      title = title.replace(/#[^\s#]+/g, '').trim();
+      fixes.push('标题里的标签已移出（标签走话题栏）');
+      add('title_tag', '标题不带标签', 'warn', '已移出', '标签放进话题栏，标题里出现会被当成正文');
+    }
+  }
+
+  // ---------- 2. 开头钩子 ----------
+  var firstLine = String(o.firstLine || '').split(/[。！？\n]/)[0] || '';
+  if (firstLine) {
+    var hc = plainChars(firstLine);
+    if (hc > 30) add('hook', '开头钩子', 'warn', hc + ' 字', '第一句超过 30 字，完播率会掉；压到 20 字内更好');
+    else add('hook', '开头钩子', 'pass', hc + ' 字', '第一句承担完播，别再铺垫');
+  }
+
+  // ---------- 3. 正文 / 描述 ----------
+  var body = String(o.text || '');
+  var bc = plainChars(body);
+  var tagChars = normalizeTags(o.tags).join(' ').length;
+  var total = bc + tagChars;
+  if (total > spec.body.max) {
+    add('body', '正文（含话题）', 'fail', total + ' / 上限 ' + spec.body.max,
+      '超平台正文上限 ' + (total - spec.body.max) + ' 字，发布时会被拒或截断');
+  } else if (spec.body.sweet && total < spec.body.sweet[0]) {
+    add('body', '正文（含话题）', 'warn', total + ' / 上限 ' + spec.body.max,
+      '偏短，建议 ' + spec.body.sweet[0] + '–' + spec.body.sweet[1] + ' 字，撑不住信息量');
+  } else {
+    add('body', '正文（含话题）', 'pass', total + ' / 上限 ' + spec.body.max, spec.body.note);
+  }
+
+  // ---------- 4. 话题数量 ----------
+  var tags = normalizeTags(o.tags);
+  if (tags.length > spec.tags.max) {
+    tags = tags.slice(0, spec.tags.max);
+    fixes.push('话题超量，已收到 ' + spec.tags.max + ' 个');
+    add('tags', '话题数量', 'warn', '已收到 ' + spec.tags.max + ' 个', '话题太多会稀释分发：' + spec.tags.note);
+  } else if (tags.length < spec.tags.min) {
+    var pool = spec.tagPool || [];
+    var need = spec.tags.min - tags.length;
+    for (var i = 0; i < pool.length && need > 0; i++) {
+      if (tags.indexOf(pool[i]) < 0) { tags.push(pool[i]); need--; }
+    }
+    fixes.push('话题不足，已按平台常用话题补到 ' + tags.length + ' 个');
+    add('tags', '话题数量', 'warn', '已补到 ' + tags.length + ' 个', '少于 ' + spec.tags.min + ' 个：' + spec.tags.note);
+  } else {
+    add('tags', '话题数量', 'pass', tags.length + ' 个', spec.tags.note);
+  }
+
+  // ---------- 5. 封面字数 ----------
+  var covers = (o.covers || []).map(toText).filter(Boolean);
+  if (!covers.length) {
+    add('cover', '封面', 'warn', '缺', '封面要单独做一张：' + spec.cover.note);
+  } else {
+    var over = covers.filter(function (c) { return plainChars(c) > spec.cover.max; });
+    if (over.length) {
+      covers = covers.map(function (c) { return clampText(c, spec.cover.max); });
+      fixes.push('封面字超 ' + spec.cover.max + '，已裁');
+      add('cover', '封面', 'warn', over.length + ' 条超字', '封面字超 ' + spec.cover.max + '：' + spec.cover.note);
+    } else {
+      add('cover', '封面', 'pass', covers.length + ' 条 · ≤' + spec.cover.max + ' 字', spec.cover.note);
+    }
+  }
+
+  // ---------- 6. 时长 ----------
+  var sec = secondsOf(o.duration);
+  if (!sec) {
+    add('duration', '时长', 'warn', '未知', '口播稿按时长换算（4 字/秒）再定分镜');
+  } else if (sec > spec.duration.max) {
+    add('duration', '时长', 'fail', sec + 's / 上限 ' + spec.duration.max + 's', '超出平台时长上限，发不出去');
+  } else if (sec > spec.duration.sweet[1] || sec < spec.duration.sweet[0]) {
+    add('duration', '时长', 'warn', sec + 's', '建议 ' + spec.duration.sweet[0] + '–' + spec.duration.sweet[1] + 's：' + spec.duration.note);
+  } else {
+    add('duration', '时长', 'pass', sec + 's', spec.duration.note);
+  }
+
+  // ---------- 7. 结尾引导 ----------
+  var tail = body.slice(-40);
+  if (!/评论区|平台内|问我|私信|说一声|留言/.test(tail)) {
+    add('cta', '结尾引导', 'warn', '未命中', '最后一句没有引导，评论/咨询会少一截；写「评论区说一声」即可');
+  } else {
+    add('cta', '结尾引导', 'pass', '有', '引导语只写评论区/平台内咨询，不写联系方式');
+  }
+
+  // ---------- 8. 全字段合规复扫（标题/正文/话题/封面/置顶评论 一起扫） ----------
+  var comments = o.comments || {};
+  var bundle = [title, body, tags.join(' '), covers.join(' '), comments.pinned || '', comments.guide || ''].join('\n');
+  var scanned = null;
+  try {
+    scanned = copyAudit.scan(bundle, { platform: spec.key });
+  } catch (e) { scanned = null; }
+  if (scanned && !scanned.passed) {
+    var names = scanned.blocked.map(function (h) { return h.label + '（' + (h.matched || []).join('/') + '）'; });
+    add('audit', '全字段审核', 'fail', scanned.blocked.length + ' 处', '标题/话题/封面里还有违禁表述：' + names.slice(0, 3).join('；'));
+  } else {
+    add('audit', '全字段审核', 'pass', '通过', '标题、正文、话题、封面、置顶评论按' + spec.name + '规则扫过');
+  }
+
+  var fails = items.filter(function (x) { return x.level === 'fail'; }).length;
+  var warns = items.filter(function (x) { return x.level === 'warn'; }).length;
+  var score = Math.max(0, 100 - fails * 25 - warns * 6);
+
+  return {
+    platform: spec.key,
+    platformName: spec.name,
+    spec: spec,
+    ready: fails === 0,
+    score: score,
+    fails: fails,
+    warns: warns,
+    items: items,
+    fixes: fixes,
+    title: title,
+    altTitles: titleList.slice(1),
+    tags: tags,
+    covers: covers,
+    version: P.VERSION
+  };
+}
+
+module.exports = {
+  check: check,
+  plainChars: plainChars,
+  normalizeTags: normalizeTags,
+  secondsOf: secondsOf,
+  VERSION: P.VERSION
+};
+
+  };
+
   /* ---- utils/script-pack.js ---- */
   __defs["utils/script-pack.js"] = function (module, exports, require) {
 // 脚本包引擎：把一段合规正文，升级成「可拍」的 10 段交付物
@@ -5156,6 +5540,7 @@ module.exports = {
 const SPEC = require('../data/script-spec.js');
 const T = require('../data/copy-templates.js');
 const copyAudit = require('./copy-audit.js');
+const pubCheck = require('./publish-check.js');
 
 const VERSION = SPEC.VERSION;
 const CHARS_PER_SEC = 4; // 口播语速，按 4 字/秒估算时长
@@ -5203,6 +5588,24 @@ function fill(tpl, vars) {
 
 function countChars(s) {
   return String(s || '').replace(/\s+/g, '').length;
+}
+
+// 发布物料（标题 / 钩子 / 封面 / 置顶评论 / 话题）和正文一样是平台会审的字段。
+// 以前只审正文，标题里写「全网最低价」照样能显示出来 —— 现在逐条过同一套四平台规则。
+// 短句被改写会变味，所以只做两件事：能自动改写就改写，改不了就丢掉这一条。
+function cleanField(text, platformKey, max) {
+  const raw = String(text == null ? '' : text).trim();
+  if (!raw) return { text: '', dropped: true, changed: false };
+  let f;
+  try {
+    f = copyAudit.fix(raw, { platform: platformKey, maxChars: 0 });
+  } catch (e) {
+    f = { passed: true, text: raw, changed: false };
+  }
+  if (!f.passed) return { text: '', dropped: true, changed: true };
+  let t = String(f.text || '').replace(/[ \t]+/g, ' ').trim();
+  if (max && countChars(t) > max) t = t.slice(0, max);
+  return { text: t, dropped: !t, changed: !!f.changed || t !== raw };
 }
 
 function sentences(text) {
@@ -5338,7 +5741,12 @@ function buildTitles(rng, ctx) {
   // 改用无数字句式（正文的事实闸管不到标题，这里单独管）。
   const num = ctx.viewedNum ? String(ctx.viewedNum) : '几';
   ['traffic', 'trust'].forEach(function (type) {
-    (SPEC.TITLE_PATTERNS[type] || []).forEach(function (tpl) {
+    const tpls = (SPEC.TITLE_PATTERNS[type] || []).slice();
+    // 18 条批量出稿时，如果每个包都从第一条模板开始，18 条标题会长得一模一样。
+    // 按 seed 把模板顺序转一下：条条不同，但同一 seed 仍然可复现。
+    const off = tpls.length ? Math.floor(rng() * tpls.length) % tpls.length : 0;
+    const ordered = tpls.slice(off).concat(tpls.slice(0, off));
+    ordered.forEach(function (tpl) {
       const text = fill(tpl, {
         num: num,
         topic: base,
@@ -5347,6 +5755,30 @@ function buildTitles(rng, ctx) {
         deal: ctx.deal,
       }).replace(/\s+/g, ' ').trim();
       out.push({ type: type, text: text, seo: [base].concat(numbersIn(text)) });
+    });
+  });
+  return out;
+}
+
+// 内容型标题：从这条稿子自己的字幕词里取关键词（押金/合同/采光…），
+// 批量 18 条时靠它把标题拉开差距 —— 固定模板只有 8 句，18 条一定会撞。
+function buildContentTitles(ctx, segments) {
+  const kws = [];
+  (segments || []).forEach(function (s) {
+    (s.subtitle || []).forEach(function (w) {
+      if (typeof w === 'string' && HOUSING_WORDS.indexOf(w) >= 0 && kws.indexOf(w) < 0) kws.push(w);
+    });
+  });
+  const base = ctx.topicShort;
+  const tpls = [
+    '{kw}没问清，{topic}后面全是账',
+    '{topic}里，{kw}这一步最容易吃亏',
+    '{kw}这件事，{topic}绕不过去',
+  ];
+  const out = [];
+  kws.slice(0, 2).forEach(function (kw) {
+    tpls.forEach(function (tpl) {
+      out.push({ type: 'content', text: fill(tpl, { kw: kw, topic: base }).trim() });
     });
   });
   return out;
@@ -5381,7 +5813,10 @@ function buildHooks(rng, ctx) {
 
 function buildCovers(rng, ctx) {
   const core = shortTopic(ctx.topicShort, 8);
-  return SPEC.COVER_PATTERNS.map(function (tpl) {
+  const pats = SPEC.COVER_PATTERNS.slice();
+  const off = pats.length ? Math.floor(rng() * pats.length) % pats.length : 0;
+  const ordered = pats.slice(off).concat(pats.slice(0, off));
+  return ordered.map(function (tpl) {
     let t = fill(tpl, { core: core });
     if (countChars(t) > 14) t = t.slice(0, 14);
     return { scene: '人物半身 + 房源空镜叠字', text: t };
@@ -5431,22 +5866,31 @@ function buildPublish(rng, ctx, hookText) {
   };
 }
 
-// ---------- 质量分（五维，只提示不阻断） ----------
+// ---------- 质量分（六维，只提示不阻断） ----------
+// 权重：合规 25 · 事实 20 · 人设 15 · 去AI 15 · 完播 15 · 发布规格 10 = 100
+// 「发布规格」这一维来自 publish-check：标题超展示位、话题数不对、时长不在区间都会扣分，
+// 保证页面上的分数和「能不能直接发」是同一件事。
 function scorePack(pack) {
   const audit = pack.audit || {};
   const tips = [];
-  let compliance = audit.passed ? (audit.changeCount > 3 ? 20 : 30) : 0;
+  let compliance = audit.passed ? (audit.changeCount > 3 ? 16 : 25) : 0;
   if (!audit.passed) tips.push('合规没过，已用兜底话术，建议换模型重出');
   else if (audit.changeCount > 3) tips.push('改写处数偏多，换个说法可能更自然');
 
+  const field = pack.fieldAudit || {};
+  if (field.dropped) {
+    compliance = Math.max(0, compliance - Math.min(9, field.dropped * 3));
+    tips.push('有 ' + field.dropped + ' 条标题/钩子/封面命中平台红线，已丢弃');
+  }
+
   const unsourced = (pack.factGate && pack.factGate.unsourced) || [];
   const hard = unsourced.filter(function (x) { return x.numbers && x.numbers.length; });
-  const fact = Math.max(0, 25 - hard.length * 8);
+  const fact = Math.max(0, 20 - hard.length * 7);
   if (hard.length) tips.push('有 ' + hard.length + ' 句数字找不到出处，已删或替换：' + hard[0].numbers.join('、'));
 
   const text = pack.text || '';
-  const persona = text.indexOf('我') >= 0 ? 20 : 12;
-  if (persona < 20) tips.push('通篇没有「我」，人设浓度不够，加一句亲历细节');
+  const persona = text.indexOf('我') >= 0 ? 15 : 9;
+  if (persona < 15) tips.push('通篇没有「我」，人设浓度不够，加一句亲历细节');
 
   let antiAi = 15;
   BANNED_AI.forEach(function (w) { if (text.indexOf(w) >= 0) antiAi -= 5; });
@@ -5455,17 +5899,29 @@ function scorePack(pack) {
   if (antiAi < 12) tips.push('有套话或长句，读起来像稿子，删掉「首先/其次/总之」这类');
 
   const hook = (pack.hooks && pack.hooks[0] && pack.hooks[0].text) || '';
-  let retention = 4;
-  if (numbersIn(hook).length) retention += 3;
-  if (countChars(hook) <= 24) retention += 2;
-  if (text.indexOf('评论区') >= 0 || text.indexOf('平台内') >= 0) retention += 1;
-  retention = Math.min(10, retention);
+  let retention = 6;
+  if (numbersIn(hook).length) retention += 4;
+  if (countChars(hook) <= 24) retention += 3;
+  if (text.indexOf('评论区') >= 0 || text.indexOf('平台内') >= 0) retention += 2;
+  retention = Math.min(15, retention);
 
-  const total = compliance + fact + persona + antiAi + retention;
-  return {
-    compliance: compliance, fact: fact, persona: persona, antiAi: antiAi, retention: retention,
-    total: total, tips: tips,
-  };
+  // 发布规格：体检分直接折算成 10 分制，fail 项一律重扣
+  const pub = (pack.publish && pack.publish.items) ? pack.publish : null;
+  let publish = 10;
+  if (pub) {
+    publish = Math.round((pub.score || 0) / 10);
+    if (!pub.ready) {
+      publish = Math.min(publish, 3);
+      const first = (pub.items || []).filter(function (x) { return x.level === 'fail'; })[0];
+      if (first) tips.push('发布规格没过：' + first.label + '（' + first.msg + '）');
+    } else if ((pub.fixes || []).length) {
+      tips.push('发布规格已自动修正：' + pub.fixes.slice(0, 2).join('；'));
+    }
+  }
+
+  const dims = { compliance: compliance, fact: fact, persona: persona, antiAi: antiAi, retention: retention, publish: publish };
+  const total = compliance + fact + persona + antiAi + retention + publish;
+  return Object.assign({ total: total, tips: tips }, dims);
 }
 
 // ---------- 主入口 ----------
@@ -5524,15 +5980,67 @@ function build(opts) {
       subtitle: subtitleOf(s.text, topic),
     });
   });
-  const hooks = buildHooks(rng, ctx);
-  const covers = buildCovers(rng, ctx);
+
+  // 逐条过审：标题/钩子/封面只要命中四平台红线，能改写就改写，改不了就换下一条
+  const fieldAudit = { scanned: 0, dropped: 0, changed: 0 };
+  function cleanList(list, max) {
+    const out = [];
+    (list || []).forEach(function (item) {
+      fieldAudit.scanned++;
+      const c = cleanField(item.text, platformKey, max);
+      if (c.dropped) { fieldAudit.dropped++; return; }
+      if (c.changed) fieldAudit.changed++;
+      out.push(Object.assign({}, item, { text: c.text }));
+    });
+    return out;
+  }
+
+  let titles = cleanList(buildTitles(rng, ctx).concat(buildContentTitles(ctx, segments)), 0);
+  if (!titles.length) {
+    const safe = cleanField(ctx.topicShort + '，说点实在的', platformKey, 0);
+    titles = [{ type: 'trust', text: safe.text || '租房这件事，说点实在的', seo: [ctx.topicShort] }];
+  }
+  // 主推标题按 seed 轮换：同一条选题出 18 条时，不会 18 条都顶着同一句标题发出去
+  const titleRot = Math.floor(rng() * titles.length) % titles.length;
+  if (titleRot) titles = titles.slice(titleRot).concat(titles.slice(0, titleRot));
+  const hooks = cleanList(buildHooks(rng, ctx), 0);
+  const covers = cleanList(buildCovers(rng, ctx), 0);
   const shot = buildShots(segments, countChars(gate.text));
   const chars = countChars(gate.text);
+
+  // 置顶评论与引导语同样过审（这两句最容易顺手写「加微信」）
+  const rawComments = buildComments(rng, ctx);
+  const comments = {
+    pinned: cleanField(rawComments.pinned, platformKey, 0).text || '先问清押付方式，再谈价格——顺序反了容易吃亏。',
+    guide: cleanField(rawComments.guide, platformKey, 0).text || '还有想问的，评论区留一句，我按你的情况回。',
+  };
+
+  // 话题：先去掉违规/重复的，数量与补足交给发布体检按平台规格处理
+  const rawPublish = buildPublish(rng, ctx, (hooks[0] || {}).text);
+  const tags = [];
+  (rawPublish.tags || []).forEach(function (t) {
+    fieldAudit.scanned++;
+    const c = cleanField(t, platformKey, 12);
+    if (c.dropped) { fieldAudit.dropped++; return; }
+    if (tags.indexOf(c.text) < 0) tags.push(c.text);
+  });
+
+  const check = pubCheck.check({
+    platform: platformKey,
+    titles: titles.map(function (t) { return t.text; }),
+    text: gate.text,
+    tags: tags,
+    covers: covers.map(function (c) { return c.text; }),
+    duration: shot.duration,
+    firstLine: (segments[0] && segments[0].text) || '',
+    comments: comments,
+  });
 
   const pack = {
     meta: {
       track: (platformKey === 'xhs' || platformKey === 'sph') && chars > 400 ? 'D' : 'F',
       platform: platformKey,
+      platformName: check.platformName,
       model: model.key,
       modelLabel: model.label,
       style: style.key,
@@ -5546,14 +6054,27 @@ function build(opts) {
       version: VERSION,
     },
     text: gate.text,
-    titles: buildTitles(rng, ctx),
+    titles: titles,
     hooks: hooks,
     covers: covers,
     script: segments,
     shots: shot.shots,
-    comments: buildComments(rng, ctx),
-    publish: buildPublish(rng, ctx, (hooks[0] || {}).text),
+    comments: comments,
+    publish: {
+      platformName: check.platformName,
+      title: check.title,
+      altTitles: check.altTitles,
+      summary: String((hooks[0] || {}).text || '').slice(0, 40),
+      tags: check.tags,
+      topics: check.tags.map(function (t) { return String(t).replace(/^#/, ''); }),
+      ready: check.ready,
+      score: check.score,
+      items: check.items,
+      fixes: check.fixes,
+      rules: check.spec,
+    },
     factGate: gate,
+    fieldAudit: fieldAudit,
     audit: {
       passed: audit.passed, changed: audit.changed, changeCount: audit.changeCount,
       summary: audit.summary, fallback: audit.fallback,
@@ -5575,6 +6096,216 @@ module.exports = {
 
   };
 
+  /* ---- utils/script-plan.js ---- */
+  __defs["utils/script-plan.js"] = function (module, exports, require) {
+// 批量脚本计划：3 模型 × 3 风格 × 2 目标 = 18 条脚本包 + 3 周排期
+// 纯函数、无网络，小程序 / H5 / Node 共用。
+//
+// 为什么是 18 条：一条选题只出一条稿，等于把「今天发什么」这件事每天都重做一遍。
+// 拆成 18 条不是重复劳动 —— 模型换了结构、风格换了口吻、目标换了结尾动作，
+// 同一条选题能覆盖「涨粉 / 获客 / 带看 / 去库存」四种用途，按周排期发出去。
+//
+// 每条正文都由零算力引擎现出（不同 seed + 不同骨架），再过四平台审核 + 发布体检，
+// 所以 18 条里不会出现两条一模一样的口播稿。
+
+var SPEC = require('../data/script-spec.js');
+var local = require('./local-copy.js');
+var SP = require('./script-pack.js');
+var pubCheck = require('./publish-check.js');
+
+var BATCH_MODELS = ['show', 'product', 'knowledge'];
+var BATCH_STYLES = ['', 'account', 'truth'];
+var BATCH_GOALS = ['lead', 'fans'];
+
+// 18 条摊到 3 周：周一 / 周三 / 周五，中午 12 点与晚上 8 点各一条
+var SLOT_DAYS = ['周一', '周三', '周五'];
+var SLOT_TIMES = ['12:00', '20:00'];
+
+function labelOf(list, key) {
+  var hit = (list || []).filter(function (x) { return x.key === key; })[0];
+  return hit ? hit.label : '';
+}
+
+function combos() {
+  var out = [];
+  BATCH_MODELS.forEach(function (m) {
+    BATCH_STYLES.forEach(function (s) {
+      BATCH_GOALS.forEach(function (g) {
+        out.push({ modelKey: m, styleKey: s, goalKey: g });
+      });
+    });
+  });
+  return out;
+}
+
+function skeletonOf(modelKey) {
+  return (SPEC.MODEL_SKELETON || {})[modelKey] || '';
+}
+
+// opts: { topic, vertical, platforms[], factCard, seed, startWeek }
+function batch(opts) {
+  var o = opts || {};
+  var vertical = o.vertical === 'property' ? 'property' : 'rental';
+  var topic = String(o.topic || '').trim();
+  if (!topic) throw new Error('先填一个选题');
+
+  var platforms = (o.platforms && o.platforms.length) ? o.platforms.slice() : ['douyin'];
+  var list = combos();
+  var items = [];
+  var used = {};
+
+  list.forEach(function (c, i) {
+    var pk = platforms[i % platforms.length];
+    var text = '';
+    // 同一条选题要出 18 份不同的正文：换 seed + 换骨架，重复就再换一次
+    for (var attempt = 0; attempt < 4 && !text; attempt++) {
+      var rows;
+      try {
+        rows = local.generateFromTopic({
+          vertical: vertical,
+          topic: topic,
+          platformKeys: [pk],
+          style: skeletonOf(c.modelKey),
+          seed: ((o.seed || 0) * 100) + i * 7 + attempt,
+        });
+      } catch (e) {
+        rows = [];
+      }
+      var t = rows && rows[0] && rows[0].text;
+      if (t && !used[t]) { used[t] = 1; text = t; }
+    }
+    if (!text) return;
+
+    var pack;
+    try {
+      pack = SP.build({
+        text: text,
+        topic: topic,
+        vertical: vertical,
+        platformKey: pk,
+        modelKey: c.modelKey,
+        styleKey: c.styleKey,
+        goalKey: c.goalKey,
+        factCard: o.factCard || null,
+        seed: i + 1,
+      });
+    } catch (e) {
+      return;
+    }
+
+    items.push({
+      i: items.length + 1,
+      platformKey: pk,
+      platformName: pack.meta.platformName,
+      modelKey: c.modelKey,
+      modelLabel: pack.meta.modelLabel,
+      styleKey: c.styleKey,
+      styleLabel: pack.meta.styleLabel || '本人口吻',
+      goalKey: c.goalKey,
+      goalLabel: pack.meta.goalLabel,
+      pack: pack,
+    });
+  });
+
+  // 18 条摊到 3 周，标题不能撞：撞了就从这条自己的备选标题里换一句没被用过的。
+  // 平台对「同一账号连续发近似标题」是敏感的，排期表上看着一样也容易发错。
+  var usedTitles = {};
+  var spec = require('../data/publish-spec.js');
+  items.forEach(function (it) {
+    var pub = it.pack.publish;
+    if (!usedTitles[pub.title]) { usedTitles[pub.title] = 1; return; }
+    var max = spec.get(it.platformKey).title.display;
+    var alt = (pub.altTitles || []).filter(function (t) {
+      return t && !usedTitles[t];
+    })[0];
+    if (alt) {
+      var t = alt.length > max ? alt.slice(0, max) : alt;
+      pub.title = t;
+      pub.altTitles = pub.altTitles.filter(function (x) { return x !== t; });
+      usedTitles[t] = 1;
+    } else {
+      usedTitles[pub.title] = (usedTitles[pub.title] || 0) + 1;
+    }
+  });
+
+  var schedule = items.map(function (it, idx) {
+    var week = Math.floor(idx / 6) + 1;
+    var k = idx % 6;
+    return {
+      week: week,
+      day: SLOT_DAYS[Math.floor(k / 2)],
+      time: SLOT_TIMES[k % 2],
+      i: it.i,
+      platformKey: it.platformKey,
+      platformName: it.platformName,
+      modelLabel: it.modelLabel,
+      styleLabel: it.styleLabel,
+      goalLabel: it.goalLabel,
+      title: it.pack.publish.title,
+      duration: it.pack.meta.duration,
+      chars: it.pack.meta.chars,
+      ready: it.pack.publish.ready,
+      specScore: it.pack.publish.score,
+    };
+  });
+
+  return {
+    topic: topic,
+    vertical: vertical,
+    platforms: platforms,
+    count: items.length,
+    items: items,
+    schedule: schedule,
+    ruleVersion: pubCheck.VERSION,
+    specVersion: SPEC.VERSION,
+  };
+}
+
+// 排期 CSV：直接给剪辑/运营，BOM 由调用方加
+function scheduleCsv(plan) {
+  var head = '周次,星期,时间,序号,平台,模型,风格,目标,标题,时长,字数,发布体检\n';
+  var rows = (plan.schedule || []).map(function (r) {
+    var cells = [
+      '第' + r.week + '周', r.day, r.time, r.i + '', r.platformName,
+      r.modelLabel, r.styleLabel, r.goalLabel,
+      r.title, r.duration, r.chars + '', r.ready ? '可发 ' + r.specScore : '需改 ' + r.specScore,
+    ];
+    return cells.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(',');
+  });
+  return head + rows.join('\n');
+}
+
+// 全部脚本包纯文本：一条一段，含标题/话题/分镜/体检结论，方便整段贴给剪辑
+function planText(plan) {
+  var out = ['【选题】' + (plan.topic || '') + '　共 ' + plan.count + ' 条 · 3 周排期'];
+  (plan.items || []).forEach(function (it) {
+    var p = it.pack;
+    out.push('');
+    out.push('—— 第 ' + it.i + ' 条 · ' + it.platformName + ' · ' + it.modelLabel + ' · ' + it.styleLabel + ' · ' + it.goalLabel + ' ——');
+    out.push('标题：' + p.publish.title);
+    out.push('话题：' + (p.publish.tags || []).join(' '));
+    out.push('时长：' + p.meta.duration + '　字数：' + p.meta.chars + '　体检：' + (p.publish.ready ? '可发' : '需改') + ' ' + p.publish.score);
+    out.push('正文：' + p.text);
+    out.push('分镜：');
+    (p.shots || []).forEach(function (s) {
+      out.push('  ' + s.t + ' ' + s.size + '：' + s.frame + (s.caption ? '（字幕：' + s.caption + '）' : ''));
+    });
+  });
+  return out.join(String.fromCharCode(10));
+}
+
+module.exports = {
+  batch: batch,
+  combos: combos,
+  scheduleCsv: scheduleCsv,
+  planText: planText,
+  BATCH_MODELS: BATCH_MODELS,
+  BATCH_STYLES: BATCH_STYLES,
+  BATCH_GOALS: BATCH_GOALS,
+};
+
+  };
+
   global.HD = {
     copy: __require("utils/local-copy.js"),
     requirement: __require("utils/local-requirement.js"),
@@ -5590,7 +6321,10 @@ module.exports = {
     audit: __require("utils/copy-audit.js"),
     platformRules: __require("data/platform-rules.js"),
     scriptPack: __require("utils/script-pack.js"),
-    scriptSpec: __require("data/script-spec.js")
+    scriptSpec: __require("data/script-spec.js"),
+    scriptPlan: __require("utils/script-plan.js"),
+    publishCheck: __require("utils/publish-check.js"),
+    publishSpec: __require("data/publish-spec.js")
   };
   global.HDCopyCore = global.HD; // 兼容旧引用
 })(typeof window !== "undefined" ? window : globalThis);

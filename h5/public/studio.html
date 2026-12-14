@@ -175,6 +175,37 @@
   .pack-shot b { color: var(--ink); font-weight: 600; }
   .pack-hint { font-size: 12px; color: #d93026; line-height: 1.6; padding: 2px 0 8px; }
 
+  /* 发布体检：按平台规格逐项给结论（标题字数/话题数/封面字/时长/全字段审核） */
+  .pack-check .ck { display: flex; gap: 7px; font-size: 12.5px; line-height: 1.6; padding: 3px 0; color: var(--ink-2); }
+  .pack-check .ck .lv { flex: 0 0 auto; width: 14px; text-align: center; }
+  .pack-check .ck.fail { color: #d93026; }
+  .pack-check .ck.warn { color: var(--amber); }
+  .pack-check .ck b { color: var(--ink); font-weight: 600; }
+  .pack-fix { font-size: 12px; color: var(--green); line-height: 1.6; padding: 2px 0 6px; }
+  .head-act { display: flex; gap: 6px; align-items: center; }
+  button.badge { border: 1px solid var(--line); background: #fff; color: var(--ink-2); cursor: pointer; font-family: inherit; }
+  .rules .pblock { border-top: 1px solid var(--line); padding: 10px 0; }
+  .rules .pblock:first-of-type { border-top: 0; }
+  .rules h4 { margin: 0 0 5px; font-size: 14px; }
+  .rules .kv { font-size: 12.5px; color: var(--ink-2); line-height: 1.75; }
+  .rules .kv b { color: var(--ink); }
+  .rules ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--ink-2); line-height: 1.7; }
+  .rules .tagline { font-size: 11.5px; color: var(--ink-3); }
+
+  /* 批量 18 条：一行一条，点开看脚本包 */
+  .batch-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .batch-bar .bt { font-size: 13px; color: var(--ink-2); }
+  .batch-bar .bt b { color: var(--ink); }
+  .batch-list { margin-top: 8px; }
+  .batch-item { border-top: 1px solid var(--line); padding: 8px 0; }
+  .batch-item:first-child { border-top: 0; }
+  .bi-top { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 12px; color: var(--ink-3); }
+  .bi-top .no { color: var(--blue); font-weight: 700; }
+  .bi-title { font-size: 13.5px; margin-top: 3px; line-height: 1.5; }
+  .bi-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+  .bi-meta .ok { color: var(--green); }
+  .bi-meta .bad { color: #d93026; }
+
   .skeleton { background: #fff; border: 1px dashed var(--blue); border-radius: var(--radius); padding: 12px 14px; font-size: 13px; color: var(--ink-2); margin-top: 14px; }
 
   .tip { font-size: 12px; color: var(--ink-3); margin-top: 18px; text-align: center; line-height: 1.7; }
@@ -187,6 +218,7 @@
     transition: bottom .22s ease; max-width: 680px; margin: 0 auto;
   }
   .sheet.show { bottom: 0; }
+  .sheet.tall { max-height: 88vh; overflow-y: auto; }
   .sheet h3 { margin: 0 0 4px; font-size: 16px; }
   .sheet p { margin: 0 0 14px; font-size: 12.5px; color: var(--ink-3); }
   .sheet .row { margin-top: 12px; }
@@ -221,7 +253,10 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v10 · 1214</div>
+    <div class="head-act">
+      <button class="badge" id="btnRules" type="button">四平台规则</button>
+      <div class="badge" id="badge">v10 · 1214</div>
+    </div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -255,9 +290,16 @@
         <p class="label">文案骨架</p>
         <div class="chips" id="styleChips"></div>
       </div>
+      <div class="row">
+        <p class="label">房源事实卡（挂上它，标题和正文里的数字才有出处）</p>
+        <div class="chips" id="factChips"><button class="chip on" data-fact="">不挂</button></div>
+        <p class="hint" id="factHint" style="margin:6px 0 0">不挂事实卡时，正文里任何具体数字（价格/面积/分钟数）都会被删掉，宁可不写也不编。</p>
+      </div>
       <button class="primary" id="btnTopic">生成文案</button>
+      <button class="primary ghost" id="btnBatch" style="margin-top:8px">批量出 18 条 + 3 周排期</button>
       <div class="status" id="statusTopic"></div>
     </div>
+    <div class="card" id="batchCard" style="display:none;margin-top:12px"></div>
   </div>
 
   <div id="panelRemix" style="display:none">
@@ -352,6 +394,16 @@
   <div class="actions">
     <button class="cancel" id="cfgCancel">取消</button>
     <button class="save" id="cfgSave">保存</button>
+  </div>
+</div>
+
+<div class="sheet-mask" id="rulesMask"></div>
+<div class="sheet tall" id="rulesSheet">
+  <h3>四平台发布规则</h3>
+  <p>不只看违禁词：标题字数、话题数量、封面字数、时长区间、结尾引导，都按平台规格逐项体检，不合格的先改再显示。</p>
+  <div class="rules" id="rulesBox"></div>
+  <div class="actions">
+    <button class="cancel" id="rulesClose">知道了</button>
   </div>
 </div>
 
@@ -517,6 +569,99 @@
   }
 
   renderChips();
+
+  // ---------- 房源事实卡 ----------
+  // 挂上房源后，正文里的价格/面积/楼层这些数字才算「有出处」，事实闸不会删；
+  // 不挂就只能写定性描述（宁可不写，也不编）。
+  var fact = { id: '', card: null, label: '' };
+
+  function cardOf(l) {
+    return {
+      id: l.id,
+      price: l.price,
+      priceUnit: l.price_unit || '',
+      area: l.area,
+      rooms: l.rooms || '',
+      community: l.community_name || '',
+      district: l.district || '',
+      floor: l.floor || '',
+      orientation: l.orientation || '',
+      decoration: l.decoration || '',
+      term: l.term_months || '',
+      moveIn: l.move_in || '',
+    };
+  }
+
+  function renderFacts(rows) {
+    var box = $('factChips');
+    var html = '<button class="chip' + (fact.id ? '' : ' on') + '" data-fact="">不挂</button>';
+    rows.forEach(function (l) {
+      var bits = [l.community_name || l.title || '房源'];
+      if (l.price) bits.push(l.price + (l.price_unit === '万元' ? ' 万' : ' 元'));
+      if (l.area) bits.push(l.area + '㎡');
+      html += '<button class="chip' + (fact.id === l.id ? ' on' : '') + '" data-fact="' + esc(l.id) + '">' +
+        esc(bits.join(' · ')) + '</button>';
+    });
+    box.innerHTML = html;
+    box.__rows = rows;
+  }
+
+  function loadFacts() {
+    if (!window.HDApi || !HDApi.myListings) return;
+    Promise.resolve(HDApi.myListings()).then(function (rows) {
+      var live = (rows || []).filter(function (l) { return l && l.status !== 'offline' && l.status !== 'deleted'; });
+      renderFacts(live.slice(0, 12));
+      if (!live.length) {
+        $('factHint').textContent = '你名下还没有在架房源；先发一套房，这里就能一键挂成事实卡。';
+      }
+    }).catch(function () {});
+  }
+
+  $('factChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-fact]');
+    if (!b) return;
+    var id = b.getAttribute('data-fact');
+    var rows = this.__rows || [];
+    var hit = rows.filter(function (l) { return l.id === id; })[0];
+    fact = hit ? { id: id, card: cardOf(hit), label: hit.community_name || hit.title || '' } : { id: '', card: null, label: '' };
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    $('factHint').textContent = fact.card
+      ? '已挂「' + fact.label + '」：正文里的价格/面积/楼层必须和这套房一致，编的数字会被删。'
+      : '不挂事实卡时，正文里任何具体数字（价格/面积/分钟数）都会被删掉，宁可不写也不编。';
+  });
+
+  // ---------- 四平台发布规则面板 ----------
+  var SPEC = CORE.publishSpec || null;
+  function rulesHtml() {
+    if (!SPEC) return '<div class="kv">规则表未加载，重新构建 h5 后再看。</div>';
+    return SPEC.list().map(function (s) {
+      return '<div class="pblock"><h4>' + esc(s.name) + '</h4>' +
+        '<div class="kv">' +
+        '<div>标题：<b>展示 ' + s.title.display + ' 字</b>（输入框 ' + s.title.field + ' 字）· ' + esc(s.title.note) + '</div>' +
+        '<div>正文：<b>≤' + s.body.max + ' 字</b>（含话题）· 话题 <b>' + s.tags.min + '–' + s.tags.max + ' 个</b></div>' +
+        '<div>封面：<b>≤' + s.cover.max + ' 字</b> · ' + esc(s.cover.ratio) + ' · 时长 <b>' + s.duration.min + '–' + s.duration.max + ' 秒</b>（建议 ' + s.duration.sweet[0] + '–' + s.duration.sweet[1] + ' 秒）</div>' +
+        '</div>' +
+        '<ul><li><b>发布步骤</b>：' + esc((s.steps || []).join('；')) + '</li>' +
+        '<li><b>审核关注</b>：' + esc((s.auditFocus || []).join('；')) + '</li></ul>' +
+        '<div class="tagline">' + esc(s.notes) + '</div></div>';
+    }).join('') +
+      '<div class="pblock"><h4>四平台通用</h4><ul>' +
+      (SPEC.COMMON_CHECKS || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
+      '</ul></div>';
+  }
+
+  function openRules() {
+    $('rulesBox').innerHTML = rulesHtml();
+    $('rulesMask').classList.add('show');
+    $('rulesSheet').classList.add('show');
+  }
+  function closeRules() {
+    $('rulesMask').classList.remove('show');
+    $('rulesSheet').classList.remove('show');
+  }
+  $('btnRules').addEventListener('click', openRules);
+  $('rulesMask').addEventListener('click', closeRules);
+  $('rulesClose').addEventListener('click', closeRules);
 
   // ---------- 交互 ----------
   document.querySelector('.engine').addEventListener('click', function (e) {
@@ -848,9 +993,94 @@
     $('btnRemix').textContent = on ? '生成中…' : '蒸馏并翻拍';
   }
 
+  // ---------- 批量 18 条 + 3 周排期 ----------
+  // 3 模型 × 3 风格 × 2 目标，平台按勾选轮换；正文每条现出（不同 seed/骨架），
+  // 过完四平台审核和发布体检才进排期表，导出的 CSV 可以直接给剪辑。
+  var BATCH = { plan: null };
+
+  function batchItemHtml(it) {
+    var p = it.pack;
+    var pub = p.publish || {};
+    var badge = pub.ready
+      ? '<span class="ok">可发 ' + pub.score + '</span>'
+      : '<span class="bad">需改 ' + pub.score + '</span>';
+    return '<div class="batch-item">' +
+      '<div class="bi-top"><span class="no">' + it.i + '</span><span>' + esc(it.platformName) + '</span>' +
+        '<span>' + esc(it.modelLabel) + ' · ' + esc(it.styleLabel) + ' · ' + esc(it.goalLabel) + '</span></div>' +
+      '<div class="bi-title">' + esc(pub.title || '') + '</div>' +
+      '<div class="bi-meta">' + p.meta.duration + ' · ' + p.meta.chars + ' 字 · ' + esc((pub.tags || []).join(' ')) + ' · ' + badge + '</div>' +
+      '<div class="racts" style="margin-top:6px"><button type="button" class="subbtn" data-plan-copy="' + it.i + '">复制这条脚本包</button></div>' +
+      '</div>';
+  }
+
+  function renderBatch(plan) {
+    BATCH.plan = plan;
+    var card = $('batchCard');
+    card.style.display = '';
+    var ok = plan.items.filter(function (x) { return x.pack.publish && x.pack.publish.ready; }).length;
+    card.innerHTML = '<p class="label">批量脚本包 · ' + esc(plan.topic) + '</p>' +
+      '<div class="batch-bar"><div class="bt"><b>' + plan.count + ' 条</b> · 可发 ' + ok + ' 条 · 3 周排期</div>' +
+      '<div class="racts"><button type="button" data-bact="csv">导出排期 CSV</button>' +
+      '<button type="button" data-bact="txt">导出全部脚本</button></div></div>' +
+      '<div class="batch-list">' + plan.items.map(batchItemHtml).join('') + '</div>';
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('btnBatch').addEventListener('click', function () {
+    var topic = $('topic').value.trim().slice(0, 60);
+    if (!topic) { setStatus('statusTopic', '先填一个选题', 'err'); return; }
+    if (!CORE.scriptPlan || !CORE.scriptPlan.batch) {
+      setStatus('statusTopic', '批量模块没加载，请重新构建 h5（node scripts/build-h5.cjs）', 'err');
+      return;
+    }
+    var btn = this;
+    btn.disabled = true;
+    setStatus('statusTopic', '批量生成 18 条中…（本地引擎，0 token）');
+    setTimeout(function () {
+      try {
+        var plan = CORE.scriptPlan.batch({
+          vertical: state.vertical,
+          topic: topic,
+          platforms: state.platforms,
+          factCard: fact.card || null,
+          seed: 0
+        });
+        renderBatch(plan);
+        setStatus('statusTopic', '已生成 ' + plan.count + ' 条 · 3 周排期 · 0 token', 'ok');
+      } catch (e) {
+        setStatus('statusTopic', (e && e.message) || '批量生成失败', 'err');
+      }
+      btn.disabled = false;
+    }, 30);
+  });
+
+  $('batchCard').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-bact]');
+    if (b && BATCH.plan) {
+      var act = b.getAttribute('data-bact');
+      var name = (BATCH.plan.topic || '选题').slice(0, 10);
+      if (act === 'csv') {
+        download('河东-18条排期-' + name + '.csv', '\ufeff' + CORE.scriptPlan.scheduleCsv(BATCH.plan), 'text/csv');
+      } else {
+        download('河东-18条脚本-' + name + '.txt', CORE.scriptPlan.planText(BATCH.plan));
+      }
+      return;
+    }
+    var c = e.target.closest('button[data-plan-copy]');
+    if (!c || !BATCH.plan) return;
+    var no = Number(c.getAttribute('data-plan-copy'));
+    var hit = BATCH.plan.items.filter(function (x) { return x.i === no; })[0];
+    if (!hit) return;
+    copyText(packText(hit.pack)).then(function () {
+      c.textContent = '已复制';
+      setTimeout(function () { c.textContent = '复制这条脚本包'; }, 1600);
+    });
+  });
+
   function run(job) {
     if (state.busy) return;
     if (job.seed == null) job.seed = 0;
+    if (!job.factCard) job.factCard = fact.card || null;
     setBusy(true);
     setStatus(job.mode === 'topic' ? 'statusTopic' : 'statusRemix', '');
 
@@ -1112,11 +1342,30 @@
         platformKey: r.platformKey,
         modelKey: (job && job.model) || '',
         styleKey: (job && job.style) ? String(job.style).split('：')[0] : '',
-        goalKey: state.goal || 'lead'
+        goalKey: state.goal || 'lead',
+        factCard: (job && job.factCard) || fact.card || null
       });
     } catch (e) {
       return null;
     }
+  }
+
+  function checkHtml(p) {
+    var pub = p.publish || {};
+    var items = pub.items || [];
+    var icon = { pass: '✅', warn: '⚠️', fail: '❌' };
+    var rows = items.map(function (x) {
+      return '<div class="ck ' + x.level + '"><span class="lv">' + (icon[x.level] || '·') + '</span>' +
+        '<span><b>' + esc(x.label) + '</b>　' + esc(x.value) + (x.msg ? '<br>' + esc(x.msg) : '') + '</span></div>';
+    }).join('');
+    var fix = (pub.fixes || []).length
+      ? '<div class="pack-fix">已自动修正：' + esc(pub.fixes.join('；')) + '</div>'
+      : '';
+    var steps = (pub.rules && pub.rules.steps) || [];
+    return '<details><summary>发布体检 ' + (pub.ready ? '· 可发 ' : '· 需改 ') + pub.score + '/100 · ' + esc(p.meta.platformName) + '</summary>' +
+      '<div class="pack-list pack-check">' + fix + rows +
+      (steps.length ? '<div class="ck"><span class="lv">📋</span><span><b>发布步骤</b><br>' + esc(steps.join('；')) + '</span></div>' : '') +
+      '</div></details>';
   }
 
   function packHtml(r, job) {
@@ -1126,7 +1375,7 @@
     var sc = p.score || {};
     var head = '质检 <b>' + sc.total + '</b>/100' +
       '<span class="dim">合规 ' + sc.compliance + ' · 事实 ' + sc.fact + ' · 人设 ' + sc.persona +
-      ' · 去AI ' + sc.antiAi + ' · 完播 ' + sc.retention + '</span>';
+      ' · 去AI ' + sc.antiAi + ' · 完播 ' + sc.retention + ' · 发布 ' + (sc.publish == null ? '-' : sc.publish) + '</span>';
     var tips = (sc.tips || []).length
       ? '<div class="pack-hint">' + esc(sc.tips.slice(0, 2).join('；')) + '</div>'
       : '';
@@ -1152,16 +1401,18 @@
       '<details><summary>分镜 ' + p.shots.length + ' 镜 · 约 ' + p.meta.duration + '（' + p.meta.track + ' 轨）</summary>' +
         '<div class="pack-list">' + shots + '</div></details>' +
       '<details><summary>评论区 · 发布包装</summary><div class="pack-list">' +
+        '<div class="pack-item"><span class="tag">主推标题</span><span>' + esc(p.publish.title) + '</span></div>' +
         '<div class="pack-item"><span class="tag">置顶</span><span>' + esc(p.comments.pinned) + '</span></div>' +
         '<div class="pack-item"><span class="tag">引导</span><span>' + esc(p.comments.guide) + '</span></div>' +
         '<div class="pack-item"><span class="tag">标签</span><span>' + esc((p.publish.tags || []).join(' ')) + '</span></div>' +
       '</div></details>' +
+      checkHtml(p) +
     '</div>';
   }
 
   function packText(p) {
     if (!p) return '';
-    var out = ['【标题】'];
+    var out = ['【平台】' + p.meta.platformName + '　【主推标题】' + p.publish.title, '', '【标题备选】'];
     p.titles.forEach(function (t, i) { out.push((i + 1) + '. ' + t.text); });
     out.push('', '【钩子】');
     p.hooks.forEach(function (h, i) { out.push((i + 1) + '. ' + h.text); });
@@ -1172,6 +1423,11 @@
       out.push(s.t + ' ' + s.size + '：' + s.frame + (s.caption ? '（字幕：' + s.caption + '）' : ''));
     });
     out.push('', '【评论区】', p.comments.pinned, p.comments.guide, '', '【发布】' + (p.publish.tags || []).join(' '));
+    out.push('【发布体检】' + (p.publish.ready ? '可发' : '需改') + ' ' + p.publish.score + '/100');
+    (p.publish.items || []).forEach(function (x) {
+      if (x.level === 'pass') return;
+      out.push(' · ' + (x.level === 'fail' ? '❌ ' : '⚠️ ') + x.label + '：' + x.value + (x.msg ? '（' + x.msg + '）' : ''));
+    });
     return out.join(String.fromCharCode(10));
   }
 
@@ -1378,7 +1634,8 @@
 
   // 版本徽标常量：之前这里硬写 'v1 · 本地内核'，把 HTML 里的版本号覆盖掉了，
   // 真机上根本看不出跑的是哪一版，排查等于瞎猜。
-  var BADGE = 'v10 · 1214';
+  var BADGE = 'v11 · 1214';
+  loadFacts();
   shellOnline().then(function (online) {
     state.cloudReady = online;
     $('badge').textContent = online ? BADGE + ' · 云端已接' : BADGE + ' · 本地内核';

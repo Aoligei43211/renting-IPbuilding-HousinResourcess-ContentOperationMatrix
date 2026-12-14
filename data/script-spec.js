@@ -50,6 +50,17 @@ const STYLES = [
   { key: 'story', label: '故事流', short: '讲一个人', full: '围绕一个具体的人展开，有细节、有时间、有转折' },
 ];
 
+// 模型 → 零算力骨架（data/copy-templates.js 的 SKELETONS.name 前缀）。
+// 批量出稿时用它给每条正文换骨架，避免 18 条读起来像同一条。
+const MODEL_SKELETON = {
+  show: '数字清单式',
+  product: '身份代入式',
+  knowledge: '数字清单式',
+  joke: '对比反差式',
+  story: '故事经历式',
+  warm: '故事经历式',
+};
+
 // 4 种目标：决定 CTA 方向与结尾力度
 const GOALS = [
   { key: 'fans', label: '涨粉', cta: ['想看更多{topic}的实在话，点个关注，后面慢慢讲。', '你们{field}时最担心什么？评论区聊聊，我挑几个细讲。'] },

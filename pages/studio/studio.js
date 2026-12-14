@@ -8,6 +8,7 @@ const usage = require('../../utils/usage.js');
 const video = require('../../utils/video.js');
 const compliance = require('../../utils/compliance.js');
 const copyAudit = require('../../utils/copy-audit.js');
+const scriptPack = require('../../utils/script-pack.js');
 const attribution = require('../../utils/attribution.js');
 const leadsUtil = require('../../utils/leads.js');
 const ipTopics = require('../../data/ip-topics.js');
@@ -330,6 +331,31 @@ Page({
       });
       var blocked = !audit.passed;
       var finalText = audit.text;
+      // 与 H5 同一套脚本包 + 发布体检：标题按平台展示字数、话题按平台数量、时长按口播字数换算。
+      // 小程序里只展示「主推标题 / 话题 / 体检结论」，完整脚本包在 H5 文案台导出。
+      var pack = null;
+      try {
+        pack = scriptPack.build({
+          text: finalText,
+          topic: m.topic || '',
+          vertical: v,
+          platformKey: r.platformKey,
+          modelKey: m.model || '',
+          goalKey: 'lead',
+        });
+      } catch (e) { pack = null; }
+      var pub = (pack && pack.publish) || null;
+      var issues = pub ? (pub.items || []).filter(function (x) { return x.level !== 'pass'; }) : [];
+      var packCopy = '';
+      if (pack) {
+        packCopy = ['【平台】' + pack.meta.platformName,
+          '【主推标题】' + pub.title,
+          '【话题】' + (pub.tags || []).join(' '),
+          '【正文】' + pack.text,
+          '【分镜】'].concat((pack.shots || []).map(function (s) {
+          return s.t + ' ' + s.size + '：' + s.frame;
+        })).concat(['【发布体检】' + (pub.ready ? '可发' : '需改') + ' ' + pub.score + '/100']).join('\n');
+      }
       var tk = attribution.makeTrackCode();
       attribution.saveGeneration({
         trackCode: tk,
@@ -364,6 +390,20 @@ Page({
             ? '已按' + audit.platformName + '规则自动改写 ' + audit.changeCount + ' 处并通过'
             : audit.platformName + '规则审核通过'),
         complianceSummary: audit.summary,
+        packTitle: pub ? pub.title : '',
+        packTags: pub ? (pub.tags || []).join(' ') : '',
+        packMeta: pack ? (pack.meta.duration + ' · ' + pack.meta.chars + ' 字') : '',
+        packCopy: packCopy,
+        publishReady: pub ? pub.ready : false,
+        publishScore: pub ? pub.score : 0,
+        publishLabel: pub
+          ? (pub.ready
+            ? '发布体检通过 ' + pub.score + '/100（' + pack.meta.platformName + '规格）'
+            : '发布体检需改 ' + pub.score + '/100：' + ((issues[0] && issues[0].label) || '见下方'))
+          : '',
+        publishIssues: issues.slice(0, 3).map(function (x) {
+          return x.label + '：' + x.value + (x.msg ? '（' + x.msg + '）' : '');
+        }),
         trackCode: tk,
       };
     });

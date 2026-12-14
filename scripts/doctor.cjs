@@ -991,6 +991,38 @@ if (exists(SDK_VENDOR)) {
     ].filter(Boolean).join('；'));
   }
 
+  // 四平台「发布规则 + 审核」：不只看违禁词，还要看标题字数、话题数、封面字、时长、全字段复扫
+  var pubSpecSrc = read('data/publish-spec.js') || '';
+  var pubCheckSrc = read('utils/publish-check.js') || '';
+  var planSrc = read('utils/script-plan.js') || '';
+  var coreSrc = read('h5/public/hd-core.js') || '';
+  var miniappStudioSrc = read('pages/studio/studio.js') || '';
+  var pubMissingPlat = ['douyin', 'kuaishou', 'xhs', 'sph'].filter(function (k) {
+    return !new RegExp('\\b' + k + ':\\s*\\{').test(pubSpecSrc);
+  });
+  var pubOk = pubMissingPlat.length === 0
+    && /auditFocus/.test(pubSpecSrc) && /steps/.test(pubSpecSrc)
+    && /function check\(/.test(pubCheckSrc) && /ready:/.test(pubCheckSrc)
+    && /function batch\(/.test(planSrc) && /scheduleCsv/.test(planSrc)
+    && /pubCheck/.test(packSrc) && /cleanField/.test(packSrc)
+    && /publishCheck/.test(coreSrc) && /scriptPlan/.test(coreSrc)
+    && /btnBatch/.test(h5StudioSrc2) && /factChips/.test(h5StudioSrc2) && /btnRules/.test(h5StudioSrc2)
+    && /scriptPack/.test(miniappStudioSrc) && /publishReady/.test(miniappStudioSrc);
+  if (pubOk) {
+    pass('四平台发布规格与发布体检', '标题按展示字数、正文/话题按平台上限、封面字与时长按平台区间；标题/钩子/封面/置顶评论一起复扫；批量 3×3×2=18 条 + 3 周排期 CSV');
+  } else {
+    fail('四平台发布规格未落地', [
+      pubMissingPlat.length ? 'publish-spec 缺平台：' + pubMissingPlat.join('/') : '',
+      /auditFocus/.test(pubSpecSrc) && /steps/.test(pubSpecSrc) ? '' : 'publish-spec 缺审核关注点或发布步骤',
+      /function check\(/.test(pubCheckSrc) ? '' : 'publish-check 缺 check()',
+      /function batch\(/.test(planSrc) ? '' : 'script-plan 缺 batch()',
+      /pubCheck/.test(packSrc) ? '' : 'script-pack 未接入发布体检',
+      /publishCheck/.test(coreSrc) && /scriptPlan/.test(coreSrc) ? '' : 'hd-core 未导出 publishCheck/scriptPlan',
+      /btnBatch/.test(h5StudioSrc2) ? '' : 'studio.html 缺批量入口',
+      /publishReady/.test(miniappStudioSrc) ? '' : '小程序文案台未展示发布体检'
+    ].filter(Boolean).join('；'));
+  }
+
   // 入口融合：工作台每条文案可直接转视频，后台不再并列两个入口（避免用户两头找）
   var adminWxml = read('pages/admin/admin.wxml');
   var studioWxml = read('pages/studio/studio.wxml');

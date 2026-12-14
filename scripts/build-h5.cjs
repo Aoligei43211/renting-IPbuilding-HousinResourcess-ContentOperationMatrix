@@ -23,7 +23,9 @@ var ENTRIES = [
   'data/listing-schema.js',
   'data/places.js',
   'data/ip-topics.js',
-  'utils/script-pack.js'
+  'utils/script-pack.js',
+  'utils/publish-check.js',
+  'utils/script-plan.js'
 ];
 
 var EXPORTS = [
@@ -41,7 +43,10 @@ var EXPORTS = [
   ['audit', 'utils/copy-audit.js'],
   ['platformRules', 'data/platform-rules.js'],
   ['scriptPack', 'utils/script-pack.js'],
-  ['scriptSpec', 'data/script-spec.js']
+  ['scriptSpec', 'data/script-spec.js'],
+  ['scriptPlan', 'utils/script-plan.js'],
+  ['publishCheck', 'utils/publish-check.js'],
+  ['publishSpec', 'data/publish-spec.js']
 ];
 
 function resolveRel(base, spec) {

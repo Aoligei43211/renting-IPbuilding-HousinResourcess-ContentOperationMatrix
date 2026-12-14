@@ -45,10 +45,11 @@ const pack = SP.build({
   platformKey: 'douyin', modelKey: 'knowledge', goalKey: 'lead', seed: 7,
 });
 
-assert('交付：标题 8 个（4 流量 + 4 信任）',
-  pack.titles.length === 8 &&
-  pack.titles.filter(function (t) { return t.type === 'traffic'; }).length === 4,
-  pack.titles.length + ' 个');
+assert('交付：标题 4 流量 + 4 信任 + 内容型备选',
+  pack.titles.length >= 8 &&
+  pack.titles.filter(function (t) { return t.type === 'traffic'; }).length === 4 &&
+  pack.titles.filter(function (t) { return t.type === 'trust'; }).length === 4,
+  pack.titles.length + ' 个（流量 4 / 信任 4 / 内容型 ' + pack.titles.filter(function (t) { return t.type === 'content'; }).length + '）');
 assert('交付：钩子 5 个', pack.hooks.length === 5, pack.hooks.length + ' 个');
 assert('交付：封面 3 个且 ≤14 字',
   pack.covers.length === 3 && pack.covers.every(function (c) { return c.text.length <= 14; }),
@@ -136,16 +137,93 @@ const fromLocal = SP.build({
   platformKey: 'xhs', modelKey: 'knowledge',
 });
 assert('串联：本地引擎出稿 → 脚本包',
-  fromLocal.titles.length === 8 && fromLocal.score.total > 0 && fromLocal.meta.chars <= 900,
+  fromLocal.titles.length >= 8 && fromLocal.score.total > 0 && fromLocal.meta.chars <= 900 && !!fromLocal.publish,
   fromLocal.meta.chars + ' 字 · 质检 ' + fromLocal.score.total);
 
-// ---------- 8. 构建产物导出 ----------
+// ---------- 8. 四平台发布规格 + 发布体检 ----------
+const PS = require(path.join(ROOT, 'data/publish-spec.js'));
+const PC = require(path.join(ROOT, 'utils/publish-check.js'));
+const PLAN = require(path.join(ROOT, 'utils/script-plan.js'));
+
+assert('发布规格：四平台各有独立规格', ['douyin', 'kuaishou', 'xhs', 'sph'].every(function (k) {
+  const s = PS.get(k);
+  return s && s.key === k && s.title && s.body && s.tags && s.cover && s.duration &&
+    s.title.display > 0 && s.body.max > 0 && s.tags.min > 0 && (s.auditFocus || []).length >= 3;
+}), ['douyin', 'kuaishou', 'xhs', 'sph'].map(function (k) {
+  const s = PS.get(k);
+  return k + ' 标题' + s.title.display + '/正文' + s.body.max + '/话题' + s.tags.min + '-' + s.tags.max;
+}).join('，'));
+
+assert('发布规格：小红书标题 20 字是硬线', PS.get('xhs').title.display === 20 && PS.get('xhs').title.field === 20,
+  'display=' + PS.get('xhs').title.display + ' field=' + PS.get('xhs').title.field);
+
+// 标题超展示位：要裁，并且给出 warn，不能原样放行
+const longTitle = '这是一条故意写得很长的标题用来验证小红书二十字上限是否真的会被裁掉';
+const chkT = PC.check({ platform: 'xhs', titles: [longTitle], text: '押金要问清楚再签合同。有拿不准的评论区说一句。', tags: ['#租房'], covers: ['租房？'], duration: 45 });
+assert('体检：标题超 20 字被裁到 20 字',
+  chkT.title.length <= 20 && chkT.items.filter(function (x) { return x.key === 'title'; })[0].level !== 'pass',
+  chkT.title.length + ' 字：' + chkT.title);
+
+// 话题不足：按平台最小数补齐，不凭空造违规标签
+const chkG = PC.check({ platform: 'sph', titles: ['押金怎么问'], text: '押金要问清楚再签合同。有拿不准的评论区说一句。', tags: [], covers: ['押金？'], duration: 40 });
+assert('体检：话题不足按平台补到最小数',
+  chkG.tags.length >= PS.get('sph').tags.min && chkG.fixes.length > 0,
+  '补到 ' + chkG.tags.length + ' 个：' + chkG.tags.join(' '));
+
+// 全字段审核：标题里带违禁词，体检必须判 fail 或已被上游改写
+const chkA = PC.check({
+  platform: 'douyin',
+  titles: ['加微信 hn12345 领零首付房源'],
+  text: '押金要问清楚再签合同。有拿不准的评论区说一句。',
+  tags: ['#租房', '#租房避坑', '#涨知识'],
+  covers: ['押金？'], duration: 40,
+});
+assert('体检：标题/话题/封面一起复扫，违禁词判不过',
+  chkA.ready === false && chkA.items.filter(function (x) { return x.key === 'audit'; })[0].level === 'fail',
+  'ready=' + chkA.ready);
+
+// 包装层面：标题/钩子/封面进正文之外也要过闸
+const fieldRisky = SP.build({
+  text: '押金要问清楚再签合同。有拿不准的评论区说一句。',
+  topic: '全网最低价租房', vertical: 'rental', platformKey: 'douyin',
+});
+const fieldBad = ['最低价', '加微信'].filter(function (w) {
+  return fieldRisky.publish.title.indexOf(w) >= 0 ||
+    fieldRisky.covers.some(function (c) { return c.text.indexOf(w) >= 0; });
+});
+assert('发布物料：标题/封面不出现违禁词', fieldBad.length === 0,
+  '标题：' + fieldRisky.publish.title + '｜封面：' + fieldRisky.covers.map(function (c) { return c.text; }).join('/'));
+assert('发布物料：字段过审留痕', typeof fieldRisky.fieldAudit.scanned === 'number' && fieldRisky.fieldAudit.scanned > 10,
+  '扫 ' + fieldRisky.fieldAudit.scanned + ' 条 · 丢 ' + fieldRisky.fieldAudit.dropped + ' · 改 ' + fieldRisky.fieldAudit.changed);
+
+// ---------- 9. 批量 18 条 + 3 周排期 ----------
+const bplan = PLAN.batch({ vertical: 'rental', topic: '年底租房', platforms: ['douyin', 'xhs'] });
+assert('批量：3×3×2 = 18 条', bplan.count === 18 && PLAN.combos().length === 18, bplan.count + ' 条');
+assert('批量：正文两两不同', new Set(bplan.items.map(function (x) { return x.pack.text; })).size === bplan.count,
+  new Set(bplan.items.map(function (x) { return x.pack.text; })).size + ' 份不同正文');
+assert('批量：每条都带发布体检', bplan.items.every(function (x) { return x.pack.publish && typeof x.pack.publish.ready === 'boolean'; }),
+  '体检通过 ' + bplan.items.filter(function (x) { return x.pack.publish.ready; }).length + '/18');
+assert('排期：3 周 × 每周 6 条', bplan.schedule.length === 18 &&
+  bplan.schedule.filter(function (r) { return r.week === 3; }).length === 6,
+  '周次 ' + bplan.schedule.map(function (r) { return r.week; }).join(''));
+assert('排期：标题基本不重复（≥12 句不同）',
+  new Set(bplan.schedule.map(function (r) { return r.title; })).size >= 12,
+  new Set(bplan.schedule.map(function (r) { return r.title; })).size + ' 句不同');
+const csv = PLAN.scheduleCsv(bplan);
+assert('排期：CSV 表头与 18 行',
+  csv.split('\n')[0].indexOf('周次,星期,时间') === 0 && csv.split('\n').length === 19,
+  csv.split('\n').length - 1 + ' 行数据');
+
+// ---------- 10. 构建产物导出 ----------
 const W = {};
 global.window = W;
 require(path.join(ROOT, 'h5/public/hd-core.js'));
 assert('构建：hd-core 暴露 scriptPack',
   !!(W.HD && W.HD.scriptPack && typeof W.HD.scriptPack.build === 'function'),
   'HD.scriptPack.build 可用');
+assert('构建：hd-core 暴露 publishCheck / scriptPlan / publishSpec',
+  !!(W.HD && W.HD.publishCheck && W.HD.scriptPlan && W.HD.publishSpec),
+  '发布体检与批量计划都能在浏览器里跑');
 
 console.log('\n==== studio-selftest: ' + pass + ' passed, ' + fail + ' failed ====');
 process.exit(fail ? 1 : 0);

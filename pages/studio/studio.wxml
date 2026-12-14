@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <text class="eyebrow">{{ui.eyebrow}}</text>
-    <text class="title">{{ui.title}}<text class="studio-ver">v11 · 1206</text></text>
+    <text class="title">{{ui.title}}<text class="studio-ver">v12 · 1214</text></text>
     <text class="subtitle">{{ui.subtitle}}</text>
   </view>
 
@@ -291,8 +291,16 @@
     </view>
     <view class="compliance-line {{item.compliancePassed ? 'ok' : 'bad'}}"><text>{{item.complianceLabel || (item.compliancePassed ? '合规扫描通过' : '合规扫描未通过，请改写后再发布')}}</text></view>
     <text wx:if="{{item.complianceChanged || !item.compliancePassed}}" class="hint">{{item.complianceSummary}}</text>
+    <view wx:if="{{item.packTitle}}" class="pack-title-row">
+      <text class="pack-k">主推标题</text>
+      <text class="pack-v">{{item.packTitle}}</text>
+    </view>
+    <text wx:if="{{item.packMeta}}" class="hint">发布规格：{{item.packMeta}} · {{item.packTags}}</text>
+    <view wx:if="{{item.publishLabel}}" class="compliance-line {{item.publishReady ? 'ok' : 'bad'}}"><text>{{item.publishLabel}}</text></view>
+    <text wx:for="{{item.publishIssues}}" wx:for-item="iss" wx:key="*this" class="hint">· {{iss}}</text>
     <text class="result-text">{{item.text}}</text>
     <button class="copy-button" data-text="{{item.text}}" bindtap="copyText">复制文案</button>
+    <button wx:if="{{item.packCopy}}" class="copy-button alt" data-text="{{item.packCopy}}" bindtap="copyText">复制脚本包（标题+话题+分镜）</button>
     <button class="copy-button alt" data-tk="{{item.trackCode}}" bindtap="copyLeadEntry">复制带归因码的留资入口</button>
     <button class="copy-button video" data-text="{{item.text}}" bindtap="toVideo">转成视频 →</button>
   </view>

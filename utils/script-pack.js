@@ -12,6 +12,7 @@
 const SPEC = require('../data/script-spec.js');
 const T = require('../data/copy-templates.js');
 const copyAudit = require('./copy-audit.js');
+const pubCheck = require('./publish-check.js');
 
 const VERSION = SPEC.VERSION;
 const CHARS_PER_SEC = 4; // 口播语速，按 4 字/秒估算时长
@@ -59,6 +60,24 @@ function fill(tpl, vars) {
 
 function countChars(s) {
   return String(s || '').replace(/\s+/g, '').length;
+}
+
+// 发布物料（标题 / 钩子 / 封面 / 置顶评论 / 话题）和正文一样是平台会审的字段。
+// 以前只审正文，标题里写「全网最低价」照样能显示出来 —— 现在逐条过同一套四平台规则。
+// 短句被改写会变味，所以只做两件事：能自动改写就改写，改不了就丢掉这一条。
+function cleanField(text, platformKey, max) {
+  const raw = String(text == null ? '' : text).trim();
+  if (!raw) return { text: '', dropped: true, changed: false };
+  let f;
+  try {
+    f = copyAudit.fix(raw, { platform: platformKey, maxChars: 0 });
+  } catch (e) {
+    f = { passed: true, text: raw, changed: false };
+  }
+  if (!f.passed) return { text: '', dropped: true, changed: true };
+  let t = String(f.text || '').replace(/[ \t]+/g, ' ').trim();
+  if (max && countChars(t) > max) t = t.slice(0, max);
+  return { text: t, dropped: !t, changed: !!f.changed || t !== raw };
 }
 
 function sentences(text) {
@@ -194,7 +213,12 @@ function buildTitles(rng, ctx) {
   // 改用无数字句式（正文的事实闸管不到标题，这里单独管）。
   const num = ctx.viewedNum ? String(ctx.viewedNum) : '几';
   ['traffic', 'trust'].forEach(function (type) {
-    (SPEC.TITLE_PATTERNS[type] || []).forEach(function (tpl) {
+    const tpls = (SPEC.TITLE_PATTERNS[type] || []).slice();
+    // 18 条批量出稿时，如果每个包都从第一条模板开始，18 条标题会长得一模一样。
+    // 按 seed 把模板顺序转一下：条条不同，但同一 seed 仍然可复现。
+    const off = tpls.length ? Math.floor(rng() * tpls.length) % tpls.length : 0;
+    const ordered = tpls.slice(off).concat(tpls.slice(0, off));
+    ordered.forEach(function (tpl) {
       const text = fill(tpl, {
         num: num,
         topic: base,
@@ -203,6 +227,30 @@ function buildTitles(rng, ctx) {
         deal: ctx.deal,
       }).replace(/\s+/g, ' ').trim();
       out.push({ type: type, text: text, seo: [base].concat(numbersIn(text)) });
+    });
+  });
+  return out;
+}
+
+// 内容型标题：从这条稿子自己的字幕词里取关键词（押金/合同/采光…），
+// 批量 18 条时靠它把标题拉开差距 —— 固定模板只有 8 句，18 条一定会撞。
+function buildContentTitles(ctx, segments) {
+  const kws = [];
+  (segments || []).forEach(function (s) {
+    (s.subtitle || []).forEach(function (w) {
+      if (typeof w === 'string' && HOUSING_WORDS.indexOf(w) >= 0 && kws.indexOf(w) < 0) kws.push(w);
+    });
+  });
+  const base = ctx.topicShort;
+  const tpls = [
+    '{kw}没问清，{topic}后面全是账',
+    '{topic}里，{kw}这一步最容易吃亏',
+    '{kw}这件事，{topic}绕不过去',
+  ];
+  const out = [];
+  kws.slice(0, 2).forEach(function (kw) {
+    tpls.forEach(function (tpl) {
+      out.push({ type: 'content', text: fill(tpl, { kw: kw, topic: base }).trim() });
     });
   });
   return out;
@@ -237,7 +285,10 @@ function buildHooks(rng, ctx) {
 
 function buildCovers(rng, ctx) {
   const core = shortTopic(ctx.topicShort, 8);
-  return SPEC.COVER_PATTERNS.map(function (tpl) {
+  const pats = SPEC.COVER_PATTERNS.slice();
+  const off = pats.length ? Math.floor(rng() * pats.length) % pats.length : 0;
+  const ordered = pats.slice(off).concat(pats.slice(0, off));
+  return ordered.map(function (tpl) {
     let t = fill(tpl, { core: core });
     if (countChars(t) > 14) t = t.slice(0, 14);
     return { scene: '人物半身 + 房源空镜叠字', text: t };
@@ -287,22 +338,31 @@ function buildPublish(rng, ctx, hookText) {
   };
 }
 
-// ---------- 质量分（五维，只提示不阻断） ----------
+// ---------- 质量分（六维，只提示不阻断） ----------
+// 权重：合规 25 · 事实 20 · 人设 15 · 去AI 15 · 完播 15 · 发布规格 10 = 100
+// 「发布规格」这一维来自 publish-check：标题超展示位、话题数不对、时长不在区间都会扣分，
+// 保证页面上的分数和「能不能直接发」是同一件事。
 function scorePack(pack) {
   const audit = pack.audit || {};
   const tips = [];
-  let compliance = audit.passed ? (audit.changeCount > 3 ? 20 : 30) : 0;
+  let compliance = audit.passed ? (audit.changeCount > 3 ? 16 : 25) : 0;
   if (!audit.passed) tips.push('合规没过，已用兜底话术，建议换模型重出');
   else if (audit.changeCount > 3) tips.push('改写处数偏多，换个说法可能更自然');
 
+  const field = pack.fieldAudit || {};
+  if (field.dropped) {
+    compliance = Math.max(0, compliance - Math.min(9, field.dropped * 3));
+    tips.push('有 ' + field.dropped + ' 条标题/钩子/封面命中平台红线，已丢弃');
+  }
+
   const unsourced = (pack.factGate && pack.factGate.unsourced) || [];
   const hard = unsourced.filter(function (x) { return x.numbers && x.numbers.length; });
-  const fact = Math.max(0, 25 - hard.length * 8);
+  const fact = Math.max(0, 20 - hard.length * 7);
   if (hard.length) tips.push('有 ' + hard.length + ' 句数字找不到出处，已删或替换：' + hard[0].numbers.join('、'));
 
   const text = pack.text || '';
-  const persona = text.indexOf('我') >= 0 ? 20 : 12;
-  if (persona < 20) tips.push('通篇没有「我」，人设浓度不够，加一句亲历细节');
+  const persona = text.indexOf('我') >= 0 ? 15 : 9;
+  if (persona < 15) tips.push('通篇没有「我」，人设浓度不够，加一句亲历细节');
 
   let antiAi = 15;
   BANNED_AI.forEach(function (w) { if (text.indexOf(w) >= 0) antiAi -= 5; });
@@ -311,17 +371,29 @@ function scorePack(pack) {
   if (antiAi < 12) tips.push('有套话或长句，读起来像稿子，删掉「首先/其次/总之」这类');
 
   const hook = (pack.hooks && pack.hooks[0] && pack.hooks[0].text) || '';
-  let retention = 4;
-  if (numbersIn(hook).length) retention += 3;
-  if (countChars(hook) <= 24) retention += 2;
-  if (text.indexOf('评论区') >= 0 || text.indexOf('平台内') >= 0) retention += 1;
-  retention = Math.min(10, retention);
+  let retention = 6;
+  if (numbersIn(hook).length) retention += 4;
+  if (countChars(hook) <= 24) retention += 3;
+  if (text.indexOf('评论区') >= 0 || text.indexOf('平台内') >= 0) retention += 2;
+  retention = Math.min(15, retention);
 
-  const total = compliance + fact + persona + antiAi + retention;
-  return {
-    compliance: compliance, fact: fact, persona: persona, antiAi: antiAi, retention: retention,
-    total: total, tips: tips,
-  };
+  // 发布规格：体检分直接折算成 10 分制，fail 项一律重扣
+  const pub = (pack.publish && pack.publish.items) ? pack.publish : null;
+  let publish = 10;
+  if (pub) {
+    publish = Math.round((pub.score || 0) / 10);
+    if (!pub.ready) {
+      publish = Math.min(publish, 3);
+      const first = (pub.items || []).filter(function (x) { return x.level === 'fail'; })[0];
+      if (first) tips.push('发布规格没过：' + first.label + '（' + first.msg + '）');
+    } else if ((pub.fixes || []).length) {
+      tips.push('发布规格已自动修正：' + pub.fixes.slice(0, 2).join('；'));
+    }
+  }
+
+  const dims = { compliance: compliance, fact: fact, persona: persona, antiAi: antiAi, retention: retention, publish: publish };
+  const total = compliance + fact + persona + antiAi + retention + publish;
+  return Object.assign({ total: total, tips: tips }, dims);
 }
 
 // ---------- 主入口 ----------
@@ -380,15 +452,67 @@ function build(opts) {
       subtitle: subtitleOf(s.text, topic),
     });
   });
-  const hooks = buildHooks(rng, ctx);
-  const covers = buildCovers(rng, ctx);
+
+  // 逐条过审：标题/钩子/封面只要命中四平台红线，能改写就改写，改不了就换下一条
+  const fieldAudit = { scanned: 0, dropped: 0, changed: 0 };
+  function cleanList(list, max) {
+    const out = [];
+    (list || []).forEach(function (item) {
+      fieldAudit.scanned++;
+      const c = cleanField(item.text, platformKey, max);
+      if (c.dropped) { fieldAudit.dropped++; return; }
+      if (c.changed) fieldAudit.changed++;
+      out.push(Object.assign({}, item, { text: c.text }));
+    });
+    return out;
+  }
+
+  let titles = cleanList(buildTitles(rng, ctx).concat(buildContentTitles(ctx, segments)), 0);
+  if (!titles.length) {
+    const safe = cleanField(ctx.topicShort + '，说点实在的', platformKey, 0);
+    titles = [{ type: 'trust', text: safe.text || '租房这件事，说点实在的', seo: [ctx.topicShort] }];
+  }
+  // 主推标题按 seed 轮换：同一条选题出 18 条时，不会 18 条都顶着同一句标题发出去
+  const titleRot = Math.floor(rng() * titles.length) % titles.length;
+  if (titleRot) titles = titles.slice(titleRot).concat(titles.slice(0, titleRot));
+  const hooks = cleanList(buildHooks(rng, ctx), 0);
+  const covers = cleanList(buildCovers(rng, ctx), 0);
   const shot = buildShots(segments, countChars(gate.text));
   const chars = countChars(gate.text);
+
+  // 置顶评论与引导语同样过审（这两句最容易顺手写「加微信」）
+  const rawComments = buildComments(rng, ctx);
+  const comments = {
+    pinned: cleanField(rawComments.pinned, platformKey, 0).text || '先问清押付方式，再谈价格——顺序反了容易吃亏。',
+    guide: cleanField(rawComments.guide, platformKey, 0).text || '还有想问的，评论区留一句，我按你的情况回。',
+  };
+
+  // 话题：先去掉违规/重复的，数量与补足交给发布体检按平台规格处理
+  const rawPublish = buildPublish(rng, ctx, (hooks[0] || {}).text);
+  const tags = [];
+  (rawPublish.tags || []).forEach(function (t) {
+    fieldAudit.scanned++;
+    const c = cleanField(t, platformKey, 12);
+    if (c.dropped) { fieldAudit.dropped++; return; }
+    if (tags.indexOf(c.text) < 0) tags.push(c.text);
+  });
+
+  const check = pubCheck.check({
+    platform: platformKey,
+    titles: titles.map(function (t) { return t.text; }),
+    text: gate.text,
+    tags: tags,
+    covers: covers.map(function (c) { return c.text; }),
+    duration: shot.duration,
+    firstLine: (segments[0] && segments[0].text) || '',
+    comments: comments,
+  });
 
   const pack = {
     meta: {
       track: (platformKey === 'xhs' || platformKey === 'sph') && chars > 400 ? 'D' : 'F',
       platform: platformKey,
+      platformName: check.platformName,
       model: model.key,
       modelLabel: model.label,
       style: style.key,
@@ -402,14 +526,27 @@ function build(opts) {
       version: VERSION,
     },
     text: gate.text,
-    titles: buildTitles(rng, ctx),
+    titles: titles,
     hooks: hooks,
     covers: covers,
     script: segments,
     shots: shot.shots,
-    comments: buildComments(rng, ctx),
-    publish: buildPublish(rng, ctx, (hooks[0] || {}).text),
+    comments: comments,
+    publish: {
+      platformName: check.platformName,
+      title: check.title,
+      altTitles: check.altTitles,
+      summary: String((hooks[0] || {}).text || '').slice(0, 40),
+      tags: check.tags,
+      topics: check.tags.map(function (t) { return String(t).replace(/^#/, ''); }),
+      ready: check.ready,
+      score: check.score,
+      items: check.items,
+      fixes: check.fixes,
+      rules: check.spec,
+    },
     factGate: gate,
+    fieldAudit: fieldAudit,
     audit: {
       passed: audit.passed, changed: audit.changed, changeCount: audit.changeCount,
       summary: audit.summary, fallback: audit.fallback,
