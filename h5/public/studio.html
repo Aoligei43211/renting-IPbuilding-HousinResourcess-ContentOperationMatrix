@@ -157,6 +157,23 @@
     font-size: 13px; padding: 9px; border-radius: 9px; cursor: pointer; font-family: inherit;
   }
   .out-foot button.copied { border-color: var(--green); color: var(--green); background: #f0fbf7; }
+  /* 脚本包：质检分 + 三组可折叠交付物（标题/钩子/封面、分镜、评论区与发布） */
+  .pack { border-top: 1px dashed var(--line); margin: 0 14px; padding: 10px 0 4px; }
+  .pack-score { font-size: 12px; color: var(--ink-3); margin-bottom: 6px; line-height: 1.7; }
+  .pack-score b { color: var(--ink); font-size: 13px; }
+  .pack-score .dim { display: inline-block; margin-left: 6px; }
+  .pack details { border-top: 1px solid var(--line); }
+  .pack details:first-of-type { border-top: 0; }
+  .pack summary { list-style: none; cursor: pointer; padding: 9px 0; font-size: 13px; color: var(--ink-2); }
+  .pack summary::-webkit-details-marker { display: none; }
+  .pack summary::before { content: "▸ "; color: var(--ink-3); }
+  .pack details[open] summary::before { content: "▾ "; }
+  .pack-list { padding: 0 0 10px; }
+  .pack-item { display: flex; gap: 8px; font-size: 13px; color: var(--ink); line-height: 1.55; padding: 3px 0; }
+  .pack-item .tag { flex: 0 0 auto; font-size: 11px; color: var(--ink-3); background: var(--bg); border-radius: 4px; padding: 0 6px; }
+  .pack-shot { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; padding: 3px 0 3px 10px; border-left: 2px solid var(--line); margin-left: 2px; }
+  .pack-shot b { color: var(--ink); font-weight: 600; }
+  .pack-hint { font-size: 12px; color: #d93026; line-height: 1.6; padding: 2px 0 8px; }
 
   .skeleton { background: #fff; border: 1px dashed var(--blue); border-radius: var(--radius); padding: 12px 14px; font-size: 13px; color: var(--ink-2); margin-top: 14px; }
 
@@ -204,7 +221,7 @@
       <b>短视频文案台</b>
       <span>HEDONG · COPY STUDIO</span>
     </div>
-    <div class="badge" id="badge">v9 · 1206</div>
+    <div class="badge" id="badge">v10 · 1214</div>
   </header>
 
   <div class="engine" role="group" aria-label="生成引擎">
@@ -1083,6 +1100,81 @@
     });
   }
 
+  // 脚本包：把合规正文升级成「可拍」的交付物（标题/钩子/封面/分镜/评论/发布 + 质检分）
+  // 引擎在 utils/script-pack.js，与正文共用同一份合规结果；这里只负责渲染与折叠。
+  function packOf(r, job) {
+    if (!CORE.scriptPack || !CORE.scriptPack.build) return null;
+    try {
+      return CORE.scriptPack.build({
+        text: r.text,
+        topic: (job && job.topic) || '',
+        vertical: state.vertical,
+        platformKey: r.platformKey,
+        modelKey: (job && job.model) || '',
+        styleKey: (job && job.style) ? String(job.style).split('：')[0] : '',
+        goalKey: state.goal || 'lead'
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function packHtml(r, job) {
+    var p = packOf(r, job);
+    if (!p) return '';
+    r.pack = p;
+    var sc = p.score || {};
+    var head = '质检 <b>' + sc.total + '</b>/100' +
+      '<span class="dim">合规 ' + sc.compliance + ' · 事实 ' + sc.fact + ' · 人设 ' + sc.persona +
+      ' · 去AI ' + sc.antiAi + ' · 完播 ' + sc.retention + '</span>';
+    var tips = (sc.tips || []).length
+      ? '<div class="pack-hint">' + esc(sc.tips.slice(0, 2).join('；')) + '</div>'
+      : '';
+
+    var titles = p.titles.map(function (t) {
+      return '<div class="pack-item"><span class="tag">' + (t.type === 'traffic' ? '流量' : '信任') + '</span><span>' + esc(t.text) + '</span></div>';
+    }).join('');
+    var hooks = p.hooks.map(function (h) {
+      return '<div class="pack-item"><span class="tag">钩子</span><span>' + esc(h.text) + '</span></div>';
+    }).join('');
+    var covers = p.covers.map(function (c) {
+      return '<div class="pack-item"><span class="tag">封面</span><span>' + esc(c.text) + '（' + c.text.length + ' 字）</span></div>';
+    }).join('');
+    var shots = p.shots.map(function (s) {
+      return '<div class="pack-shot"><b>' + esc(s.t) + ' · ' + esc(s.size) + '</b>　' + esc(s.frame) +
+        (s.caption ? '<br>字幕：' + esc(s.caption) : '') + '</div>';
+    }).join('');
+
+    return '<div class="pack">' +
+      '<div class="pack-score">' + head + '</div>' + tips +
+      '<details><summary>标题 ' + p.titles.length + ' · 钩子 ' + p.hooks.length + ' · 封面 ' + p.covers.length + '</summary>' +
+        '<div class="pack-list">' + titles + hooks + covers + '</div></details>' +
+      '<details><summary>分镜 ' + p.shots.length + ' 镜 · 约 ' + p.meta.duration + '（' + p.meta.track + ' 轨）</summary>' +
+        '<div class="pack-list">' + shots + '</div></details>' +
+      '<details><summary>评论区 · 发布包装</summary><div class="pack-list">' +
+        '<div class="pack-item"><span class="tag">置顶</span><span>' + esc(p.comments.pinned) + '</span></div>' +
+        '<div class="pack-item"><span class="tag">引导</span><span>' + esc(p.comments.guide) + '</span></div>' +
+        '<div class="pack-item"><span class="tag">标签</span><span>' + esc((p.publish.tags || []).join(' ')) + '</span></div>' +
+      '</div></details>' +
+    '</div>';
+  }
+
+  function packText(p) {
+    if (!p) return '';
+    var out = ['【标题】'];
+    p.titles.forEach(function (t, i) { out.push((i + 1) + '. ' + t.text); });
+    out.push('', '【钩子】');
+    p.hooks.forEach(function (h, i) { out.push((i + 1) + '. ' + h.text); });
+    out.push('', '【封面】');
+    p.covers.forEach(function (c) { out.push('· ' + c.text); });
+    out.push('', '【正文】', p.text, '', '【分镜】');
+    p.shots.forEach(function (s) {
+      out.push(s.t + ' ' + s.size + '：' + s.frame + (s.caption ? '（字幕：' + s.caption + '）' : ''));
+    });
+    out.push('', '【评论区】', p.comments.pinned, p.comments.guide, '', '【发布】' + (p.publish.tags || []).join(' '));
+    return out.join(String.fromCharCode(10));
+  }
+
   function render(results, skeleton, job) {
     var box = $('skeletonBox');
     box.innerHTML = skeleton ? '<div class="skeleton">' + esc(skeleton) + '</div>' : '';
@@ -1112,8 +1204,10 @@
         '<div class="out-head"><span class="name">' + esc(r.platformName) + '</span>',
         '<span class="meta' + metaClass + '">' + esc(meta) + '</span></div>',
         '<div class="out-body">' + esc(r.text) + '</div>',
+        packHtml(r, job),
         '<div class="out-foot">',
         '<button data-copy="' + i + '">复制文案</button>',
+        (r.pack ? '<button data-pack="' + i + '">复制整包</button>' : ''),
         '<button data-video="' + i + '">做成视频</button>',
         '</div></div>'
       ].join('');
@@ -1133,6 +1227,18 @@
   }
 
   $('results').addEventListener('click', function (e) {
+    var pbtn = e.target.closest('button[data-pack]');
+    if (pbtn) {
+      var pi = Number(pbtn.getAttribute('data-pack'));
+      var pr = (window.__lastResults || [])[pi];
+      if (pr && pr.pack) {
+        copyText(packText(pr.pack)).then(function () {
+          pbtn.textContent = '整包已复制';
+          setTimeout(function () { pbtn.textContent = '复制整包'; }, 1600);
+        });
+      }
+      return;
+    }
     var vbtn = e.target.closest('button[data-video]');
     if (vbtn) {
       var vi = Number(vbtn.getAttribute('data-video'));
@@ -1272,7 +1378,7 @@
 
   // 版本徽标常量：之前这里硬写 'v1 · 本地内核'，把 HTML 里的版本号覆盖掉了，
   // 真机上根本看不出跑的是哪一版，排查等于瞎猜。
-  var BADGE = 'v9 · 1206';
+  var BADGE = 'v10 · 1214';
   shellOnline().then(function (online) {
     state.cloudReady = online;
     $('badge').textContent = online ? BADGE + ' · 云端已接' : BADGE + ' · 本地内核';

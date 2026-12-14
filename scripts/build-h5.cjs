@@ -22,7 +22,8 @@ var ENTRIES = [
   'utils/image-fingerprint.js',
   'data/listing-schema.js',
   'data/places.js',
-  'data/ip-topics.js'
+  'data/ip-topics.js',
+  'utils/script-pack.js'
 ];
 
 var EXPORTS = [
@@ -38,7 +39,9 @@ var EXPORTS = [
   ['ip', 'data/ip-topics.js'],
   ['compliance', 'utils/compliance.js'],
   ['audit', 'utils/copy-audit.js'],
-  ['platformRules', 'data/platform-rules.js']
+  ['platformRules', 'data/platform-rules.js'],
+  ['scriptPack', 'utils/script-pack.js'],
+  ['scriptSpec', 'data/script-spec.js']
 ];
 
 function resolveRel(base, spec) {

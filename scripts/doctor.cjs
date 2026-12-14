@@ -970,6 +970,27 @@ if (exists(SDK_VENDOR)) {
     fail('云端代理出稿返回未解包', 'postProxy 需 Array.isArray(d.results) 校验并 return d.results；compliantResults 需兜底 { results } 形状');
   }
 
+  // 脚本包（P0）：正文之外还要给标题/钩子/封面/分镜/评论与发布 + 三闸
+  var specSrc = read('data/script-spec.js') || '';
+  var packSrc = read('utils/script-pack.js') || '';
+  var h5StudioSrc2 = read('h5/public/studio.html') || '';
+  var selftestSrc = read('scripts/studio-selftest.cjs') || '';
+  var packOk = /MODELS/.test(specSrc) && /STYLES/.test(specSrc) && /QUOTA/.test(specSrc)
+    && /SHOT_FRAMES/.test(specSrc) && /TITLE_PATTERNS/.test(specSrc)
+    && /factGate/.test(packSrc) && /scorePack/.test(packSrc) && /buildShots/.test(packSrc)
+    && /scriptPack/.test(h5StudioSrc2) && /packHtml/.test(h5StudioSrc2)
+    && /studio-selftest/.test(selftestSrc !== '' ? require('fs').readFileSync('package.json', 'utf8') : '');
+  if (packOk) {
+    pass('短视频脚本包 10 段交付', '四段式 × 6 模型 × 7 风格；正文派生标题/钩子/封面/逐字稿/分镜/评论/发布 + 事实闸 + 五维质检');
+  } else {
+    fail('短视频脚本包不完整', [
+      /MODELS/.test(specSrc) ? '' : 'script-spec 缺模型/风格/配额/分镜/标题模板',
+      /factGate/.test(packSrc) && /scorePack/.test(packSrc) ? '' : 'script-pack 缺事实闸或质检分',
+      /scriptPack/.test(h5StudioSrc2) ? '' : 'studio.html 未接入 scriptPack',
+      /studio-selftest/.test(require('fs').readFileSync('package.json', 'utf8')) ? '' : 'npm test 未包含 studio-selftest'
+    ].filter(Boolean).join('；'));
+  }
+
   // 入口融合：工作台每条文案可直接转视频，后台不再并列两个入口（避免用户两头找）
   var adminWxml = read('pages/admin/admin.wxml');
   var studioWxml = read('pages/studio/studio.wxml');

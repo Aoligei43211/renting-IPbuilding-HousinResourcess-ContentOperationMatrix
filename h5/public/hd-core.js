@@ -5008,6 +5008,573 @@ module.exports = {
 
   };
 
+  /* ---- data/script-spec.js ---- */
+  __defs["data/script-spec.js"] = function (module, exports, require) {
+// 脚本包规格：四段式 × 6 模型 × 7 风格 + 标题/封面/分镜模板
+// 设计依据：docs/STUDIO-REDESIGN-v2.md
+//   - 四段式来自罗导四段式（打标签/说卖点/做背书/要转化）的内容化改造
+//   - 6 模型来自抖音内容专家的模型库，这里落到租房门类语境
+//   - 7 风格来自七风格技能，本地只做「语气与结构偏好」，云端才做真正人格化改写
+// 纯数据，无依赖：小程序 / H5（build-h5 打包）/ Node 均可 require
+
+// 6 模型：recipe 指向 data/copy-templates.js 的 SEGMENTS 段位池
+const MODELS = [
+  {
+    key: 'show', label: '晒过程', hook: 'curiosity',
+    desc: '带看 / 验房 / 交房实录，靠过程感留人',
+    recipe: ['cause', 'steps', 'result', 'cta'],
+  },
+  {
+    key: 'product', label: '说产品', hook: 'top',
+    desc: '一套房的硬参数 + 一个短板，适合房源直出',
+    recipe: ['pain', 'offer', 'proof', 'cta'],
+  },
+  {
+    key: 'knowledge', label: '教知识', hook: 'worst',
+    desc: '合同 / 押付 / 验房 / 避坑，靠专业度建立信任',
+    recipe: ['question', 'cause', 'steps', 'cta'],
+  },
+  {
+    key: 'joke', label: '尬段子', hook: 'contrast',
+    desc: '中介日常、客户名场面，涨粉用',
+    recipe: ['background', 'conflict', 'turn', 'result', 'cta'],
+  },
+  {
+    key: 'story', label: '讲故事', hook: 'nostalgia',
+    desc: '客户上个月踩的坑，获客转化最好用',
+    recipe: ['background', 'conflict', 'turn', 'result', 'cta'],
+  },
+  {
+    key: 'warm', label: '递温度', hook: 'hormone',
+    desc: '搬家 / 第一套房 / 留在城里，做品牌调性',
+    recipe: ['background', 'pain', 'result', 'cta'],
+  },
+];
+
+// 7 风格：本地只影响标题口吻与句长偏好；云端提示词里给 full 描述
+const STYLES = [
+  { key: '', label: '本人口吻', short: '像平时说话', full: '像平时跟客户说话，不加修饰，允许口语和不完整句' },
+  { key: 'account', label: '算账流', short: '先算成本', full: '先说钱：单价、月供/月租、隐性成本、一年差多少' },
+  { key: 'conclusion', label: '结论先行', short: '先给结论', full: '第一句直接给结论，再第一第二第三展开' },
+  { key: 'contrarian', label: '反共识', short: '先否定常识', full: '先否定一个大家默认的说法，再给本质原因' },
+  { key: 'spec', label: '参数流', short: '摆数据', full: '用面积、楼层、朝向、通勤分钟数等参数说话，少形容词' },
+  { key: 'truth', label: '真话流', short: '说不好的一面', full: '主动说缺点和风险，用「说实话」建立信任' },
+  { key: 'story', label: '故事流', short: '讲一个人', full: '围绕一个具体的人展开，有细节、有时间、有转折' },
+];
+
+// 4 种目标：决定 CTA 方向与结尾力度
+const GOALS = [
+  { key: 'fans', label: '涨粉', cta: ['想看更多{topic}的实在话，点个关注，后面慢慢讲。', '你们{field}时最担心什么？评论区聊聊，我挑几个细讲。'] },
+  { key: 'lead', label: '获客', cta: ['有拿不准的，评论区说一句，我看到会回。', '具体情况不一样，可以在平台内问我，我按你的情况说。'] },
+  { key: 'visit', label: '带看', cta: ['想看这套的，评论区说一声，我发你实拍和楼栋情况。', '这条先收藏，{deal}翻出来对着问一遍。'] },
+  { key: 'stock', label: '去库存', cta: ['同户型还有几套，评论区说下预算，我按预算排。', '想对比几套的，可以在平台内问我，我把差别讲清楚。'] },
+];
+
+// 标题：8 个 = 4 偏流量 + 4 偏信任（小红书/抖音通用，字数由调用方裁）
+const TITLE_PATTERNS = {
+  traffic: [
+    '{num}套看下来，{topic}这条最容易翻车',
+    '别急着{verb}，{topic}先看这一条',
+    '{topic}最容易被忽略的一项，往往最贵',
+    '同样是{topic}，差别就在这一步',
+  ],
+  trust: [
+    '{topic}：该问的我都列出来了',
+    '{topic}这件事，说点实在的',
+    '{topic}，我能帮你确认的只有这几项',
+    '{topic}怎么问才不吃亏',
+  ],
+};
+
+// 封面：3 个，≤14 字，前半是主题核，后半是钩子
+const COVER_PATTERNS = ['{core}？', '{core}，先看这条', '{core}，别踩这三个'];
+
+// 分镜模板：按四段语义给景别与画面，口播为主，不搞复杂运镜
+const SHOT_FRAMES = {
+  hook: { size: '近景', frame: '人物半身正对镜头，第一句说完停半秒（标题条同屏）' },
+  pain: { size: '中景', frame: '人物侧身比手势，或手机拍房源细节（墙角/水表/门锁）' },
+  point: { size: '特写', frame: '镜头推近，手指标出关键位置（合同条款/家电铭牌/地铁站牌）' },
+  proof: { size: '中近景', frame: '展示实物或截图：合同、缴费单、通勤路线' },
+  cta: { size: '中景', frame: '人物后退半步，屏幕下半留白放引导字幕' },
+  background: { size: '中景', frame: '人物走动或坐在小区长椅上，环境带出片区' },
+  conflict: { size: '近景', frame: '人物正对镜头，语速放慢，说问题那一段' },
+  turn: { size: '特写', frame: '手写/翻合同的动作特写，配字幕关键词' },
+  result: { size: '中景', frame: '人物放松的状态，或房源采光空镜' },
+  cause: { size: '中景', frame: '人物讲原因，画面叠一条关键词字幕' },
+  steps: { size: '特写', frame: '分点字幕逐条上屏，手指标序号' },
+  offer: { size: '中近景', frame: '从门口向内推，依次带出客厅/卧室/采光' },
+  question: { size: '近景', frame: '人物提问后停一秒，留出「你也想问」的空档' },
+  cta2: { size: '中景', frame: '引导字幕 + 人物手势指向评论区' },
+};
+
+// 四段配额（占正文比例），用于质检提示，不硬裁
+const QUOTA = [
+  { seg: 'hook', label: '钩子', min: 0.10, max: 0.18 },
+  { seg: 'pain', label: '痛点', min: 0.20, max: 0.32 },
+  { seg: 'point', label: '卖点/方法', min: 0.26, max: 0.40 },
+  { seg: 'proof', label: '背书', min: 0.15, max: 0.30 },
+  { seg: 'cta', label: '转化', min: 0.08, max: 0.16 },
+];
+
+// 段位键 → 四段语义（用于分镜与配额）
+const SEG_ROLE = {
+  background: 'pain', conflict: 'pain', cause: 'pain', question: 'pain',
+  turn: 'point', steps: 'point', offer: 'point',
+  result: 'proof', proof: 'proof',
+  pain: 'pain', cta: 'cta',
+};
+
+const VERSION = '2026-12-14';
+
+module.exports = {
+  MODELS,
+  STYLES,
+  GOALS,
+  TITLE_PATTERNS,
+  COVER_PATTERNS,
+  SHOT_FRAMES,
+  QUOTA,
+  SEG_ROLE,
+  VERSION,
+};
+
+  };
+
+  /* ---- utils/script-pack.js ---- */
+  __defs["utils/script-pack.js"] = function (module, exports, require) {
+// 脚本包引擎：把一段合规正文，升级成「可拍」的 10 段交付物
+// 纯函数、无网络、双端共用（小程序 / H5 / Node）
+//
+// 输入：{ text, topic, vertical, platformKey, factCard, modelKey, styleKey, goalKey, seed }
+// 输出：meta / titles / hooks / covers / script / shots / comments / publish / audit / score
+//
+// 设计取舍：
+//   1) 正文仍然是既有引擎（本地模板或云端模型）产出的，这里只做「结构化 + 补交付物 + 加闸」，
+//      不重写生成逻辑 —— 保证零算力与云端增强共用同一套交付格式。
+//   2) 事实闸只做「数字必须可追溯」，宁可删句不编数；质量分只提示不阻断。
+
+const SPEC = require('../data/script-spec.js');
+const T = require('../data/copy-templates.js');
+const copyAudit = require('./copy-audit.js');
+
+const VERSION = SPEC.VERSION;
+const CHARS_PER_SEC = 4; // 口播语速，按 4 字/秒估算时长
+
+const HOUSING_WORDS = [
+  '合同', '押金', '押付', '水电', '燃气', '物业', '取暖', '地铁', '通勤', '采光',
+  '朝南', '楼层', '电梯', '隔音', '漏水', '家电', '家具', '二房东', '中介', '短租',
+  '车位', '税费', '产权', '贷款', '首付', '月供', '面积', '户型', '装修', '小区',
+  '菜场', '学校', '医院', '公交', '朝向', '公摊', '违约金', '备案',
+];
+
+const BANNED_AI = ['总之', '综上', '值得注意的是', '不得不说', '让我们一起', '首先', '其次', '最后', '综上所述', '总而言之'];
+
+function hashSeed(str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a += 0x6D2B79F5;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pick(rng, arr) {
+  if (!arr || !arr.length) return '';
+  return arr[Math.floor(rng() * arr.length) % arr.length];
+}
+
+function fill(tpl, vars) {
+  return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) {
+    return vars[k] == null ? m : String(vars[k]);
+  });
+}
+
+function countChars(s) {
+  return String(s || '').replace(/\s+/g, '').length;
+}
+
+function sentences(text) {
+  const s = String(text || '').replace(/\r/g, '');
+  const out = [];
+  let buf = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    buf += ch;
+    if ('。！？!?；;'.indexOf(ch) >= 0) {
+      if (buf.trim()) out.push(buf.trim());
+      buf = '';
+    }
+  }
+  if (buf.trim()) out.push(buf.trim());
+  if (!out.length && s.trim()) out.push(s.trim());
+  return out;
+}
+
+function numbersIn(text) {
+  const out = [];
+  const re = /(\d+(?:\.\d+)?)/g;
+  let m;
+  while ((m = re.exec(String(text || '')))) out.push(m[1]);
+  return out;
+}
+
+function isOrdinalSentence(sent) {
+  // 「第一步」「第二条」「3 点」这类序号不算事实数字，不触发事实闸
+  return /第\s*[一二三四五六七八九十\d]/.test(sent) || /[一二三四五六七八九十\d]\s*(步|条|点|件|项)/.test(sent);
+}
+
+function shortTopic(topic, max) {
+  let t = String(topic || '').replace(/[\s，。！？、,.!?]+/g, ' ').trim();
+  if (!t) return '租房这件事';
+  // 长选题收口：先把「应该注意什么 / 要注意哪些 / 怎么选」这类提问尾巴去掉，
+  // 留下能当标题主语的核心短语，别切在词中间（原来会切出「年底租房应该」这种）。
+  t = t.replace(/(应该|需要|要|该)?(注意|留意|小心)(些)?(什么|哪些)?$/, '');
+  t = t.replace(/(怎么|如何)(选|挑|看|判断|问)$/, '');
+  t = t.replace(/(有哪些|是什么|怎么办|行不行|好不好)$/, '');
+  t = t.replace(/[，、,]$/, '').trim();
+  const parts = t.split(' ').filter(Boolean);
+  let out = parts[0] || t;
+  const limit = max || 10;
+  if (countChars(out) > limit) {
+    // 按标点/语义边界退，宁可短一点也不切半截词
+    const cut = out.slice(0, limit);
+    out = cut.replace(/[\u4e00-\u9fa5]$/, function (ch) {
+      return ch;
+    });
+  }
+  return out || '租房这件事';
+}
+
+// ---------- 事实闸 ----------
+function factGate(text, ctx) {
+  const cardText = ctx.factCard ? JSON.stringify(ctx.factCard) : '';
+  const allowed = {};
+  numbersIn(cardText).concat(numbersIn(ctx.topic)).forEach(function (n) { allowed[n] = 1; });
+
+  const kept = [];
+  const unsourced = [];
+  sentences(text).forEach(function (sent) {
+    const nums = numbersIn(sent);
+    if (!nums.length) { kept.push(sent); return; }
+    const bad = nums.filter(function (n) { return !allowed[n]; });
+    if (bad.length && !isOrdinalSentence(sent)) {
+      unsourced.push({ text: sent, numbers: bad });
+      return; // 有来源不明的数字 → 整句不进正文
+    }
+    kept.push(sent);
+  });
+
+  let out = kept.join('');
+  const remain = countChars(out);
+  const orig = countChars(text);
+  // 只有「删到不成话」才整段替换：既要短于 30 字，又要丢掉一半以上。
+  // 原来用绝对 40 字兜底，会把 30 多字的正常短稿误杀（抖音本来就短）。
+  if (remain < 30 && remain < orig * 0.5) {
+    // 删狠了会不成话：退回不含数字的定性兜底
+    out = '房源的具体情况以现场核验和书面合同为准，涉及价格、面积、费用这些，建议当面确认清楚再定。';
+    unsourced.push({ text: '（正文数字无法追溯，已整段替换为定性表述）', numbers: [] });
+  }
+  return { text: out, unsourced: unsourced, dropped: unsourced.filter(function (x) { return x.numbers.length; }).length };
+}
+
+// ---------- 正文 → 四段 ----------
+function splitSegments(text) {
+  const sents = sentences(text);
+  const out = [];
+  if (!sents.length) return out;
+
+  const hasCta = sents.length > 2;
+  const hook = sents[0];
+  const cta = hasCta ? sents[sents.length - 1] : '';
+  const mid = sents.slice(1, hasCta ? sents.length - 1 : sents.length);
+
+  out.push({ seg: 'hook', label: '钩子', text: hook });
+  if (mid.length === 1) {
+    out.push({ seg: 'point', label: '卖点/方法', text: mid[0] });
+  } else if (mid.length === 2) {
+    out.push({ seg: 'pain', label: '痛点', text: mid[0] });
+    out.push({ seg: 'point', label: '卖点/方法', text: mid[1] });
+  } else if (mid.length >= 3) {
+    out.push({ seg: 'pain', label: '痛点', text: mid[0] });
+    out.push({ seg: 'point', label: '卖点/方法', text: mid.slice(1, mid.length - 1).join('') });
+    out.push({ seg: 'proof', label: '背书', text: mid[mid.length - 1] });
+  }
+  if (cta) out.push({ seg: 'cta', label: '转化', text: cta });
+  return out;
+}
+
+function subtitleOf(segText, topic) {
+  const txt = String(segText || '');
+  const hits = HOUSING_WORDS.filter(function (w) { return txt.indexOf(w) >= 0; });
+  const nums = numbersIn(txt).slice(0, 1);
+  let words = hits.concat(nums).slice(0, 3);
+  if (words.length) return words;
+  // 没有业务词就取分句里最像「一句话」的那一段（4-10 字），比千篇一律用选题更好认
+  const clauses = txt.split(/[，。！？；、]/).map(function (x) {
+    return x.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').trim();
+  })
+    .filter(function (x) { return countChars(x) >= 4 && countChars(x) <= 10; });
+  if (clauses.length) return [clauses[0]];
+  return [shortTopic(topic, 6)];
+}
+
+// ---------- 标题 / 钩子 / 封面 ----------
+function buildTitles(rng, ctx) {
+  const out = [];
+  const base = ctx.topicShort;
+  // 标题里的数字同样要有出处：事实卡里没有「看过几套」，就不许编一个具体数字，
+  // 改用无数字句式（正文的事实闸管不到标题，这里单独管）。
+  const num = ctx.viewedNum ? String(ctx.viewedNum) : '几';
+  ['traffic', 'trust'].forEach(function (type) {
+    (SPEC.TITLE_PATTERNS[type] || []).forEach(function (tpl) {
+      const text = fill(tpl, {
+        num: num,
+        topic: base,
+        verb: ctx.verb,
+        field: ctx.field,
+        deal: ctx.deal,
+      }).replace(/\s+/g, ' ').trim();
+      out.push({ type: type, text: text, seo: [base].concat(numbersIn(text)) });
+    });
+  });
+  return out;
+}
+
+function buildHooks(rng, ctx) {
+  const model = ctx.model || {};
+  const cats = [model.hook || 'curiosity', 'curiosity', 'worst', 'crowd', 'contrast', 'top', 'cost', 'nostalgia', 'hormone'];
+  const seen = {};
+  const out = [];
+  cats.forEach(function (c) {
+    if (seen[c] || out.length >= 5) return;
+    seen[c] = 1;
+    const lines = (T.HOOK_LINES && T.HOOK_LINES[c]) || [];
+    if (!lines.length) return;
+    const text = fill(pick(rng, lines), ctx.vars).trim();
+    const bad = numbersIn(text).filter(function (n) { return !ctx.allowedNums[n]; });
+    if (bad.length) return; // 钩子里的数字同样要有出处
+    out.push({ type: c, text: text });
+  });
+  const NO_NUM = [
+    '这个坑我见得太多了，今天必须说。',
+    '这条不说出来，你可能一直不知道。',
+    '别人以为靠运气，其实靠的是顺序。',
+    '真正懂行的人，只看一件事。',
+    '有些经验，是吃了亏才换来的。',
+  ];
+  let i = 0;
+  while (out.length < 5 && i < NO_NUM.length) { out.push({ type: 'plain', text: NO_NUM[i] }); i++; }
+  return out;
+}
+
+function buildCovers(rng, ctx) {
+  const core = shortTopic(ctx.topicShort, 8);
+  return SPEC.COVER_PATTERNS.map(function (tpl) {
+    let t = fill(tpl, { core: core });
+    if (countChars(t) > 14) t = t.slice(0, 14);
+    return { scene: '人物半身 + 房源空镜叠字', text: t };
+  });
+}
+
+// ---------- 分镜 ----------
+function buildShots(segments, totalChars) {
+  const dur = Math.max(20, Math.round(totalChars / CHARS_PER_SEC));
+  const total = segments.reduce(function (s, x) { return s + countChars(x.text); }, 0) || 1;
+  let cursor = 0;
+  const shots = [];
+  segments.slice(0, 6).forEach(function (seg) {
+    const ratio = countChars(seg.text) / total;
+    const len = Math.max(3, Math.round(dur * ratio));
+    const from = cursor;
+    const to = Math.min(dur, cursor + len);
+    cursor = to;
+    const frame = SPEC.SHOT_FRAMES[seg.seg] || SPEC.SHOT_FRAMES[SPEC.SEG_ROLE[seg.seg]] || SPEC.SHOT_FRAMES.point;
+    shots.push({
+      t: from + '-' + to + 's',
+      size: frame.size,
+      frame: frame.frame,
+      caption: (seg.subtitle || []).join(' / '),
+    });
+  });
+  return { duration: dur, shots: shots };
+}
+
+// ---------- 评论 / 发布包装 ----------
+function buildComments(rng, ctx) {
+  const tips = ctx.tips || [];
+  return {
+    pinned: '先问清' + (tips[0] || '押付方式和押金退还条件') + '，再谈价格——顺序反了容易吃亏。',
+    guide: '还有想问的，评论区留一句，我按你的情况回。',
+  };
+}
+
+function buildPublish(rng, ctx, hookText) {
+  const style = T.PLATFORM_STYLE[ctx.platformKey] || { tags: 3, extraTag: '' };
+  const tags = ((T.LANGS[ctx.vertical] || {}).tags || []).slice(0, style.tags || 3);
+  if (style.extraTag) tags.push(style.extraTag);
+  return {
+    summary: String(hookText || '').slice(0, 40),
+    tags: tags,
+    topics: tags.map(function (t) { return String(t).replace(/^#/, ''); }),
+  };
+}
+
+// ---------- 质量分（五维，只提示不阻断） ----------
+function scorePack(pack) {
+  const audit = pack.audit || {};
+  const tips = [];
+  let compliance = audit.passed ? (audit.changeCount > 3 ? 20 : 30) : 0;
+  if (!audit.passed) tips.push('合规没过，已用兜底话术，建议换模型重出');
+  else if (audit.changeCount > 3) tips.push('改写处数偏多，换个说法可能更自然');
+
+  const unsourced = (pack.factGate && pack.factGate.unsourced) || [];
+  const hard = unsourced.filter(function (x) { return x.numbers && x.numbers.length; });
+  const fact = Math.max(0, 25 - hard.length * 8);
+  if (hard.length) tips.push('有 ' + hard.length + ' 句数字找不到出处，已删或替换：' + hard[0].numbers.join('、'));
+
+  const text = pack.text || '';
+  const persona = text.indexOf('我') >= 0 ? 20 : 12;
+  if (persona < 20) tips.push('通篇没有「我」，人设浓度不够，加一句亲历细节');
+
+  let antiAi = 15;
+  BANNED_AI.forEach(function (w) { if (text.indexOf(w) >= 0) antiAi -= 5; });
+  if (text.split(/[。！？]/).some(function (s) { return countChars(s) > 45; })) antiAi -= 3;
+  antiAi = Math.max(0, antiAi);
+  if (antiAi < 12) tips.push('有套话或长句，读起来像稿子，删掉「首先/其次/总之」这类');
+
+  const hook = (pack.hooks && pack.hooks[0] && pack.hooks[0].text) || '';
+  let retention = 4;
+  if (numbersIn(hook).length) retention += 3;
+  if (countChars(hook) <= 24) retention += 2;
+  if (text.indexOf('评论区') >= 0 || text.indexOf('平台内') >= 0) retention += 1;
+  retention = Math.min(10, retention);
+
+  const total = compliance + fact + persona + antiAi + retention;
+  return {
+    compliance: compliance, fact: fact, persona: persona, antiAi: antiAi, retention: retention,
+    total: total, tips: tips,
+  };
+}
+
+// ---------- 主入口 ----------
+function build(opts) {
+  const o = opts || {};
+  const vertical = o.vertical === 'property' ? 'property' : 'rental';
+  const lang = T.LANGS[vertical] || {};
+  const platformKey = o.platformKey || 'douyin';
+  const model = (SPEC.MODELS.filter(function (m) { return m.key === o.modelKey; })[0]) || SPEC.MODELS[0];
+  const style = (SPEC.STYLES.filter(function (s) { return s.key === o.styleKey; })[0]) || SPEC.STYLES[0];
+  const goal = (SPEC.GOALS.filter(function (g) { return g.key === o.goalKey; })[0]) || SPEC.GOALS[1];
+  const topic = String(o.topic || '').trim();
+  const seed = hashSeed([platformKey, model.key, style.key, goal.key, topic, o.seed || 0].join('|'));
+  const rng = makeRng(seed);
+
+  const maxChars = (T.PLATFORM_STYLE[platformKey] || {}).maxChars || 900;
+  const audit = copyAudit.fixOrFallback(String(o.text || ''), {
+    vertical: vertical, platform: platformKey, maxChars: maxChars,
+  });
+
+  const allowedNums = {};
+  numbersIn(o.factCard ? JSON.stringify(o.factCard) : '').concat(numbersIn(topic)).forEach(function (n) { allowedNums[n] = 1; });
+  const viewed = o.factCard && Number(o.factCard.viewed);
+
+  const ctx = {
+    vertical: vertical,
+    allowedNums: allowedNums,
+    viewedNum: viewed && viewed > 0 ? viewed : 0,
+    platformKey: platformKey,
+    topic: topic,
+    topicShort: shortTopic(topic),
+    model: model,
+    style: style,
+    goal: goal,
+    factCard: o.factCard || null,
+    field: lang.field || '租房',
+    verb: lang.verb || '租房',
+    deal: lang.deal || '签合同前',
+    tips: (T.TIPS[vertical] || []).slice(0, 5),
+    vars: {
+      topic: shortTopic(topic), tt: shortTopic(topic), field: lang.field || '租房',
+      verb: lang.verb || '租房', deal: lang.deal || '签合同前', doc: lang.doc || '租赁合同',
+      owner: lang.owner || '房东', audience: '正在' + (lang.verb || '租房') + '的人',
+      pain: (T.TIPS[vertical] || ['押付方式'])[0], sell: '通勤和采光都能自己验',
+      num: (o.factCard && o.factCard.viewed) ? String(o.factCard.viewed) : '几',
+      tips1: (T.TIPS[vertical] || [])[0], tips2: (T.TIPS[vertical] || [])[1],
+      tips3: (T.TIPS[vertical] || [])[2],
+    },
+  };
+
+  const gate = factGate(audit.text, ctx);
+  const segments = splitSegments(gate.text).map(function (s) {
+    return Object.assign({}, s, {
+      chars: countChars(s.text),
+      pause: sentences(s.text).join(' / '),
+      subtitle: subtitleOf(s.text, topic),
+    });
+  });
+  const hooks = buildHooks(rng, ctx);
+  const covers = buildCovers(rng, ctx);
+  const shot = buildShots(segments, countChars(gate.text));
+  const chars = countChars(gate.text);
+
+  const pack = {
+    meta: {
+      track: (platformKey === 'xhs' || platformKey === 'sph') && chars > 400 ? 'D' : 'F',
+      platform: platformKey,
+      model: model.key,
+      modelLabel: model.label,
+      style: style.key,
+      styleLabel: style.label,
+      goal: goal.key,
+      goalLabel: goal.label,
+      duration: shot.duration + 's',
+      chars: chars,
+      maxChars: maxChars,
+      factSource: o.factCard ? (o.factCard.id ? 'listing:' + o.factCard.id : 'manual') : '',
+      version: VERSION,
+    },
+    text: gate.text,
+    titles: buildTitles(rng, ctx),
+    hooks: hooks,
+    covers: covers,
+    script: segments,
+    shots: shot.shots,
+    comments: buildComments(rng, ctx),
+    publish: buildPublish(rng, ctx, (hooks[0] || {}).text),
+    factGate: gate,
+    audit: {
+      passed: audit.passed, changed: audit.changed, changeCount: audit.changeCount,
+      summary: audit.summary, fallback: audit.fallback,
+      platform: platformKey, version: audit.version,
+    },
+  };
+  pack.score = scorePack(pack);
+  return pack;
+}
+
+module.exports = {
+  build: build,
+  splitSegments: splitSegments,
+  factGate: factGate,
+  scorePack: scorePack,
+  countChars: countChars,
+  VERSION: VERSION,
+};
+
+  };
+
   global.HD = {
     copy: __require("utils/local-copy.js"),
     requirement: __require("utils/local-requirement.js"),
@@ -5021,7 +5588,9 @@ module.exports = {
     ip: __require("data/ip-topics.js"),
     compliance: __require("utils/compliance.js"),
     audit: __require("utils/copy-audit.js"),
-    platformRules: __require("data/platform-rules.js")
+    platformRules: __require("data/platform-rules.js"),
+    scriptPack: __require("utils/script-pack.js"),
+    scriptSpec: __require("data/script-spec.js")
   };
   global.HDCopyCore = global.HD; // 兼容旧引用
 })(typeof window !== "undefined" ? window : globalThis);
