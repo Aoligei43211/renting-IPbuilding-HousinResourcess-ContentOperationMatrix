@@ -378,7 +378,7 @@ hedong/
 | 房源数据包与一键上架（陈丽 323 套 · 站名标签 · 幂等重跑 · 换账号） | [`docs/LISTINGS-IMPORT.md`](docs/LISTINGS-IMPORT.md) | ✅ 已上架，`npm run import:listings` 可重跑 |
 | 视频服务部署方案与成本估算（三档对比 · 云托管刊例价 · 建议暂不部署） | [`docs/VIDEO-DEPLOY.md`](docs/VIDEO-DEPLOY.md) | ✅ 待你确认 |
 | 上线提审资质与清单（主体路线 · 深度合成/房产类目 · 隐私协议 · 技术自检） | [`docs/REVIEW.md`](docs/REVIEW.md) | ✅ 提审前逐项打勾 |
-| 短视频文案工作台重设计（五步流程 · 四段式×6模型×7风格 · 10 段脚本包 · 四闸 · 四平台发布规格 · 批量 18 条） | [`docs/STUDIO-REDESIGN-v2.md`](docs/STUDIO-REDESIGN-v2.md) | ✅ P0/P1 已落地 |
+| 短视频文案工作台重设计（五步流程 · 四段式×6模型×7风格 · 10 段脚本包 · 四闸 · 四平台发布规格） | [`docs/STUDIO-REDESIGN-v2.md`](docs/STUDIO-REDESIGN-v2.md) | ✅ P0/P1 已落地（批量与事实卡已下线） |
 
 > 运维层是"三个服务共用一份"：日志格式、健康语义、退出行为只在这里改，不在各服务里各写一套。
 

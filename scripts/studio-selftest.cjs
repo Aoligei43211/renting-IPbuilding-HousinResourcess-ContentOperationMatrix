@@ -143,7 +143,6 @@ assert('串联：本地引擎出稿 → 脚本包',
 // ---------- 8. 四平台发布规格 + 发布体检 ----------
 const PS = require(path.join(ROOT, 'data/publish-spec.js'));
 const PC = require(path.join(ROOT, 'utils/publish-check.js'));
-const PLAN = require(path.join(ROOT, 'utils/script-plan.js'));
 
 assert('发布规格：四平台各有独立规格', ['douyin', 'kuaishou', 'xhs', 'sph'].every(function (k) {
   const s = PS.get(k);
@@ -196,24 +195,6 @@ assert('发布物料：标题/封面不出现违禁词', fieldBad.length === 0,
 assert('发布物料：字段过审留痕', typeof fieldRisky.fieldAudit.scanned === 'number' && fieldRisky.fieldAudit.scanned > 10,
   '扫 ' + fieldRisky.fieldAudit.scanned + ' 条 · 丢 ' + fieldRisky.fieldAudit.dropped + ' · 改 ' + fieldRisky.fieldAudit.changed);
 
-// ---------- 9. 批量 18 条 + 3 周排期 ----------
-const bplan = PLAN.batch({ vertical: 'rental', topic: '年底租房', platforms: ['douyin', 'xhs'] });
-assert('批量：3×3×2 = 18 条', bplan.count === 18 && PLAN.combos().length === 18, bplan.count + ' 条');
-assert('批量：正文两两不同', new Set(bplan.items.map(function (x) { return x.pack.text; })).size === bplan.count,
-  new Set(bplan.items.map(function (x) { return x.pack.text; })).size + ' 份不同正文');
-assert('批量：每条都带发布体检', bplan.items.every(function (x) { return x.pack.publish && typeof x.pack.publish.ready === 'boolean'; }),
-  '体检通过 ' + bplan.items.filter(function (x) { return x.pack.publish.ready; }).length + '/18');
-assert('排期：3 周 × 每周 6 条', bplan.schedule.length === 18 &&
-  bplan.schedule.filter(function (r) { return r.week === 3; }).length === 6,
-  '周次 ' + bplan.schedule.map(function (r) { return r.week; }).join(''));
-assert('排期：标题基本不重复（≥12 句不同）',
-  new Set(bplan.schedule.map(function (r) { return r.title; })).size >= 12,
-  new Set(bplan.schedule.map(function (r) { return r.title; })).size + ' 句不同');
-const csv = PLAN.scheduleCsv(bplan);
-assert('排期：CSV 表头与 18 行',
-  csv.split('\n')[0].indexOf('周次,星期,时间') === 0 && csv.split('\n').length === 19,
-  csv.split('\n').length - 1 + ' 行数据');
-
 // ---------- 10. 构建产物导出 ----------
 const W = {};
 global.window = W;
@@ -221,9 +202,9 @@ require(path.join(ROOT, 'h5/public/hd-core.js'));
 assert('构建：hd-core 暴露 scriptPack',
   !!(W.HD && W.HD.scriptPack && typeof W.HD.scriptPack.build === 'function'),
   'HD.scriptPack.build 可用');
-assert('构建：hd-core 暴露 publishCheck / scriptPlan / publishSpec',
-  !!(W.HD && W.HD.publishCheck && W.HD.scriptPlan && W.HD.publishSpec),
-  '发布体检与批量计划都能在浏览器里跑');
+assert('构建：hd-core 暴露 publishCheck / publishSpec',
+  !!(W.HD && W.HD.publishCheck && W.HD.publishSpec),
+  '发布体检与发布规格都能在浏览器里跑');
 
 console.log('\n==== studio-selftest: ' + pass + ' passed, ' + fail + ' failed ====');
 process.exit(fail ? 1 : 0);

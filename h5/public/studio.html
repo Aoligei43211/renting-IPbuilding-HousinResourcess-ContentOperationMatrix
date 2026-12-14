@@ -192,20 +192,6 @@
   .rules ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--ink-2); line-height: 1.7; }
   .rules .tagline { font-size: 11.5px; color: var(--ink-3); }
 
-  /* 批量 18 条：一行一条，点开看脚本包 */
-  .batch-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-  .batch-bar .bt { font-size: 13px; color: var(--ink-2); }
-  .batch-bar .bt b { color: var(--ink); }
-  .batch-list { margin-top: 8px; }
-  .batch-item { border-top: 1px solid var(--line); padding: 8px 0; }
-  .batch-item:first-child { border-top: 0; }
-  .bi-top { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 12px; color: var(--ink-3); }
-  .bi-top .no { color: var(--blue); font-weight: 700; }
-  .bi-title { font-size: 13.5px; margin-top: 3px; line-height: 1.5; }
-  .bi-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
-  .bi-meta .ok { color: var(--green); }
-  .bi-meta .bad { color: #d93026; }
-
   .skeleton { background: #fff; border: 1px dashed var(--blue); border-radius: var(--radius); padding: 12px 14px; font-size: 13px; color: var(--ink-2); margin-top: 14px; }
 
   .tip { font-size: 12px; color: var(--ink-3); margin-top: 18px; text-align: center; line-height: 1.7; }
@@ -290,16 +276,9 @@
         <p class="label">文案骨架</p>
         <div class="chips" id="styleChips"></div>
       </div>
-      <div class="row">
-        <p class="label">房源事实卡（挂上它，标题和正文里的数字才有出处）</p>
-        <div class="chips" id="factChips"><button class="chip on" data-fact="">不挂</button></div>
-        <p class="hint" id="factHint" style="margin:6px 0 0">不挂事实卡时，正文里任何具体数字（价格/面积/分钟数）都会被删掉，宁可不写也不编。</p>
-      </div>
       <button class="primary" id="btnTopic">生成文案</button>
-      <button class="primary ghost" id="btnBatch" style="margin-top:8px">批量出 18 条 + 3 周排期</button>
       <div class="status" id="statusTopic"></div>
     </div>
-    <div class="card" id="batchCard" style="display:none;margin-top:12px"></div>
   </div>
 
   <div id="panelRemix" style="display:none">
@@ -569,66 +548,6 @@
   }
 
   renderChips();
-
-  // ---------- 房源事实卡 ----------
-  // 挂上房源后，正文里的价格/面积/楼层这些数字才算「有出处」，事实闸不会删；
-  // 不挂就只能写定性描述（宁可不写，也不编）。
-  var fact = { id: '', card: null, label: '' };
-
-  function cardOf(l) {
-    return {
-      id: l.id,
-      price: l.price,
-      priceUnit: l.price_unit || '',
-      area: l.area,
-      rooms: l.rooms || '',
-      community: l.community_name || '',
-      district: l.district || '',
-      floor: l.floor || '',
-      orientation: l.orientation || '',
-      decoration: l.decoration || '',
-      term: l.term_months || '',
-      moveIn: l.move_in || '',
-    };
-  }
-
-  function renderFacts(rows) {
-    var box = $('factChips');
-    var html = '<button class="chip' + (fact.id ? '' : ' on') + '" data-fact="">不挂</button>';
-    rows.forEach(function (l) {
-      var bits = [l.community_name || l.title || '房源'];
-      if (l.price) bits.push(l.price + (l.price_unit === '万元' ? ' 万' : ' 元'));
-      if (l.area) bits.push(l.area + '㎡');
-      html += '<button class="chip' + (fact.id === l.id ? ' on' : '') + '" data-fact="' + esc(l.id) + '">' +
-        esc(bits.join(' · ')) + '</button>';
-    });
-    box.innerHTML = html;
-    box.__rows = rows;
-  }
-
-  function loadFacts() {
-    if (!window.HDApi || !HDApi.myListings) return;
-    Promise.resolve(HDApi.myListings()).then(function (rows) {
-      var live = (rows || []).filter(function (l) { return l && l.status !== 'offline' && l.status !== 'deleted'; });
-      renderFacts(live.slice(0, 12));
-      if (!live.length) {
-        $('factHint').textContent = '你名下还没有在架房源；先发一套房，这里就能一键挂成事实卡。';
-      }
-    }).catch(function () {});
-  }
-
-  $('factChips').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-fact]');
-    if (!b) return;
-    var id = b.getAttribute('data-fact');
-    var rows = this.__rows || [];
-    var hit = rows.filter(function (l) { return l.id === id; })[0];
-    fact = hit ? { id: id, card: cardOf(hit), label: hit.community_name || hit.title || '' } : { id: '', card: null, label: '' };
-    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-    $('factHint').textContent = fact.card
-      ? '已挂「' + fact.label + '」：正文里的价格/面积/楼层必须和这套房一致，编的数字会被删。'
-      : '不挂事实卡时，正文里任何具体数字（价格/面积/分钟数）都会被删掉，宁可不写也不编。';
-  });
 
   // ---------- 四平台发布规则面板 ----------
   var SPEC = CORE.publishSpec || null;
@@ -993,94 +912,9 @@
     $('btnRemix').textContent = on ? '生成中…' : '蒸馏并翻拍';
   }
 
-  // ---------- 批量 18 条 + 3 周排期 ----------
-  // 3 模型 × 3 风格 × 2 目标，平台按勾选轮换；正文每条现出（不同 seed/骨架），
-  // 过完四平台审核和发布体检才进排期表，导出的 CSV 可以直接给剪辑。
-  var BATCH = { plan: null };
-
-  function batchItemHtml(it) {
-    var p = it.pack;
-    var pub = p.publish || {};
-    var badge = pub.ready
-      ? '<span class="ok">可发 ' + pub.score + '</span>'
-      : '<span class="bad">需改 ' + pub.score + '</span>';
-    return '<div class="batch-item">' +
-      '<div class="bi-top"><span class="no">' + it.i + '</span><span>' + esc(it.platformName) + '</span>' +
-        '<span>' + esc(it.modelLabel) + ' · ' + esc(it.styleLabel) + ' · ' + esc(it.goalLabel) + '</span></div>' +
-      '<div class="bi-title">' + esc(pub.title || '') + '</div>' +
-      '<div class="bi-meta">' + p.meta.duration + ' · ' + p.meta.chars + ' 字 · ' + esc((pub.tags || []).join(' ')) + ' · ' + badge + '</div>' +
-      '<div class="racts" style="margin-top:6px"><button type="button" class="subbtn" data-plan-copy="' + it.i + '">复制这条脚本包</button></div>' +
-      '</div>';
-  }
-
-  function renderBatch(plan) {
-    BATCH.plan = plan;
-    var card = $('batchCard');
-    card.style.display = '';
-    var ok = plan.items.filter(function (x) { return x.pack.publish && x.pack.publish.ready; }).length;
-    card.innerHTML = '<p class="label">批量脚本包 · ' + esc(plan.topic) + '</p>' +
-      '<div class="batch-bar"><div class="bt"><b>' + plan.count + ' 条</b> · 可发 ' + ok + ' 条 · 3 周排期</div>' +
-      '<div class="racts"><button type="button" data-bact="csv">导出排期 CSV</button>' +
-      '<button type="button" data-bact="txt">导出全部脚本</button></div></div>' +
-      '<div class="batch-list">' + plan.items.map(batchItemHtml).join('') + '</div>';
-    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  $('btnBatch').addEventListener('click', function () {
-    var topic = $('topic').value.trim().slice(0, 60);
-    if (!topic) { setStatus('statusTopic', '先填一个选题', 'err'); return; }
-    if (!CORE.scriptPlan || !CORE.scriptPlan.batch) {
-      setStatus('statusTopic', '批量模块没加载，请重新构建 h5（node scripts/build-h5.cjs）', 'err');
-      return;
-    }
-    var btn = this;
-    btn.disabled = true;
-    setStatus('statusTopic', '批量生成 18 条中…（本地引擎，0 token）');
-    setTimeout(function () {
-      try {
-        var plan = CORE.scriptPlan.batch({
-          vertical: state.vertical,
-          topic: topic,
-          platforms: state.platforms,
-          factCard: fact.card || null,
-          seed: 0
-        });
-        renderBatch(plan);
-        setStatus('statusTopic', '已生成 ' + plan.count + ' 条 · 3 周排期 · 0 token', 'ok');
-      } catch (e) {
-        setStatus('statusTopic', (e && e.message) || '批量生成失败', 'err');
-      }
-      btn.disabled = false;
-    }, 30);
-  });
-
-  $('batchCard').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-bact]');
-    if (b && BATCH.plan) {
-      var act = b.getAttribute('data-bact');
-      var name = (BATCH.plan.topic || '选题').slice(0, 10);
-      if (act === 'csv') {
-        download('河东-18条排期-' + name + '.csv', '\ufeff' + CORE.scriptPlan.scheduleCsv(BATCH.plan), 'text/csv');
-      } else {
-        download('河东-18条脚本-' + name + '.txt', CORE.scriptPlan.planText(BATCH.plan));
-      }
-      return;
-    }
-    var c = e.target.closest('button[data-plan-copy]');
-    if (!c || !BATCH.plan) return;
-    var no = Number(c.getAttribute('data-plan-copy'));
-    var hit = BATCH.plan.items.filter(function (x) { return x.i === no; })[0];
-    if (!hit) return;
-    copyText(packText(hit.pack)).then(function () {
-      c.textContent = '已复制';
-      setTimeout(function () { c.textContent = '复制这条脚本包'; }, 1600);
-    });
-  });
-
   function run(job) {
     if (state.busy) return;
     if (job.seed == null) job.seed = 0;
-    if (!job.factCard) job.factCard = fact.card || null;
     setBusy(true);
     setStatus(job.mode === 'topic' ? 'statusTopic' : 'statusRemix', '');
 
@@ -1342,8 +1176,7 @@
         platformKey: r.platformKey,
         modelKey: (job && job.model) || '',
         styleKey: (job && job.style) ? String(job.style).split('：')[0] : '',
-        goalKey: state.goal || 'lead',
-        factCard: (job && job.factCard) || fact.card || null
+        goalKey: state.goal || 'lead'
       });
     } catch (e) {
       return null;
@@ -1634,8 +1467,7 @@
 
   // 版本徽标常量：之前这里硬写 'v1 · 本地内核'，把 HTML 里的版本号覆盖掉了，
   // 真机上根本看不出跑的是哪一版，排查等于瞎猜。
-  var BADGE = 'v11 · 1214';
-  loadFacts();
+  var BADGE = 'v12.1 · 1214';
   shellOnline().then(function (online) {
     state.cloudReady = online;
     $('badge').textContent = online ? BADGE + ' · 云端已接' : BADGE + ' · 本地内核';

@@ -24,8 +24,7 @@ var ENTRIES = [
   'data/places.js',
   'data/ip-topics.js',
   'utils/script-pack.js',
-  'utils/publish-check.js',
-  'utils/script-plan.js'
+  'utils/publish-check.js'
 ];
 
 var EXPORTS = [
@@ -44,7 +43,6 @@ var EXPORTS = [
   ['platformRules', 'data/platform-rules.js'],
   ['scriptPack', 'utils/script-pack.js'],
   ['scriptSpec', 'data/script-spec.js'],
-  ['scriptPlan', 'utils/script-plan.js'],
   ['publishCheck', 'utils/publish-check.js'],
   ['publishSpec', 'data/publish-spec.js']
 ];
